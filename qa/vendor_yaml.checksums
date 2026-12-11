@@ -1,0 +1,22 @@
+# Vendored yaml (stata/src/y), checked by INT-04 in qa/test_integration.do.
+# yaml.ado stamp: *! v 3.0.1   09Dec2026               by Joao Pedro Azevedo (UNICEF)
+# Regenerate with qa/make_vendor_checksums.do ONLY when re-vendoring yaml.
+# file  bytes  stata-checksum
+_yaml_collapse.ado 11409 2287302019
+_yaml_fastread.ado 18035 2284940942
+_yaml_mataread.ado 19106 2467575671
+_yaml_tokenize_line.ado 810 456669523
+upstream-README.md 20476 1227563971
+yaml.ado 3679 3269310689
+yaml.sthlp 62610 2433109388
+yaml_clear.ado 1516 1462404179
+yaml_describe.ado 3162 2491025865
+yaml_dir.ado 2285 1415535050
+yaml_examples.sthlp 9362 2017854566
+yaml_frames.ado 1695 706420690
+yaml_get.ado 14605 390571449
+yaml_list.ado 7680 37504395
+yaml_read.ado 57783 3510253653
+yaml_validate.ado 4480 3065386078
+yaml_whatsnew.sthlp 13398 4293371183
+yaml_write.ado 14533 2372860366

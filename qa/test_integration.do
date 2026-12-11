@@ -10,9 +10,12 @@
 *
 * Three facts make this worth its own family, all from stata/src/y/VENDOR_NOTES.md:
 *
-*   1. The pin is to yaml v2.0.0 at commit e52d59f on branch `rr/sj-revision' --
-*      an UNMERGED branch. yaml's own main/develop are at v1.5.1, so the pinned
-*      commit is not reachable from any released ref.
+*   1. The pin is to yaml v3.0.1, tag v3.0.1 (commit e11e594) of yaml-dev.
+*      It was v3.0.0 (ce24eaf) on 8 Dec 2026 and, before that, v2.0.0 at
+*      commit e52d59f on the unmerged branch `rr/sj-revision'. 3.0.0 is where
+*      -yaml read, fastread- returns the default parser's layout, which the
+*      catalogue relies on (see _dtlb_catalog); 3.0.1 reads a quoted value
+*      over several lines whole.
 *   2. The 14 vendored .ado files install into the PLUS tree and will COLLIDE
 *      with a user's own -yaml- installation. Whichever resolves first wins.
 *   3. The previous vendoring was taken from wbopendata-dev rather than from
@@ -27,7 +30,7 @@
 *   INT-01  the vendored yaml is present and is the pinned version
 *   INT-02  the four operations _dtlb_catalog actually uses still work
 *   INT-03  the frame-name prefixing contract holds
-*   INT-04  the vendored tree carries no local modifications
+*   INT-04  the vendored tree carries no local modifications (checksums)
 *
 * Run: stata -b do qa/test_integration.do [<repo-root>]
 * Exit code: non-zero on any failure.
@@ -53,12 +56,23 @@ adopath ++ "`repo'/stata/src/y"
 global dtlb_int_n = 0
 
 capture program drop chk
+global dtlb_int_fail = 0
+
+* RECORD AND CONTINUE, NOT ABORT ON FIRST FAILURE (15aug2026).
+* This helper used to -exit 9- on a failing check, which aborts the do-file:
+* one red check hid every check behind it, so a broken run had to be
+* rediscovered one failure at a time. It now counts and returns, and the suite
+* exits nonzero at the end if anything failed. Same verdicts, all of them.
+*
+* Bare -exit- returns from the PROGRAM; only -exit <nonzero>- stops the
+* do-file. That distinction is the whole fix.
 program define chk
     syntax , cond(string asis) [msg(string)]
     if !(`cond') {
         display as error `"FAIL: `msg'"'
         display as error `"      condition: `cond'"'
-        exit 9
+        global dtlb_int_fail = ${dtlb_int_fail} + 1
+        exit
     }
     global dtlb_int_n = ${dtlb_int_n} + 1
     display as result `"PASS: `msg'"'
@@ -78,7 +92,7 @@ display as text "{hline 78}"
 capture which yaml
 chk, cond(_rc==0) msg("INT-01a the vendored yaml command resolves")
 
-local pinned "2.0.0"
+local pinned "3.0.1"
 tempname yfh
 local yver ""
 file open `yfh' using "`repo'/stata/src/y/yaml.ado", read text
@@ -170,59 +184,93 @@ chk, cond(_rc!=0) ///
 *
 * VENDOR_NOTES.md states the copy is byte-identical to upstream and that the
 * previous vendoring drifted three minor versions without being noticed. A local
-* edit is how that starts, so assert the claim the notes make: every vendored
-* file still carries the upstream stamp, and none has been re-stamped to a
-* datalib version.
+* edit is how that starts, so assert the claim the notes make, byte for byte:
+* every file of stata/src/y (but VENDOR_NOTES.md, datalib's own note) must have
+* the length and Stata -checksum- recorded in qa/vendor_yaml.checksums when the
+* tree was vendored, and the tree must hold exactly the files recorded there.
+*
+* THIS USED TO MATCH STAMPS AGAINST datalib's VERSION, and that broke at 2.0.0:
+* eight vendored files carry yaml's own upstream stamp "*! v 2.0.0 26Jul2026",
+* so the release of datalib 2.0.0 turned the check red on an untouched tree.
+* A version number can collide; a checksum of the bytes cannot, and it also
+* catches an edit that keeps the stamp, which the old check never saw.
+* Regenerate the list with qa/make_vendor_checksums.do when re-vendoring only.
 *===============================================================================
-tempname vh0
-file open `vh0' using "`repo'/VERSION", read text
-file read `vh0' dlver
-file close `vh0'
-local dlver = trim(`"`macval(dlver)'"')
-local dlver = subinstr("`dlver'", ".", "\.", .)
+local ydir "`repo'/stata/src/y"
+local man  "`repo'/qa/vendor_yaml.checksums"
 
-local yados : dir "`repo'/stata/src/y" files "*.ado"
-local n_y   = 0
-local n_bad = 0
-local bad   ""
-foreach f of local yados {
-    local n_y = `n_y' + 1
-    tempname vh
-    local hdr ""
-    file open `vh' using "`repo'/stata/src/y/`f'", read text
-    file read `vh' line
-    local j = 0
-    while (r(eof)==0) & (`j' < 10) {
-        if (substr(trim(`"`macval(line)'"'),1,2)=="*!") {
-            if (`"`hdr'"'=="") local hdr = trim(`"`macval(line)'"')
+* The recorded files, lengths and checksums.
+local m_files ""
+tempname mh
+capture file open `mh' using "`man'", read text
+local man_ok = (_rc == 0)
+if (`man_ok') {
+    file read `mh' line
+    while (r(eof) == 0) {
+        local line = strtrim(`"`macval(line)'"')
+        if (`"`line'"' != "" & substr(`"`line'"', 1, 1) != "#") {
+            gettoken f   rest : line
+            gettoken len rest : rest
+            gettoken sum rest : rest
+            * Lower case as the key, so the comparison is name to name on any
+            * filesystem; -: dir- below lists stored names with -respectcase-.
+            local k = strtoname(strlower("`f'"))
+            local m_files `"`m_files' `=strlower("`f'")'"'
+            local mlen_`k' `len'
+            local msum_`k' `sum'
         }
-        local j = `j' + 1
-        file read `vh' line
+        file read `mh' line
     }
-    file close `vh'
-    * A vendored file carrying datalib's own version would mean someone edited
-    * and re-stamped it in place. Read VERSION rather than hardcoding it: the
-    * first draft pinned "1.2.0", which silently stopped detecting anything the
-    * moment this package moved to 1.3.0 -- a guard that quietly retires itself
-    * one release after it is written.
-    if regexm(`"`macval(hdr)'"', "`dlver'") {
-        local n_bad = `n_bad' + 1
+    file close `mh'
+}
+local n_m : word count `m_files'
+chk, cond(`man_ok' & `n_m' > 0) ///
+    msg("INT-04a the vendored checksum list qa/vendor_yaml.checksums is readable (`n_m' files)")
+
+* The tree as it is.
+local t_files ""
+local tf : dir "`ydir'" files "*", respectcase
+foreach f of local tf {
+    if ("`f'" == "VENDOR_NOTES.md") continue
+    local t_files `"`t_files' `=strlower("`f'")'"'
+}
+local extra   : list t_files - m_files
+local missing : list m_files - t_files
+if ("`extra'" != "")   display as error "  In stata/src/y but not in the list: `extra'"
+if ("`missing'" != "") display as error "  In the list but not in stata/src/y: `missing'"
+chk, cond("`extra'" == "" & "`missing'" == "") ///
+    msg("INT-04b stata/src/y holds exactly the recorded files")
+
+local n_y 0
+local bad ""
+foreach f of local tf {
+    if ("`f'" == "VENDOR_NOTES.md") continue
+    local k = strtoname(strlower("`f'"))
+    if ("`mlen_`k''" == "") continue
+    local ++n_y
+    quietly checksum "`ydir'/`f'"
+    if ("`r(filelen)'" != "`mlen_`k''" | "`r(checksum)'" != "`msum_`k''") {
         local bad `"`bad' "`f'""'
     }
 }
-if (`n_bad' > 0) {
-    display as error "  Vendored files re-stamped with a datalib version:"
+if (`"`bad'"' != "") {
+    display as error "  Vendored files that differ from the recorded upstream bytes:"
     foreach b of local bad {
         display as error "    `b'"
     }
 }
-chk, cond(`n_bad'==0) ///
-    msg("INT-04 no vendored yaml file carries a datalib stamp (`n_y' checked)")
+chk, cond(`"`bad'"' == "" & `n_y' > 0) ///
+    msg("INT-04c every vendored yaml file matches its recorded checksum (`n_y' checked)")
 
 capture frame drop yaml_`stem'
 
 *===============================================================================
 display _newline as text _dup(78) "="
+if (${dtlb_int_fail} > 0) {
+    display as error "${dtlb_int_fail} CHECK(S) FAILED -- see the FAIL lines above."
+    capture log close
+    exit 9
+}
 display as result "INT: ALL CHECKS PASSED (${dtlb_int_n} checks)"
 display as text _dup(78) "="
 

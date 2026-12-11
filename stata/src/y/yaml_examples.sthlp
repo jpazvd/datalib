@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.0.0  06Jul2026}{...}
+{* *! version 2.0.0  26Jul2026}{...}
 {vieweralsosee "yaml" "help yaml"}{...}
 {vieweralsosee "yaml what's new" "help yaml_whatsnew"}{...}
 {viewerjumpto "Basic usage" "yaml_examples##basic"}{...}

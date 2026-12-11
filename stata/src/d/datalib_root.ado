@@ -2,7 +2,7 @@
 * datalib_root: library-root resolver
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v1.7.1  2026-08-06
+*! v1.12.0  2026-09-07
 *******************************************************
 * Resolves the datalib library root. Two mechanisms, deliberately separate:
 *
@@ -218,8 +218,23 @@ program define datalib_root, rclass
                 local badvol = ""
                 if (regexm(`"`badcand'"', "^([A-Za-z]):")) local badvol = upper(regexs(1))
                 if ("`badvol'"!="" & "${dtlb_volstate_`badvol'}"=="disconnected") {
+                    * NAME THE WAY OUT, and make it clickable. The first
+                    * version stated the diagnosis and stopped there, which
+                    * left a reader whose drive was fine with nothing to do:
+                    * "disconnected" is what Windows reports for an IDLE share
+                    * as much as for a dead one -- an Azure Files mapping drops
+                    * out of the local table after a while and reconnects the
+                    * moment anything touches it. The state is read from that
+                    * local table, so a drive that would work right now still
+                    * reads as disconnected until the record is dropped.
+                    *
+                    * That is exactly what retryvolumes is for, and it was
+                    * already here and unmentioned. Reported from a live
+                    * machine where Z: answered "mapped but disconnected"
+                    * while -net use- said OK.
                     noi di as err `"{p}Drive {bf:`badvol':} is mapped but {bf:disconnected}, so it was never read. The operating system reported that from local state, without contacting the share.{p_end}"'
-                    noi di as err `"{p}Connect the drive, or point datalib somewhere else: {bf:datalib, library(}{it:path}{bf:)}.{p_end}"'
+                    noi di as err `"{p}If the drive is in fact reachable -- an idle network share reads as disconnected until something touches it -- forget that record and try again: {stata "datalib config, retryvolumes":{bf:datalib config, retryvolumes}}.{p_end}"'
+                    noi di as err `"{p}Otherwise connect the drive, or point datalib somewhere else: {bf:datalib, library(}{it:path}{bf:)}.{p_end}"'
                     exit 198
                 }
 

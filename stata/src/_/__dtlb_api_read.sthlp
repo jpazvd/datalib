@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 0.1.0 17Jul2026}{...}
+{* *! version 1.15.0 25Nov2026}{...}
 {hline}
 help for {hi:__dtlb_api_read}{right:datalib internals}
 {hline}
@@ -118,5 +118,4 @@ notice. NA-2 and NA-7 of the NADA-API improvement plan
 
 {title:Also see}
 
-{psee}Help: {helpb _dtlb_catalogregistry}, {helpb _dtlb_catalog}, {helpb __dtlb_userhome}{p_end}
-{helpb __dtlb_extensions_probe}
+{psee}Help: {helpb _dtlb_catalogregistry}, {helpb _dtlb_catalog}; the internals {cmd:__dtlb_userhome} and {cmd:__dtlb_extensions_probe} have no installed help page{p_end}

@@ -5,7 +5,10 @@ fixture is committed, so a clean clone can run the suites immediately. Each
 `test_*.do` exercises the code under test and asserts against pinned counts
 from the synthetic fixtures.
 
-Two fixture sets live under `qa/fixtures/`:
+Four fixture sets live under `qa/fixtures/`:
+
+- `api_live/` — a **verbatim capture** from the live IHSN catalogue (`BRA_2025_WBES_v01_M`), read by `test_nada_verbs.do` (NADAV-13..22). Never hand-edited; re-captured instead.
+- `api_erf/` — a **verbatim capture** from a second NADA deployment (ERF), which quotes its JSON counts where IHSN writes them bare. Read by `test_nada_verbs.do` (NADAV-23..25).
 
 - `library/` — the **filesystem** fixture: a complete datalib library of 8
   vintages across four fictional countries, committed and read by
@@ -44,7 +47,7 @@ runs on.
 
 ```bash
 "/c/Program Files/Stata17/StataMP-64.exe" /e do qa/test_catalog.do
-# log written to qa/test_catalog.log
+# log written to qa/logs/test_catalog.log
 ```
 
 **Batch (macOS / Linux):**
@@ -55,22 +58,36 @@ stata-mp -b do qa/test_catalog.do
 
 ### Step 3 — clean up
 
-The committed fixtures are read, never written, and the suites that build a
-tree do so under Stata's temporary directory, which goes with the session.
+The committed fixture tree is read, not modified — with one deliberate exception: a scan persists the shared catalogue into `qa/fixtures/library/.datalib/catalog.csv` and `scans.csv`, which `test_catalog.do` (TEST 11) requires and the root `.gitignore` excludes from commits. Suites that build a whole tree do so under Stata's temporary directory, which goes with the session.
 
-Two things are left behind here, both gitignored: `qa/fixtures/_tmp_home*/`,
-the throwaway HOME directories `run_smoke.do` creates for the config-seam
-checks, and `qa/logs/`. Delete them freely; nothing reads them between runs.
+Three kinds of thing are left behind here, all gitignored: the throwaway HOME directories the suites create (`qa/fixtures/_tmp_home*/` for `run_smoke.do`, and `_tmp_nada_home/`, `_tmp_nada_consol/`, `_tmp_nada_neg/`, `_tmp_verbs_home/` for `test_nada.do` and `test_nada_verbs.do`); the catalogue a scan persists into `qa/fixtures/library/.datalib/` (`catalog.csv`, `scans.csv`); and `qa/logs/`. Delete them freely; nothing reads them between runs.
 
 ## Test files
 
-| File | Tests | Expected |
-|---|---|---|
-| `test_catalog.do` | `_dtlb_catalog` scan/list/clear; YAML metadata extraction | 7 |
-| `run_smoke.do` | api:// backend (NA-1..NA-8): `_dtlb_catalogregistry`, `__dtlb_userhome`, `__dtlb_credential`, `_dtlb_idno`, `__dtlb_api_read`, `__dtlb_extensions_probe`, `_dtlb_catalog` REST `list`/`files` — plus a scan of a library **generated** by `datalib_makelib, families(demo)` | 48 |
-| `verify_install.do` | acceptance: installs the package and uses it as a user would (run it through `verify_install.ps1`) | 41 |
-| `test_checkers.do` | the folder-name checkers and the vintage builder, after the v1.1.0 fixes | 11 |
-| `test_config_seam.do` | library-root resolution, discovery, every guard that keeps discovery safe, and the `create`/`edit` writer | 40 |
+| Suite | File | What it asks | Checks |
+|---|---|---|---|
+| SMOKE | `run_smoke.do` | do the internals behave in place | 53 |
+| CHECKERS | `test_checkers.do` | do the checkers classify vintages | 11 |
+| CONFIG | `test_config_seam.do` | does the config seam resolve | 84 |
+| CATALOG | `test_catalog.do` | does the catalogue scan, cache and filter | 38 |
+| NADA | `test_nada.do` | is the catalogue client invariant to library configuration | 38 |
+| NADAVERB | `test_nada_verbs.do` | does every verb parse a planted-hazard fixture and a real response | 28 |
+| DISPATCH | `test_dispatch.do` | does the subcommand dispatcher route and guard | 9 |
+| SEARCH | `test_search.do` | does a partial specification answer, and is nothing ignored | 19 |
+| LOADDEF | `test_loaddefaults.do` | what a full specification loads | 9 |
+| CONFORM | `test_conformance.do` | do the shared golden cases (`tests/cases_*.csv`) pass in Stata, against `tests/fixtures/library`, and the registry default (CONF-D) | 33 |
+| INSTALL | `verify_install.do` | does the packaged install work (run through `verify_install.ps1`) | 37 |
+| DET | `test_det.do` | pinned inputs, pinned answers | 70 |
+| INT | `test_integration.do` | does the vendored yaml still satisfy us | 9 |
+| DOC | `test_help_examples.do` | does the documentation match the code | 3 |
+| VIEWS | `test_views.do` | do the display verbs put it on the screen | 190 |
+| CLONE | `test_clone.do` | is every cloned file checked against the manifest (on temporary fixture libraries; needs Stata's Python) | 63 |
+
+The counts are the ones the last recorded gate run produced -- 694 in total --
+and `qa/test_history.txt` is where they come from. Treat them as the current
+figure rather than a target: a suite that gains a check gains a number here on
+the next run, and `run_tests.do` is the only thing that decides which suites
+exist.
 
 `run_smoke.do` builds the demo library it scans, rather than reading one out of
 the repository: `examples/demo_library` was deleted in v1.1.0, and generating it

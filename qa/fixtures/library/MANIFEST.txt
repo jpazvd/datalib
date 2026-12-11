@@ -27,8 +27,13 @@
 #   then re-run: python python/tests/test_fixture_manifest.py --write
 #
 # 8 vintages = 6 masters + 2 adaptations; 5 carry datalib.yaml.
+#
+# Two files are hand-added, not built by datalib_makelib: the provenance
+# sidecars beside XAA_2015_XHS_v01_M's Doc/README.md and household .dta, which
+# qa/test_views.do VIEW-61 (and VIEW-10e) use to prove that no listing or
+# count shows them. Re-add them after a regeneration.
 
-.datalib
+.datalib/marker
 QMA/QMA_2014_XLF/QMA_2014_XLF_v01_M/Data/Original/raw_household.csv
 QMA/QMA_2014_XLF/QMA_2014_XLF_v01_M/Data/Original/raw_roster.csv
 QMA/QMA_2014_XLF/QMA_2014_XLF_v01_M/Data/Stata/QMA_2014_XLF_v01_M_household.dta
@@ -40,8 +45,10 @@ QMA/QMA_2014_XLF/QMA_2014_XLF_v01_M/datalib.yaml
 XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Data/Original/raw_household.csv
 XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Data/Original/raw_roster.csv
 XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Data/Stata/XAA_2015_XHS_v01_M_household.dta
+XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Data/Stata/XAA_2015_XHS_v01_M_household.dta.provenance.json
 XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Data/Stata/XAA_2015_XHS_v01_M_roster.dta
 XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Doc/README.md
+XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Doc/README.md.provenance.json
 XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Programs/XAA_2015_XHS_v01_M_household.do
 XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Programs/XAA_2015_XHS_v01_M_roster.do
 XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/datalib.yaml

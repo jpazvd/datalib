@@ -32,7 +32,10 @@ def test_put_get_check_roundtrip(tmp_path):
     path = datalib.put(df, country="BRA", year=2023, survey="SAEB", root=root)
     assert os.path.isfile(path)
     got = datalib.get(country="BRA", year=2023, survey="SAEB", root=root)
-    assert list(got.columns) == ["id", "x"] and len(got) == 3
+    # get() is the contract loader now: the data comes back unmutated, plus the
+    # ctrycode/year provenance columns contract v1 adds when they are absent.
+    assert list(got.columns) == ["id", "x", "ctrycode", "year"] and len(got) == 3
+    assert got.attrs["datalib"]["idno"] == "BRA_2023_SAEB_v01_M"
     assert datalib.check(root=root) == []
 
 

@@ -1,8 +1,8 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.1.0}
+{help datalib}{right:Version 1.12.0}
 {cmd:help datalib_root}{right:Author: Joao Pedro Azevedo}
-{right:Date: 2026-08-05}
+{right:Date: 2026-09-07}
 {hline}
 
 {title:Title}
@@ -76,7 +76,7 @@ fallback is off.{p_end}
 directory. The Stata counterpart of {cmd:DATALIB_CONFIG_DIR}, which Stata cannot
 set in its own session; it is what makes the golden cases hermetic.{p_end}
 {synopt:{opt require(stages)}}Fail unless the root came from one of the named
-stages. Checked on every path that returns a root, including the default one. {cmd:require(configured)} is shorthand for the five stages an operator
+stages. Enforced on the {opt find} and discovery paths. On the default path -- where the first non-empty candidate is returned without touching the disk -- the resolved stage is always one of the five an operator names, so {cmd:require(configured)} holds by construction; a require() naming a narrower set of stages is not checked there. {cmd:require(configured)} is shorthand for the five stages an operator
 names. Put it at the top of any do-file that must not run against a library
 someone else's machine happened to find.{p_end}
 {synoptline}

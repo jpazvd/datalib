@@ -1,7 +1,7 @@
 *******************************************************
 * datalib_surveys: contract v1 survey enumerator for a country (pure r())
 * Author: Joao Pedro Azevedo
-*! Version: 0.9.7       Date: <2026-07-26>
+*! Version: 1.12.1       Date: <2026-07-26>
 *******************************************************
 
 capture program drop datalib_surveys
@@ -62,6 +62,32 @@ program define datalib_surveys, rclass
         }
         return local country "`country'"
         return local root "`root'"
+
+        * ------------------------------------------------------------------
+        * SAY WHAT WAS FOUND -- internal/console_feedback_plan.md section 1.
+        * `noi' escapes exactly ONE level of quietly (measured), so a caller
+        * writing `quietly datalib <verb>' still gets silence and no option is
+        * needed. NOT `as input': measured to be echoed even under -quietly-.
+        * The action goes on its own line -- a long root wraps, and a pointer
+        * appended to it loses its tail.
+        * ------------------------------------------------------------------
+        local _n = wordcount("`folders'")
+        if (`_n' == 0) {
+            noi di as text "  " as result "`country'" ///
+                as text " holds no survey folders in " as result "`root'"
+            noi di as text "    Expected CCC_YYYY_SURVEY folders."
+            noi di as text "    " `"{stata "datalib countries":datalib countries}"'
+        }
+        else {
+            local _s = cond(`_n'==1, "survey", "surveys")
+            local _lat ""
+            * `ymax' is the local; `latest_year' only exists as an r() name
+            * (see :60). Reading the r() name here printed "(latest XSA )".
+            if ("`latest_survey'"!="") local _lat " (latest `latest_survey' `ymax')"
+            noi di as text "  " as result "`country'" as text ": " ///
+                as result "`_n'" as text " `_s'`_lat'"
+            noi di as text "    " `"{stata "datalib browse, country(`country')":datalib browse, country(`country')}"'
+        }
     }
 
 end

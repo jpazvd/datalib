@@ -1,0 +1,25 @@
+{
+  "schema": "datalib-provenance/1",
+  "path": "C:/xlib/report.pdf",
+  "format": "pdf",
+  "size_bytes": 2048,
+  "mtime": "2026-01-15T10:00:00Z",
+  "sha256": "845e91831319e89c4d656bdb80c278ac09a7230d61e5dfd2e1b1fbb436ac8917",
+  "integrity": {
+    "status": "baseline",
+    "checks": [
+      "no_robocopy_header",
+      "tail_not_zero",
+      "format_magic:pdf+eof"
+    ],
+    "verified_against": [],
+    "hashed_at": "2026-01-15T10:00:05Z",
+    "hashed_by": "fixture"
+  },
+  "source": {
+    "publisher": "",
+    "collection": "",
+    "origin": "synthetic fixture"
+  },
+  "copies": []
+}

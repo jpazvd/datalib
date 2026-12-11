@@ -11,6 +11,7 @@
 * bundled fallback, consent gate), __dtlb_api_read (200/404/no-credential),
 * __dtlb_extensions_probe (info, cache, no-info), _dtlb_catalog REST list
 * (capped pagination, parsed + unparsed rows) and files (frame + macros).
+* Also __dtlb_regname against the shipped registry/surveys.yaml.
 *
 * Run from the repo root:  stata-mp -b do qa/run_smoke.do
 * Exit code: non-zero on any failure (each failed check exits 9).
@@ -39,12 +40,23 @@ if _rc {
 
 *-- helpers --------------------------------------------------------------------
 program drop _all
+global dtlb_smoke_fail = 0
+
+* RECORD AND CONTINUE, NOT ABORT ON FIRST FAILURE (15aug2026).
+* This helper used to -exit 9- on a failing check, which aborts the do-file:
+* one red check hid every check behind it, so a broken run had to be
+* rediscovered one failure at a time. It now counts and returns, and the suite
+* exits nonzero at the end if anything failed. Same verdicts, all of them.
+*
+* Bare -exit- returns from the PROGRAM; only -exit <nonzero>- stops the
+* do-file. That distinction is the whole fix.
 program define smoke_check
     syntax , cond(string asis) [msg(string)]
     if !(`cond') {
         display as error `"FAIL: `msg'"'
         display as error `"      condition: `cond'"'
-        exit 9
+        global dtlb_smoke_fail = ${dtlb_smoke_fail} + 1
+        exit
     }
     // Count what actually ran, so the closing banner cannot drift from
     // reality. It had been hardcoded at "36 checks" while 48 were defined --
@@ -314,18 +326,18 @@ smoke_check, cond(r(rows_found) == 250 & r(rows_returned) == 3 & r(pages_fetched
     msg("S27a capped pagination: 1 page, more available, honest r() counts")
 smoke_check, cond(r(N) == 3) msg("S27b r(N) mirrors rows_returned")
 
-frame dtlb_catalog: quietly count
+frame dtlb_apicatalog: quietly count
 smoke_check, cond(r(N) == 3) msg("S27c frame holds exactly the fetched rows")
 
-frame dtlb_catalog: quietly count if idno == "XAA_2015_XHS_v01_M" & kind == "master" ///
+frame dtlb_apicatalog: quietly count if idno == "XAA_2015_XHS_v01_M" & kind == "master" ///
     & country == "XAA" & year == 2015 & survey == "XHS" & version == "v01" & source == "api:fx"
 smoke_check, cond(r(N) == 1) msg("S28a master row parsed through the idno funnel")
 
-frame dtlb_catalog: quietly count if idno == "XAA_2015_XHS_v01_M_v01_A_HCL" ///
+frame dtlb_apicatalog: quietly count if idno == "XAA_2015_XHS_v01_M_v01_A_HCL" ///
     & kind == "adaptation" & adaptation == "HCL" & aversion == "v01"
 smoke_check, cond(r(N) == 1) msg("S28b adaptation row parsed with collection + aversion")
 
-frame dtlb_catalog: quietly count if idno == "XAA-2022-CUSTOM" & country == "" ///
+frame dtlb_apicatalog: quietly count if idno == "XAA-2022-CUSTOM" & country == "" ///
     & year == 2022 & title != ""
 smoke_check, cond(r(N) == 1) msg("S29 non-conforming idno kept as unparsed row (year from year_start)")
 
@@ -338,16 +350,34 @@ display as text _dup(80) "="
 _dtlb_catalog, files catalog(fx) idno(xaa_2015_xhs_v01_m) registryhome("`home'") nofetch
 smoke_check, cond("`r(idno)'" == "XAA_2015_XHS_v01_M") ///
     msg("S30a lowercase idno() input goes out canonical (case funnel)")
-smoke_check, cond(r(n_files) == 3 & r(has_stata) == 1 & r(total_bytes) == 55574528) ///
-    msg("S30b summary scalars: n_files, has_stata, total_bytes")
-smoke_check, cond("`r(file_1_name)'" == "xaa_2015_xhs_v01_m_household.dta" & r(file_1_size) == 52428800) ///
-    msg("S30c r() macros mirror the first files")
+* S30b/S30c/S30f WERE PINNED TO A FICTION. Until 2026-08-16 the data_files
+* fixture was hand-authored as a JSON ARRAY carrying file_format, file_size and
+* download_url. No NADA deployment serves that: measured against
+* catalog.ihsn.org and microdata.worldbank.org, the endpoint returns a MAP keyed
+* by file id whose members carry file_name, description, case_count and
+* var_count -- and none of those three fields. So these checks were green
+* against a contract that existed nowhere, while the live path returned zero
+* files. The fixture now mirrors the real shape (fictional Arcadia content, true
+* envelope) and these assert what a server actually sends.
+*
+* total_bytes and file_1_size are 0 / missing BY CONTRACT here, not by accident:
+* the endpoint serves no sizes. Asserting that explicitly is what stops the
+* invented columns creeping back.
+smoke_check, cond(r(n_files) == 3 & r(has_stata) == 1 & r(total_bytes) == 0) ///
+    msg("S30b summary scalars: n_files, has_stata, total_bytes(=0, no sizes served)")
+smoke_check, cond("`r(file_1_name)'" == "xaa_2015_xhs_v01_m_household.dta" & r(file_1_size) >= .) ///
+    msg("S30c r() macros mirror the first files (size missing, as the API sends none)")
 smoke_check, cond("`r(frame)'" == "dtlb_files") msg("S30d frame name returned")
 
 frame dtlb_files: quietly count
 smoke_check, cond(r(N) == 3) msg("S30e dtlb_files holds the complete list")
-frame dtlb_files: quietly count if file_format == "application/x-stata-dta" & file_size == 52428800
-smoke_check, cond(r(N) == 1) msg("S30f file columns populated from the response")
+* The real per-member fields: NADA's within-record handle, the name, and the
+* counts. This is the check that would have caught the array-vs-map defect.
+frame dtlb_files: quietly count if file_id == "F1" & case_count == 120 & var_count == 5
+smoke_check, cond(r(N) == 1) msg("S30f file columns populated from the response (file_id/case_count/var_count)")
+frame dtlb_files: quietly count if file_format != "" | file_size < . | download_url != ""
+smoke_check, cond(r(N) == 0) ///
+    msg("S30g format/size/download_url stay EMPTY -- the endpoint does not serve them")
 
 capture _dtlb_catalog, files catalog(fx) idno(ZZA_1990_NOPE_v01_M) registryhome("`home'") nofetch
 local rc = _rc
@@ -360,11 +390,11 @@ display as text _dup(80) "="
 *===============================================================================
 
 _dtlb_catalog, clear
-capture frame dtlb_catalog: quietly count
+capture frame dtlb_apicatalog: quietly count
 local rc1 = _rc
 capture frame dtlb_files: quietly count
 local rc2 = _rc
-smoke_check, cond(`rc1' != 0 & `rc2' != 0) msg("S32 clear drops both frames")
+smoke_check, cond(`rc1' != 0 & `rc2' != 0) msg("S32 clear drops the api catalogue and files frames")
 
 *===============================================================================
 display _newline as text _dup(80) "="
@@ -400,7 +430,51 @@ _dtlb_catalog, clear
 
 *===============================================================================
 display _newline as text _dup(80) "="
-display as result "ALL SMOKE TESTS PASSED (${dtlb_smoke_n} checks across NA-1 .. NA-8 + demo library)"
+display as text "SECTION 11 — survey name registry (__dtlb_regname)"
+display as text _dup(80) "="
+*===============================================================================
+
+* ENRICH, NEVER GATE is the one promise this resolver makes, and S38 is the
+* check that it is kept: an unknown survey code must come back empty and
+* SUCCEED. Without it, a resolver that started erroring on unregistered codes
+* would turn every registry into validation -- making a new survey an edit to
+* this package rather than a folder on disk -- and no other suite would notice,
+* because every other caller wraps the call in -capture-.
+*
+* -reset- first: the table is cached per session and section 10 above may
+* already have built one.
+__dtlb_regname, reset
+
+__dtlb_regname, kind(survey) country(BRA) code(PNAD)
+smoke_check, cond(`"`r(name)'"' == "National Household Sample Survey" & r(found) == 1) ///
+    msg("S37 shipped surveys.yaml resolves BRA_PNAD")
+
+capture __dtlb_regname, kind(survey) country(XAA) code(NOSUCH)
+local nrc = _rc
+smoke_check, cond(`nrc' == 0 & `"`r(name)'"' == "" & r(found) == 0) ///
+    msg("S38 unknown survey code returns empty and does not error")
+
+* PNADC must not be answered by PNAD's entry. The lookup keys on "|KEY=", so
+* the "=" terminates the match -- but that is a property of the delimiter, not
+* an obvious one, and these two codes are the prefix pair that would expose it.
+__dtlb_regname, kind(survey) country(BRA) code(PNADC)
+smoke_check, cond(`"`r(name)'"' == "Continuous National Household Sample Survey") ///
+    msg("S39 BRA_PNADC does not resolve to the BRA_PNAD entry")
+
+* A survey code alone is ambiguous by design, so no country() means no name.
+capture __dtlb_regname, kind(survey) code(XHS)
+local nrc = _rc
+smoke_check, cond(`nrc' == 0 & `"`r(name)'"' == "" & r(found) == 0) ///
+    msg("S40 survey lookup without country() returns empty, not a wrong name")
+
+*===============================================================================
+display _newline as text _dup(80) "="
+if (${dtlb_smoke_fail} > 0) {
+    display as error "${dtlb_smoke_fail} CHECK(S) FAILED -- see the FAIL lines above."
+    capture log close
+    exit 9
+}
+display as result "ALL SMOKE TESTS PASSED (${dtlb_smoke_n} checks across NA-1 .. NA-8 + demo library + name registry)"
 display as text _dup(80) "="
 
 log close

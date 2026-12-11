@@ -1,8 +1,8 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.2.0}
+{help datalib}{right:Version 1.15.3}
 {cmd:help datalib_makelib}{right:Author: Joao Pedro Azevedo}
-{right:Date: 2026-08-05}
+{right:Date: 2026-08-15}
 {hline}
 
 {title:Title}
@@ -29,22 +29,15 @@ tree would arrive flattened, with most of its files overwriting one another. The
 recipe ships instead of the result — which also means the library lands
 somewhere writable, and belongs to you.{p_end}
 
-{pstd}The generated library carries a {cmd:.datalib} marker recording that it is
+{pstd}The generated library carries a {cmd:.datalib/marker} marker recording that it is
 synthetic. It is {it:not} marked read-only: it is your copy, in your directory,
 and depositing into it is the point.{p_end}
 
-{title:Options}
-{synoptset 24 tabbed}{...}
-{synopthdr:Options}
-{synoptline}
-{synopt:{opt path(dir)}}Where to build. Default {cmd:datalib} in the working
-directory — which is also the first place {helpb datalib_root} looks when
-nothing is configured.{p_end}
+{title:Options} {synoptset 24 tabbed}{...}
+{synopthdr:Options} {synoptline}
+{synopt:{opt path(dir)}}Where to build. Default {cmd:datalib} in the working directory — which is also the first place {helpb datalib_root} looks when nothing is configured.{p_end}
 {synopt:{opt families(list)}}{it:qa} builds the complete factorial — 3 countries x 2 years x 2 surveys, each with 2 master and 2 adaptation vintages (48 vintages). Every dimension has two members, so "latest" has a wrong answer available and a checker that always returns the only item present fails instead of coinciding. Used by qa/test_det.do.{p_end}
-{synopt:}Which survey shapes to generate. Default
-{cmd:generic}. {cmd:demo} reproduces the inventory this repository used to ship
-as a committed example: five surveys, eight versions, the same module names and
-observation counts.{p_end}
+{synopt:}Which survey shapes to generate. Default {cmd:generic}. {cmd:demo} builds a fictional library with linked module hierarchies: four countries from the ISO 3166-1 user-assigned ranges -- {cmd:QMA} Ruritania, {cmd:XAA} Arcadia, {cmd:XBB} Borduria, {cmd:ZZA} Syldavia -- across five surveys and eight vintages. {cmd:XHS} is a household survey (household + roster); {cmd:XSA} is a school assessment four levels deep (school + classroom + teacher + student, teacher and student being siblings, so asking for both is many-to-many); {cmd:XLF} is a labour force survey. Each module declares its own keys in {cmd:module_schema:} in {cmd:datalib.yaml} and in the {cmd:_dta} characteristics, so {cmd:datalib} plans the merge from the data rather than from a table. The four countries are registered in {cmd:stata/src/registry/countries.yaml} with region, income group and UNICEF region, so a demo library fills those columns and {helpb datalib_list}'s {opt region()}, {opt income()} and {opt unicefregion()} filters can be exercised on it.{p_end}
 {synopt:{opt countries(list)}}ISO3 codes. Its first entry is also the country used by every named family ({cmd:pnad}, {cmd:mics}, ...); the full list is used by the {cmd:generic} family. Default
 {cmd:ZZA ZZB} — the ISO 3166-1 user-assigned range, so a generated library
 cannot be mistaken for a real archive and a request for a real survey fails as
@@ -68,12 +61,23 @@ repository documents:{p_end}
 {cmd:fs} ({cmd:mn} is optional and {cmd:fs} is MICS6 onwards){p_end}
 {p2col :{cmd:dhs}}{cmd:household}, {cmd:women}, {cmd:children}{p_end}
 {p2col :{cmd:generic}}the default: two countries, a household and a person module per vintage, plus one adaptation{p_end}
-{p2col :{cmd:demo}}the five-survey example inventory{p_end}
+{p2col :{cmd:demo}}{cmd:household}+{cmd:roster}, and {cmd:school}+{cmd:classroom}+{cmd:teacher}+{cmd:student} -- fictional countries and surveys, built to exercise linked hierarchies{p_end}
+{p2col :{cmd:qa}}{cmd:household}, {cmd:person}, plus an {cmd:HLT} adaptation -- the complete factorial, 48 vintages{p_end}
+
+{pstd}The first five families reproduce module names this repository documents. {cmd:demo} and {cmd:qa} deliberately do not: their countries and survey acronyms are invented so a generated tree can never be mistaken for a real archive.{p_end}
 {p2colreset}{...}
 
-{pstd}The MICS and DHS families also generate an {cmd:HLT} adaptation carrying
-{cmd:svy_id}, {cmd:household_id} and {cmd:line_number} — the only merge keys
-this package declares.{p_end}
+{pstd}The MICS and DHS families also generate an {cmd:HLT} adaptation whose
+modules carry {cmd:svy_id}, {cmd:household_id} and {cmd:line_number}, and no
+{cmd:cluster_id}. Which keys join such modules is decided when they are
+loaded, in this order: the structure the vintage declares itself
+({cmd:module_schema:} in its {cmd:datalib.yaml}, then {cmd:datalib_*}
+characteristics on the files); for an adaptation of a registered collection
+(HLT, IPUMS) that declares nothing, the collection registry's keys --
+{cmd:svy_id cluster_id household_id} and
+{cmd:svy_id cluster_id household_id line_number} for HLT; otherwise the legacy
+keys {cmd:svy_id household_id} and {cmd:svy_id household_id line_number}. See
+{help _dtlb_load##join:how modules are joined}.{p_end}
 
 {pstd}PISA and PIRLS are deliberately absent. Nothing in this repository refers
 to them, to plausible values, or to replicate weights, so generating them would
@@ -86,7 +90,7 @@ builder.{p_end}
 {p 6 16 2}Build a library to try the package against:{p_end}
 {p 8 12}{stata "datalib_makelib"}{p_end}
 
-{p 6 16 2}Reproduce the example library the repository used to ship:{p_end}
+{p 6 16 2}Build the fictional demo library, with the linked module hierarchies and the four registered demo countries:{p_end}
 {p 8 12}{stata "datalib_makelib, families(demo) path(mydemo)"}{p_end}
 
 {p 6 16 2}Generate several documented survey shapes at once:{p_end}
@@ -99,6 +103,11 @@ builder.{p_end}
 {synopt:{cmd:r(path)}}the library root{p_end}
 {synopt:{cmd:r(vintages)}}number of vintages created{p_end}
 {synoptline}
+
+{pstd}A generated library is synthetic in every value, as the description
+above says: no observation in it describes a real person or household. Real
+microdata deposited into one is a different matter -- see
+{help datalib##legal:data responsibility and legal notices}.{p_end}
 
 {title:Authors}
 {p 4 4 2}Joao Pedro Azevedo, UNICEF (jpazevedo@unicef.org){p_end}

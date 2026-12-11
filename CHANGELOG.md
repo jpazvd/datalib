@@ -6,6 +6,594 @@ Commit hashes in the 2026-07-04 entry reference the mirror repo (jpazvd/datalib,
 
 Entries are version-headed from v1.1.0 onwards; the date-headed entries below it are kept as they were written.
 
+## v2.0.0 — 2026-12-11
+
+A major version because the collection registry changed shape. `collections.yml` is now **contract 2**: it has a `birth` level with `keys_birth`, a line variable for each module, `default_modules` and `record_counters`. A reader written for contract 1 must be updated; datalib's own readers, in Stata, R and Python, accept contract 2 only. IPUMS adaptations also behave differently. They now join on keys that exist in the deposits (`sample cluster hhno` plus each module's line variable, never `serial`). With no `module()`, they load `hh hl` only.
+
+Also in this release:
+
+- Every view that counts files now lists them, each a link to the file (`datalib files`, `datalib study`, `doc`, `programs` and the folder views).
+- `datalib vintages` lists every vintage. Each row links to its study screen and to its sections, and the latest master and adaptation are marked.
+- `datalib study` shows each module's own keys.
+- A `[provenance]` link after each listed file that has a `.provenance.json` sidecar.
+- Fixes: #159 and #161, and r(601) on a vintage without `Data/Stata`.
+
+This is the first release on `main` since v1.12.0. It also carries the changes logged under v1.13.0 to v1.16.0 below, which were versioned on `dev` but never released.
+
+### Changed
+
+- **A file with a provenance sidecar links to it in every file listing.**
+  Since 1.14.2 the listings hide each `<file>.provenance.json`, so that a
+  count is a count of files, which left the sidecars out of reach. The shared
+  listing (`datalib files`, `datalib, ... doc|programs`, the DATA / DOC /
+  PROGRAMS clicks) now puts a `[provenance]` link after each file that has
+  one; it opens the sidecar in the Viewer, as any `.json` opens. Sidecars are
+  still not listed as files, counts and every `r()` are unchanged, and a
+  sidecar whose file is absent (an orphan) gets no row. The callers pass the
+  sidecars from the folder listing they already read, through a new internal
+  option `sidecars()` of `_dl_fileaction`, so no file is probed on the share.
+  The match is exact, then without regard to case, and the link names the
+  sidecar as stored. The link is left out, never the file's own, when its
+  command would pass 253 characters, the row 780, or the visible row
+  `c(linesize)`. `datalib files` keeps sidecars aside before `pattern()`, so
+  `pattern(*.pdf)` keeps the link. R and Python return names, not rendered
+  listings, and are unchanged (divergence register P8, R7).
+  `_dl_fileaction`, `datalib_files`, `_foldernav` 1.16.3, `_dtlb_load` 1.17.1;
+  help `datalib_api` 1.16.4, `_dtlb_load` 1.17.1, `_foldernav` 1.16.3. QA:
+  `test_views` VIEW-66, 18 checks on a throwaway library (mixed case, a
+  spaced name, an upper-case sidecar, an orphan, a 253-character case); on
+  the code before the change 9 of them fail (66a, b2, c, c2, d, f, g, h, i).
+  VIEW-64's `act64` now reads the link that carries the name rather than any
+  link on its line: a row can now hold two.
+- **`datalib vintages` lists every vintage, each a way in.** It printed one
+  line, `3 masters (latest v03), 5 adaptations`, and no way to open any of
+  them. After that line it now prints one row per vintage: masters by
+  version, then each collection's adaptations by master and adaptation
+  version. The name is a link to `datalib study` on that vintage; after it,
+  `[files]`, `[doc]` and `[programs]` are links to `datalib files` on
+  `Data/Stata`, `Doc` and `Programs` (the link `datalib study` builds), each
+  shown only when that section holds files. The word `latest` marks the
+  latest master (highest vM) and, per collection, the latest adaptation: the
+  one on the highest master version, then the highest adaptation version on
+  it, as the product table of `datalib list` takes the newest. A word rather
+  than a symbol, because it needs no legend and survives a text log.
+  - Rows stay under 780 characters of SMCL (`display` stops reading SMCL past
+    825; VIEW-60) and within `c(linesize)` by dropping `[programs]`, then
+    `[doc]`, then `[files]`. A second ceiling was measured while writing the
+    tests: a `{stata "cmd":label}` link renders only while the quoted command
+    is at most 253 characters, whatever the label and the line. A section
+    link past it is dropped with the links to its right, so the order holds;
+    a name whose own link would pass it (roots of some 160 to 185
+    characters) is printed as plain text. `datalib study` and `datalib list`
+    do not yet guard this second ceiling.
+  - `library()` is accepted as well as `root()`, as on `datalib study` and
+    `datalib list`. The new option `nolist` prints the count line alone;
+    `datalib adaptations` and `datalib study` pass it. `r()` is unchanged, so
+    the R and Python legs and the CONF cases are unaffected; the rows are
+    Stata only.
+  `datalib_vintages`, `datalib_adaptations`, `datalib_study` 1.16.3;
+  `config/surface.yml` declares `library` and `nolist`. QA: `test_views`
+  VIEW-65, 14 checks on a throwaway library with two collections; on the
+  code before the change 13 of them fail (65a-65k except 65g2).
+- **Every view that counts files now shows them, each a link to the file**
+  (reported from Z: on 10 Dec 2026: `datalib files, ... section(data)`
+  printed only `6 files in data`). One listing serves every view: the count,
+  a rule, up to 50 names one per line, `... N more` past that, a rule. A
+  click does what suits the file: `describe using` for a `.dta` (never
+  `use, clear`); the Viewer for `.do`, `.log`, `.csv`, `.txt` and other text;
+  the operating system for `.pdf`, `.docx`, `.zip`, `.dat` and the rest.
+  `.dat` moved from the Viewer to the OS everywhere, `datalib explorer`
+  included: an IPUMS `.dat` extract is large enough to freeze Stata in the
+  Viewer. A link whose line would pass 780 characters is printed as a plain
+  name (`display` stops reading SMCL past 825; VIEW-60). Provenance sidecars
+  are never listed or counted, and names keep their case.
+  - `datalib files` lists by default; the new option `nolist` prints the
+    count alone, and `quietly datalib files` prints nothing. `r(files)`,
+    `r(n)`, `r(dir)` and `r(section)` are unchanged, so the R and Python legs
+    and the CONF-F cases are unaffected.
+  - `datalib, ... doc` and `datalib, ... programs` print the same listing.
+    Their links used to re-enter `datalib` with `filename()`; each now opens
+    its file directly. `r(section)` is still `Doc` or `Programs`.
+  - The DATA, DOC and PROGRAMS clicks of the folder navigation print the same
+    listing. The DATA click describes a `.dta` where it used to load it with
+    `clear`.
+  - `datalib study`: each count above zero under Contents is a link to
+    `datalib files` on that section, and a `Data/dat` row appears when the
+    vintage has that folder. `[Data files]`, `[Documentation]` and
+    `[Programs]` under Explore are offered only when that section holds
+    files; `[Other vintages]` always.
+  The listing is a mode of `_dl_fileaction` (`section()`), because
+  `datalib.pkg` is at net install's 100-file limit and a helper of its own
+  would need a slot. `datalib_files`, `datalib_study`, `_dtlb_load`,
+  `_foldernav`, `_dl_fileaction` 1.16.2; `config/surface.yml` declares
+  `nolist`. QA: `test_views` VIEW-64, 22 checks on a throwaway library (23
+  off Windows); on the code before the change 13 of them fail (64a, c1-c3, f,
+  f2, g1, g3, g4, h, j1, j3, j4).
+- **BREAKING for anyone reading `collections.yml`: the collection registry is
+  contract 2.** A module's level may now be `birth` (one row per birth, several
+  per woman), keyed by a new `keys_birth`; a collection may name
+  `default_modules` (what a load with no module list asks for; omitted, every
+  module) and `record_counters` (variables that number records and identify
+  nothing). The three readers (`_dtlb_modspec` 1.17.0,
+  `R/R/utils-collections.R`, `python/datalib/registry.py`) pin contract 2 and
+  stop on any other version; the three copies stay byte-identical.
+- **An IPUMS adaptation loads `hh` and `hl` by default**, not every module.
+  Person modules side by side share variables (`serial`, `psu`, the interview
+  dates) and a join keeps the first module's values, so `ch`, `fs`, `wm`, `mn`
+  and `bh` load only when named in `module()` (R `module`/`modules`, Python
+  `modules`). A second note says which of them the vintage has, for example
+  `note: the IPUMS default is hh hl; this vintage also has ch fs wm mn, loaded
+  only when you name them.` The absent-module note now reads `note: the IPUMS
+  registry loads 2 modules by default; ...` and none present is still rc 601.
+  HLT is unchanged: its default is every module. `_dtlb_load` 1.17.0; help
+  for `datalib` 1.17.0, `_dtlb_load`, `_dtlb_mergeplan`, `_dtlb_modspec`.
+- **The IPUMS birth history `bh` is a `birth`-level module.** `module(bh)`
+  loads it alone (`linewm` read as `line_number`, the mother's line), and
+  `module(hh bh)` attaches the household many-to-one on `sample cluster hhno`
+  (outer). Asked for with any person module it stops with rc 198 (R
+  `datalib_error_input`, Python `InvalidArgumentError`), naming what to do:
+  load `bh` alone or with `hh`, and join the mother's module many-to-one
+  yourself. `_dtlb_mergeplan` 1.17.0.
+
+- **The catalogue reads `datalib.yaml` with `yaml read, fastread`** when the
+  installed `yaml` is 3.0.0 or later. From 3.0.0, fastread is the default
+  parser written in Mata: the same rows, so `yaml get` and `yaml list` read
+  its frame unchanged, and it is faster. It expands no part of a line as a
+  Stata macro, keys included (the default parser still expands keys). With yaml
+  2.x the catalogue keeps the default parser: 2.x fastread had its own
+  layout, which `yaml get` and `yaml list` do not read, so under `capture`
+  it would have left producer, licence and modules empty without an error.
+  `_dtlb_catalog, scan` returns `r(yaml_fastread)` (1 when it used fastread).
+  `_dtlb_catalog` 1.16.0.
+- **The yaml copy in `stata/src/y` is yaml v3.0.1** (tag `v3.0.1`, commit
+  `e11e594`), up from v2.0.0 on an unmerged branch. 3.0.1 (9 Dec) reads a
+  quoted value that runs over several lines whole, in all three readers;
+  datalib's own calls are unchanged. It is used by the QA
+  suites only; datalib does not ship it. The INT pin moves to 3.0.1, INT-04
+  reads file headers in Mata (a `"'` in yaml's own header comment ended the
+  test's compound quote, r(132)), `config/surface.yml` declares yaml's newer
+  options (`rawkeys`; `noheader`, `timestamp`) and drops the four drift
+  exemptions the refreshed help now covers.
+- QA: `test_catalog` 6b scans the fixture with fastread and again with the
+  default parser (test switch `$dtlb_test_yaml_nofast`) and requires the same
+  producer, license and modules on every row.
+- **`datalib study` shows each registry module's own keys.** For a module
+  whose level and keys come from the collection registry it printed the
+  collection's `keys_hh` or `keys_person`: IPUMS `bh`, a birth-level module,
+  showed the person keys without `linenobh`, keys it is not unique on, and no
+  row said that `line_number` is the loader's name for a raw column. A row
+  now shows the keys of its module's level (`keys_birth` for birth) and, where
+  the registry names a line variable, ends with it:
+  `keys sample cluster hhno line_number (line_number from linech)`. The note
+  follows the key list rather than sitting in it, so the list can be copied
+  into a merge, and it names `line_number` because on `bh` that key is not the
+  last one (`line_number linenobh (line_number from linewm)`). HLT's
+  `hhmembers` shows `hh_line_number`. The row is closed before 780
+  characters of SMCL and before `c(linesize)`, and continues on the 12-space
+  indent of the Load line. Declared modules are unchanged. `datalib_study`
+  1.16.4. QA: `test_views` VIEW-63c and 63h-63k.
+
+### Fixed
+
+- **INT-04 would have failed the 2.0.0 release on an untouched yaml tree.**
+  It guarded the vendored yaml copy (`stata/src/y`) by failing on any stamp
+  that contained datalib's VERSION. Eight vendored files carry yaml's own
+  upstream stamp `*! v 2.0.0 26Jul2026`, so at datalib 2.0.0 it matched them.
+  INT-04 now compares every file's length and Stata `checksum` with
+  `qa/vendor_yaml.checksums`, recorded when the tree was vendored and checked
+  against yaml-dev tag `v3.0.1`: all 18 files are byte-identical. It is now
+  INT-04a (the list is readable), INT-04b (the folder holds exactly the listed
+  files) and INT-04c (every file matches). A version number can no longer
+  collide with it, and an edit that keeps the stamp is caught too.
+  `qa/make_vendor_checksums.do` writes the list, and should be run only when
+  re-vendoring. QA: INT-04c fails with one byte appended to `yaml_get.ado`,
+  INT-04b fails with an extra file in the folder, and all of INT passes with
+  VERSION set to 2.0.0.
+
+- **`datalib study` stopped with r(601) on a vintage with no `Data/Stata`
+  folder** and no modules in `datalib.yaml` (found while writing #164; older
+  than it). With no modules declared it lists `Data/Stata` to infer them, and
+  `: dir` on a missing directory is Stata's own rc 601. It now infers only
+  when the folder exists, so the vintage is shown: no modules ("none
+  declared, and there is no Data/Stata folder"), `no Data/Stata folder` under
+  Contents, `r(n_data)` -1. `datalib_study` 1.16.3. QA: `test_views` VIEW-65a
+  and 65a2 fail on the code before the fix.
+- **A file link refused for safety was offered anyway.** `_dl_fileaction`,
+  which turns a file name into a click, refuses a name it cannot quote safely
+  (a double quote on Windows, a single quote elsewhere), but the refusal did
+  not end the program: the lines after it overwrote the empty action with the
+  OS opener. On macOS and Linux a name holding a single quote therefore still
+  became `shell xdg-open '...'`, a shell injection when clicked. Each refusal
+  now exits, and `r(ext)` is returned before the branches so it is set on
+  every path. `_dl_fileaction` 1.16.2.
+  QA: `test_shell_safety.py` checks that each refusal is followed by `exit`;
+  it fails on the code before the fix.
+- **Clicking a file in the `datalib, ... doc` listing failed** with rc 111
+  when no data were in memory. The click ran `datalib, ... filename() doc
+  clear`, which opened the file and then sorted and saved the data in memory
+  as if a module had been loaded: with nothing loaded, `save` stopped with
+  "no variables defined", and with data loaded it wrote the caller's data to
+  a tempfile for nothing. `doc` and `programs` with `filename()` now only
+  open the file. The listings no longer use this form (see Changed), but it
+  stays reachable when typed. `_dtlb_load` 1.16.2.
+- **IPUMS adaptations join on keys that exist** (rc 111 on every multi-module
+  IPUMS load, e.g. `datalib, country(BLR) year(2019) survey(MICS) vm(v01)
+  va(v04) collection(IPUMS) adaptation`). The registry keyed IPUMS on
+  `svy_id household_id [line_number]`, "unverified against real IPUMS
+  deposits"; no IPUMS file has them. The keys are now the ones verified on BLR
+  and BGD 2019 MICS v04_A_IPUMS (unique, no missing values, every module's
+  household found in `hh`, every `ch` and `wm` line found in `hl`):
+  `sample cluster hhno` for households, plus `line_number` for persons, each
+  module's own line variable read as `line_number` (`hl` `lineno`, `ch` and
+  `fs` `linech`, `wm` `linewm`, `mn` `linemn`), plus `linenobh` for births.
+  `ch`'s `linemc` (the mother's line) is kept as it is. `fg` is not listed: its
+  daughter-line key is not verified on a real file. Same keys in Stata, R and
+  Python.
+- **`serial` is never a key, and every IPUMS load says so.** The IPUMS syntax
+  sets `serial = _n-1` in each file separately: a record counter. Joined on
+  `sample serial` -- which passes `isid` in every file -- 3,544 of 3,544 BLR
+  2019 `ch` rows land on a different household. Its values are left as they
+  are (loaders never mutate values); an IPUMS load prints `note: serial is a
+  record counter (each IPUMS file numbers its own rows), not an identifier:
+  never join on it. IPUMS households are identified by sample cluster hhno.`
+  QA: the IPUMS fixture is rebuilt with the real names (`hh hl ch wm bh`),
+  `serial = _n-1` in every file and a per-module household ref, so a join on
+  the wrong key is caught (CONF-I, `test_conformance_load.py`,
+  `test-conformance-load.R`); `CONF-Z` loads the BLR and BGD defaults from a
+  real library when `DATALIB_ZSMOKE` names its root. VIEW-63c expects the new
+  person keys.
+- **`datalib study` on an undeclared IPUMS adaptation** (seen on
+  `BLR_2019_MICS_v01_M_v04_A_IPUMS`, 10 Dec 2026). Three faults on one screen:
+  - Every module showed `level` and `keys` with nothing after them, although
+    the loader joins such an adaptation on the collection registry's keys. A
+    module of an adaptation of a registered collection (HLT, IPUMS) that
+    declares nothing, or only matches the legacy table, now shows the
+    registry's level and keys, and the heading says *level and keys from the
+    IPUMS registry*. A module with nothing at all says *no level or keys
+    declared*.
+  - The Load line put every module's link on one line. Each link replays the
+    full command, so six modules made 876 characters and the sixth link
+    printed as raw markup (`display` stops reading SMCL past 825 characters;
+    VIEW-60). The Explore and Load links now run over as many lines as they
+    need, each under 780 characters and the screen width.
+  - With no `datalib.yaml` in the vintage, the Title row now says so, rather
+    than Title, Producer and License being empty with no reason given.
+  `datalib_study` 1.16.1. QA: `test_views` VIEW-63, on a throwaway IPUMS
+  adaptation of seven modules; on the code before the fix 63a-d and 63g fail.
+- **A rescan kept old `scans.csv` rows under a header with other columns**
+  (#161). The log writer dropped the old header and copied the old rows as
+  they were, so a log begun in format 1 (9 columns, `stata`, no `root`) had
+  its rows read under the 10-column format-2 header: the vintage count in
+  `root`, `seconds` empty. Old rows are now carried down by column name:
+  under the old header when they have its number of fields, under the format-1
+  layout when they have nine fields and say format 1 (which also repairs a log
+  an earlier build already damaged), `stata` becoming `platform` as
+  `Stata <n>`, a new column left empty. A row that fits no layout is dropped
+  rather than kept misaligned. The `datalib` column was the constant `1.15.1`;
+  it is now read from the stamp of the `_dtlb_catalog.ado` that is running.
+  `_dtlb_catalog` 1.16.2. QA: `test_catalog` TEST 15b plants a format-1 log
+  and a damaged one; on the code before the fix it fails.
+- **On Windows, Stata listed file and folder names in lower case** (#159).
+  Stata's `: dir` lowercases names on Windows unless given `respectcase`, so
+  `datalib_files` returned `ken_2013_mics_..._bh.dta` where R and Python
+  returned the real `KEN_2013_MICS_..._bh.dta`; the section listings
+  (`datalib, ... doc`, the DOC, PROGRAMS and DATA clicks) showed lowercased
+  names; and the catalogue's `path` column held lowercased paths. These
+  listings now use `respectcase`. Because `respectcase` also makes the pattern
+  case-sensitive, `datalib_files` lists the folder whole and matches
+  `pattern()` itself, without regard to case, as R and Python do; the DATA
+  click tests the `.dta` extension the same way. Lookups that match a pattern
+  built from user input (`datalib_resolve`, `datalib_surveys`, the loader's
+  folder search) are unchanged and stay case-insensitive. Opening a file was
+  never affected: the Windows filesystem ignores case. `datalib_files`,
+  `_dtlb_load`, `_foldernav`, `_dtlb_catalog` 1.16.1.
+- QA: a new shared case file, `tests/cases_files.csv`, holds Stata, R and
+  Python to the same file names, with mixed-case names and patterns in either
+  case (CONF-F; `test_conformance_files.py`; `test-conformance-files.R`).
+  `test_views` VIEW-61 uses mixed-case file names and checks the listings show
+  them as stored (61m, 61n, 61o-q); `test_catalog` TEST 5b checks the `path`
+  column. On the code before the fix, CONF-F f01-f03 and f05, VIEW-61m-q and
+  TEST 5b fail.
+
+### Added
+
+- **The integrity records are specified**, in `00_documentation/provenance.md`:
+  the manifest row (`<library>.tsv`) and the `<file>.provenance.json` sidecar
+  (schema `datalib-provenance/1`), as the NAS library has carried them since
+  22 Nov 2026; what each status (`verified`, `baseline`, `damaged`) says about a
+  hash; a format for recording verified copies elsewhere (`copies`); an
+  optional `build` object holding the record the building tool wrote (the IPUMS
+  MICS v04 deposit keeps cso-toolkit's `dw_save` record there); a check
+  for files cut short (`size_vs:<store>`, a size compared with another copy),
+  added after 42 such files were found recorded `baseline`; and the
+  nine rules every integrity command will follow. The commands themselves
+  (`deposit`, `verify`, `mirror`, `retire`, `repair`) are planned, not built;
+  nothing datalib does changes.
+- QA: `python/tests/test_provenance_spec.py` holds the spec to synthetic
+  examples in `qa/fixtures/integrity/` (3 valid sidecars, 20 broken ones that
+  must each fail for the stated reason, the manifest they agree with), checks
+  that the spec's field and column tables name exactly what is checked, and
+  that the shared case list (`cases.csv`, INT-01..INT-30) is well-formed. The
+  folder needed its own `.gitignore` allowlist line.
+
+## v1.16.0 — 2026-12-06
+
+A `data-dat` section for `Data/dat`: a master's original fixed-width `.dat`
+files, as IPUMS MICS ships them, alongside its `Data/Original` and
+`Data/Stata`.
+
+### Added
+
+- **`datalib files ..., kind(master) section(data-dat)`** (Stata),
+  **`datalib_files(..., kind = "master", section = "data-dat")`** (R) and
+  **`datalib.datalib_files(..., kind="master", section="data-dat")`** (Python)
+  list `<vintage>/Data/dat`. `kind(master)` matters: the default resolution is
+  an adaptation, which has no `Data/dat`. As with every
+  section, `<file>.provenance.json` sidecars are not listed, and a missing
+  folder is an empty listing, not an error.
+- **`datalib_resolve`** returns the folder in all three languages:
+  `r(data_dat)` (Stata), `$data_dat` (R) and `.data_dat` (Python).
+- Tests: VIEW-62a/b/c/d (`qa/test_views.do`), `test_files_data_dat_section`
+  (Python) and a `data-dat` case in `test-conformance-enumerate.R` (R).
+
+### Not changed
+
+- No folder plan in `config/folderplan.yml` creates `Data/dat`, and
+  `datalib put` does not write there. The folder is made by whatever files the
+  `.dat` files (for IPUMS MICS, the build's `ipumsmics place` and the library
+  deposit), so a master without them has no empty `Data/dat`.
+
+## v1.15.0 — 2026-11-25
+
+A project's local copies of library files, each checked against the library's
+manifest (owner approval, 2026-11-25).
+
+### Decided (JP, 25 Nov 2026)
+
+- `verify` defaults to `sha256`: a file must match its record before use; the
+  size check is opt-in.
+- The two internal help pages below are not installed, to stay within
+  `net install`'s 100-file limit.
+- A local copy that does not match its record is kept as `<file>.mismatch`,
+  never deleted.
+- The manifest is located by the `manifest` argument or `DATALIB_MANIFEST`
+  only. A `manifest:` key in `datalib_config.yml` would change the config
+  reader in three languages, so it comes in a later PR.
+
+### Added
+
+- **`datalib clone`** (Stata; also `datalib_clone`), **`datalib_clone()` /
+  `dl_clone()`** (R) and **`datalib.clone()` / `datalib_clone`** (Python), with
+  the same options and values in all three: `paths`, `to`, `root`, `manifest`,
+  `verify` (`sha256` | `size`) and `unrecorded`. It clones a selection of
+  library files into a local root: a local copy that matches its record is
+  kept; otherwise the library copy is written to `<local>.<pid>.part` (a name
+  no other process uses), hashed (SHA-256), and renamed into place only if it
+  matches. A fresh copy is always hashed; `verify(size)` makes the check of an
+  EXISTING local copy a size comparison (a row that records no size is
+  hashed), and `verify` ignores case. A `.part` never survives, and a local
+  copy that did not match and could not be refreshed is moved to
+  `<local>.mismatch`, or the report says it could not be.
+- The reference checksum is the library's **manifest** (datalib-manifest: one
+  `<library>.tsv` per library root, kept by `dl_integrity.py`), named after the
+  library root's folder and given by `manifest` or `DATALIB_MANIFEST`. Not the
+  `<file>.provenance.json` sidecar: the manifest is the record kept outside the
+  files' failure domain. A file with no row is refused unless `unrecorded`; a
+  `damaged` row is always refused, and a local copy of it is left in place.
+- The manifest's paths are not trusted to be paths. A row whose path is
+  absolute, carries a drive letter, or has a `.`, `..` or empty part is
+  ignored, with a note (it could read outside the library or write outside
+  `to`); two rows for one path are an input error; a path that matches a row
+  only when case is ignored is refused, even with `unrecorded`. `to` may not
+  be the library root, sit inside it or contain it, so a clone never renames
+  a library file.
+- `paths` takes files or folders (a folder selects every file beneath it, at
+  the source and in the manifest, minus sidecars, `.part` files and
+  dot-folders), and may start at a survey or vintage folder
+  (`WLD_2023_TIMSS_v01_M/Data/Original`), the country and survey folders then
+  being filled in from the name. A survey or collection token is anything but
+  `_`, as in the folder grammar, so `WLD_2017_PISA-D_v01_M` expands too. A
+  folder's files are listed in byte order in all three languages.
+- Every file is attempted and reported (`kept` / `copied` / `failed`, with the
+  check used and the reason); a file-system error in any step of one file
+  (checking the local copy, hashing the copy, the final rename, moving a
+  mismatching copy aside) is that file's `failed` row, and the rest still run. Then, if any failed, the call fails with the new
+  taxonomy row **`integrity_failed`**: Stata rc 459 (report in frame
+  `dtlb_clone`), R `datalib_error_integrity` (report in `$result`), Python
+  `IntegrityError` (report in `.result`).
+- The Stata leg needs Stata 16+ with Python configured: Stata has no SHA-256,
+  recursive walk or file rename, so those primitives run through Stata's Python
+  integration (standard library only) rather than `shell`. Without a working
+  Python link the ado file stops loading before its Python block, and the
+  command refuses with rc 198 and the reason rather than failing the load with
+  r(7100).
+- QA: a new Stata suite, **CLONE** (`qa/test_clone.do`, CLN-1..CLN-22), and
+  the same cases under the same ids in `python/tests/test_clone.py` and
+  `R/tests/testthat/test-clone.R`, all on temporary fixture libraries; only
+  CLN-12 (the `r()` results) is Stata's alone.
+  `python/tests/test_help_links.py` now also fails when an installed help page
+  links to a page `datalib.pkg` does not install.
+
+### Changed
+
+- `datalib.ado` dispatches `clone` (`datalib` 1.15.0; the subcommand table in
+  `datalib.sthlp` lists it under "Working copies").
+- `datalib.pkg` was at `net install`'s 100-file ceiling. To ship
+  `datalib_clone.ado` and `.sthlp`, two maintainer help pages of the internal
+  `__dtlb_*` layer, `__dtlb_extensions_probe.sthlp` and `__dtlb_userhome.sthlp`,
+  are no longer installed (declared under `not_shipped` with the reason; they
+  stay in the source tree). The installed pages that linked to them,
+  `_dtlb_catalogregistry.sthlp` and `__dtlb_api_read.sthlp`, now name them as
+  plain text.
+- R: `digest` joins Suggests, as the hashing fallback for R older than 4.5
+  (`tools::sha256sum()` otherwise).
+
+## v1.14.2 — 2026-11-22
+
+### Fixed
+
+- **Provenance sidecars are no longer shown.** The NAS library is getting a
+  `<file>.provenance.json` beside every file. The Stata listings that read a
+  folder with `: dir ... files "*"` would have shown each sidecar as a file
+  and doubled every count: the section listing behind `datalib, ... doc` /
+  `programs` (`_dtlb_load`), the DOC and PROGRAMS clicks (`_foldernav`), the
+  per-section counts of `datalib study`, and `datalib files`. All of them now
+  drop names ending in `.provenance.json`, case-insensitively, whatever
+  `pattern()` says. R's `datalib_files()` and Python's `datalib_files()` /
+  `catalog.files()` do the same, so the three legs list the same files.
+  Loaders were never affected: they only read `*.dta`. The adaptation
+  folders' `.provenance` dotfile is a different file and is still listed.
+- `datalib files`: `r(n)` and the "N files in ..." receipt counted with
+  `wordcount()`, which splits on blanks, so a file named `final report.pdf`
+  counted as two. They now count quoted names as one.
+- QA: VIEW-61 (14 checks) lists and counts a library holding sidecars, names
+  with spaces and an upper-case sidecar, through all five listings; 13 of them
+  fail on the v1.14.1 code. The demo fixture carries two hand-added sidecars
+  (`XAA_2015_XHS_v01_M`: `Doc/README.md` and the household `.dta`), recorded
+  in its MANIFEST, and the R/Python fixture one beside the HLT household
+  module.
+- Stamps: `_dtlb_load`, `_foldernav`, `datalib_study` (.ado and .sthlp) and
+  `datalib_files.ado` move to 1.14.2. `_foldernav`'s pair now agrees (it read
+  1.12.0 / 1.12.1) and leaves `PAIRS_ALLOWED_TO_DIFFER`.
+
+## v1.14.1 — 2026-11-22
+
+### Changed
+
+- With `module()` omitted, an undeclared adaptation of a registered collection
+  (HLT, IPUMS) now loads the registry's modules **that the vintage has**, in
+  registry order, joined as before, instead of asking for every module the
+  registry lists and stopping with rc 601 on the first absent file. The absent
+  ones are named in one note, worded the same in Stata, R and Python, e.g.
+  `note: the IPUMS registry lists 7 modules; this vintage has 2 (hh wm). Not
+  found: bh ch fs hl mn.` It is silenced by `quietly`, `suppressMessages()` /
+  `verbose = FALSE`, and `verbose=False`. The IPUMS fixture vintage (hh, wm)
+  now loads 3 rows where it errored.
+- None of the registry's modules present is still an error (rc 601 /
+  `datalib_error_not_found` / `NotFoundError`), now naming the modules
+  expected. A module named in `module()` / `modules` is never trimmed: a
+  missing one is still an error. Every subset joins under the registry rules
+  (person modules chain 1:1, household modules attach m:1 when present), so no
+  subset is refused. A departure from upstream, which errors: divergence
+  register row 7.
+- Stamps: `_dtlb_load` (.ado, .sthlp) and `datalib_api.sthlp` 1.14.0 -> 1.14.1.
+
+### Fixed
+
+- `datalib config, list`: with exactly one scratch library the note read
+  "1 scratch library under the Stata temp directory are not listed". The verb
+  now agrees with the count ("1 ... is", "n ... are"), as the demo line below
+  it already did (`datalib_config` 1.15.5).
+- QA: CFG-92d matched only the plural ("scratch librarie"), so it failed on a
+  machine with a single scratch library; it now matches both forms. A new check,
+  CFG-92h, holds the note's noun and verb to its count.
+
+## v1.14.0 — 2026-11-22
+
+The Stata leg joins undeclared HLT and IPUMS adaptations on the collection
+registry, as the R and Python legs have since v1.13.0, so the three legs load
+the same files into the same data (owner decision, 2026-11-21).
+
+### Changed: how Stata joins an undeclared HLT or IPUMS adaptation
+
+- An adaptation of a registered collection none of whose requested modules
+  declares anything (no `module_schema:` in `datalib.yaml`, no `datalib_*`
+  characteristics) is joined on the registry's keys instead of the legacy
+  `svy_id household_id [line_number]`: HLT `hhmembers`' `hh_line_number` is
+  read as `line_number`, person modules chain 1:1 on
+  `svy_id cluster_id household_id line_number`, then `household` attaches m:1
+  on `svy_id cluster_id household_id`. Both joins are outer, so a household
+  with no interviewed person is a row. Keys are checked per module before
+  anything is joined (missing variable: rc 111; not unique or missing values:
+  rc 459). `r(mergespec_source)` is `registry`.
+- Declared structure keeps precedence: `datalib.yaml`, then `_dta`
+  characteristics, then the registry, then the legacy key families, which
+  masters and unregistered collections keep.
+- With `module()` omitted, such a vintage loads the modules the registry says
+  the collection ships, no longer a list typed into `_dtlb_load.ado` (DTZ's
+  list stays). For IPUMS that is all seven modules, as in R and Python, so a
+  vintage missing some of them needs `module()`.
+- `nomerge` there loads the first person module requested (else the first
+  household one), renamed, and names the others; `cross()` is refused, since
+  the registry declares no parent to pair on.
+- Measured on the shared fixtures: `l02` now returns 5 rows (it returned 3),
+  and `l01`, `l03`, `l04` load (they failed with rc 459 or 111).
+- Every module load now adds `ctrycode` and `year` when the data lacks them,
+  on the declared and `cross()` paths too, not only on the legacy path.
+- A single module on the legacy key table is no longer refused when those keys
+  do not identify its rows: nothing is joined on them. Declared keys are still
+  checked on a single module. This is what made the masters `l05` and `l06`
+  fail (rc 459).
+
+### Added
+
+- `stata/src/registry/collections.yml`, shipped by `datalib.pkg` (now 100
+  files, `net install`'s ceiling). It is byte-identical to `R/inst/` and
+  `python/datalib/`'s copies, which now share one header naming all three;
+  `python/tests/test_collections_sync.py` fails when they differ.
+  `_dtlb_modspec, collection()` reads it (hand-parsed, no yaml library), and
+  `_dtlb_mergeplan, collection()` performs the registry join, ported from
+  upstream's `_dlw.ado` v1.10 (`unicef-drp/datalib-unicef-dev` @ v0.9.33,
+  a66b6b6).
+- `qa/test_conformance.do`, suite `CONFORM`: the shared golden cases
+  (`tests/cases_resolve.csv`, `cases_enumerate.csv`, `cases_load.csv`) in
+  Stata, ported from upstream's `stata/tests/run_conformance.do` (parts 1, 2
+  and 7). 12/10/6 pass. `verify_install.do` checks that the registry installs
+  (V6e) and reads (V6f).
+
+Stamps: `_dtlb_modspec` 1.6.0 → 1.14.0, `_dtlb_mergeplan` 1.10.2 → 1.14.0
+(help 1.6.0 → 1.14.0, so the pair now agrees), `_dtlb_load` 1.12.5 → 1.14.0,
+`datalib_api.sthlp` 1.12.3 → 1.14.0. Divergence register: P3 and R4 now hold
+for Stata too.
+
+## v1.13.0 — 2026-11-21
+
+The R and Python legs reach the Stata leg's discovery-and-load surface
+(phase 1 of parity with `datalib.ado`).
+
+### R and Python: the contract-v1 discovery and load verbs
+
+`datalib_resolve`, `datalib_files`, `datalib_countries`, `datalib_surveys`,
+`datalib_vintages`, `datalib_adaptations` and `datalib_load`, plus the
+front door (`datalib()` in R, `datalib.get()` in Python) with Stata's load
+options: country, year, survey, module, collection, vm, va, latest, root,
+master, adaptation, wrk, filename, nomerge, nowarning.
+
+- Ported from `unicef-drp/datalib-unicef-dev` @ v0.9.33 (a66b6b6), with a
+  provenance line in every ported file; where this repository's Stata leg
+  differs from upstream, the Stata leg is the reference.
+- Same names and argument order in both legs. The latest vintage is
+  announced, the working vintage (vWRK) wins the default, and a survey with
+  no master and one adaptation loads that adaptation and says so. Messages
+  use Stata's wording; `verbose = FALSE` is Stata's `quietly`.
+- Joins follow each vintage's declarations (`datalib.yaml`, then `_dta`
+  characteristics). Undeclared HLT and IPUMS adaptations join on upstream's
+  collection registry keys (`collections.yml`, keys include `cluster_id`,
+  `hh_line_number` read as `line_number`), by owner decision. The Stata leg
+  still uses the legacy key families; aligning it is a separate change.
+- Loaded data carries its provenance: attributes in R, `df.attrs["datalib"]`
+  in Python.
+- The shared golden cases now run in R and Python: `tests/cases_resolve.csv`
+  (12), `tests/cases_enumerate.csv` (10) and `tests/cases_load.csv` (6), with
+  their fixture library, copied byte for byte from upstream. All pass in
+  both legs.
+
+### Changed for existing R and Python callers
+
+- `dl_get` (R) and `datalib.get` (Python) are thin wrappers over the new
+  front door. They now default to the announced latest vintage instead of
+  v01, and to every module, joined, unless `module` is given.
+- Python's `get(metadata=...)` is removed (no caller); labels stay readable
+  through `datalib.io.read_dta`.
+- Errors are typed: R conditions with the taxonomy classes, Python
+  exception classes. `NotFoundError` is still a `FileNotFoundError` and
+  `InvalidArgumentError` a `ValueError`, so existing handlers keep working.
+- `config/error_taxonomy.csv`: `merge_key_invalid` covers Stata 459 (keys
+  not unique) as well as 111.
+
+Every departure from upstream and from the Stata leg is recorded in
+`internal/divergence_register.md` (rows P1–P7, R1–R6, L1–L4).
+
 ## v1.12.0 — 2026-08-13
 
 Eleven commands ported from the UNICEF sibling, and the guards that had to

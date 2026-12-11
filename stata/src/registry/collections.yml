@@ -1,0 +1,108 @@
+# datalib collection registry -- module lists, module levels, and merge keys
+# for the registered collections.
+#
+# Provenance: ported verbatim from unicef-drp/datalib-unicef-dev @ v0.9.33
+# (a66b6b6), config/collections.yml; only this header differs. Upstream's
+# header says its Stata leg mirrors the registry by hand in _dlw.ado. Here all
+# three legs READ it, each from its own copy, and the copies are byte-identical:
+#   stata/src/registry/collections.yml  read by _dtlb_modspec.ado (datalib.pkg ships it)
+#   R/inst/collections.yml              read by R/R/utils-collections.R
+#   python/datalib/collections.yml      read by python/datalib/registry.py
+# python/tests/test_collections_sync.py fails when they differ, so edit one
+# and copy it over the other two.
+#
+# The registry speaks only for an adaptation of a registered collection whose
+# vintage declares nothing about its modules: a datalib.yaml module_schema:
+# block, or datalib_* characteristics on the files, take precedence; masters
+# and unregistered collections keep the legacy key families (_dtlb_modspec).
+#
+# contract_version: increment when semantics change; every implementation pins it.
+# 2 (2026-12-10): the birth level, keys_birth, default_modules and
+# record_counters; IPUMS keys verified against real deposits. BREAKING for a
+# reader of this file: a module's level may now be "birth", and the IPUMS
+# keys are new. A contract-1 reader stops on the version, as it must.
+contract_version: 2
+
+# Keys:
+#   modules   : the modules a collection ships (file suffix after the vintage stem)
+#   level     : hh (one row per household), person (one row per person), or
+#               birth (one row per birth: several per woman)
+#   linevar   : the module's person-line variable when it is NOT already
+#               called line_number; implementations normalize it on load
+#               (for a birth module, the mother's line)
+#   keys_hh   : merge keys for hh-level modules
+#   keys_person : merge keys for person-level modules (after linevar normalization)
+#   keys_birth  : merge keys for birth-level modules (after linevar normalization)
+#   default_modules : what a load with no module list asks for; omitted, every
+#               module. A module outside it is loaded only when named.
+#   record_counters : variables that number a file's records and identify
+#               nothing; never keys. Loaders say so when one is in the data.
+#
+# Merge semantics (contract): person-level modules chain 1:1 on keys_person,
+# then hh-level modules attach m:1 on keys_hh. A birth-level module is the
+# base of its own join: hh-level modules attach m:1 on keys_hh, and asking for
+# it with any person-level module is refused (each person row would repeat
+# once per birth). Keys are validated per module (isid-equivalent); modules
+# whose identifiers are missing/duplicated stop the merge with an error.
+# Loaders never mutate values.
+
+collections:
+  HLT:
+    keys_hh: [svy_id, cluster_id, household_id]
+    keys_person: [svy_id, cluster_id, household_id, line_number]
+    modules:
+      household:
+        level: hh
+      hhmembers:
+        level: person
+        linevar: hh_line_number
+      adult:
+        level: person
+      children:
+        level: person
+
+  IPUMS:
+    # Keys verified 2026-12-10 against the IPUMS MICS deposits on the library
+    # (BLR_2019_MICS v01_M_v04_A_IPUMS: hh hl ch fs wm mn; BGD_2019_MICS
+    # v01_M_v04_A_IPUMS: hh hl ch fs wm bh): each key set is unique with no
+    # missing values, every module's (sample cluster hhno) is found in hh, and
+    # every ch and wm line is found in hl. The IPUMS Linking Guide
+    # (https://mics.ipums.org/mics/linking.shtml) joins fs and bh many-to-one.
+    # ch also carries linemc, the mother or caretaker's line: not a key.
+    # Not listed: fg (daughters of women), whose daughter-line key has not been
+    # verified on a real file.
+    #
+    # WARNING: serial is a RECORD COUNTER, never a key. The IPUMS syntax sets
+    # serial = _n-1 in each file separately, so (sample serial) passes isid in
+    # every module and pairs unrelated records: on BLR 2019, 3,544 of 3,544 ch
+    # rows joined on it land on a different household.
+    #
+    # Default: hh and hl. Person modules side by side share variables (serial,
+    # psu, interview dates) and a join keeps the first module's values, so the
+    # others are loaded only when named.
+    keys_hh: [sample, cluster, hhno]
+    keys_person: [sample, cluster, hhno, line_number]
+    keys_birth: [sample, cluster, hhno, line_number, linenobh]
+    default_modules: [hh, hl]
+    record_counters: [serial]
+    modules:
+      hh:
+        level: hh
+      hl:
+        level: person
+        linevar: lineno
+      ch:
+        level: person
+        linevar: linech
+      fs:
+        level: person
+        linevar: linech
+      wm:
+        level: person
+        linevar: linewm
+      mn:
+        level: person
+        linevar: linemn
+      bh:
+        level: birth
+        linevar: linewm

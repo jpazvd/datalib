@@ -1,8 +1,8 @@
 {smcl}
-{* *! version 0.9.24  29jul2026}{...}
+{* *! version 1.12.2  18Aug2026}{...}
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_explorer" "help datalib_explorer"}{...}
-{vieweralsosee "datalib_files" "help datalib_files"}{...}
+{vieweralsosee "datalib_api" "help datalib_api"}{...}
 {viewerjumpto "Syntax" "datalib_index##syntax"}{...}
 {viewerjumpto "Description" "datalib_index##description"}{...}
 {viewerjumpto "The cost" "datalib_index##cost"}{...}
@@ -10,7 +10,7 @@
 {viewerjumpto "Examples" "datalib_index##examples"}{...}
 {viewerjumpto "Variables created" "datalib_index##vars"}{...}
 {viewerjumpto "Stored results" "datalib_index##results"}{...}
-{cmd:help datalib_index}{right:Version 0.9.24}
+{cmd:help datalib_index}{right:Version 1.12.2}
 {hline}
 
 {marker syntax}{...}
@@ -204,10 +204,13 @@ folders were {it:already queued}, and is explicit that the true remainder is lar
 walk is breadth-first, so the children of folders never visited were never enumerated
 and cannot be counted.
 
+{pstd}See {help datalib##legal:data responsibility and legal notices}.{p_end}
+
+
 {marker also}{...}
 {title:Also see}
 
 {psee}
-Online:  {helpb datalib}, {helpb datalib_explorer}, {helpb datalib_files},
+Online:  {helpb datalib}, {helpb datalib_explorer}, {helpb datalib_api##files:datalib files},
 {helpb datalib_root}
 {p_end}

@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.6.0 17Jul2026}{...}
+{* *! version 1.7.0 17Jul2026}{...}
 {hline}
 help for {hi:_dtlb_idno}{right:datalib helpers}
 {hline}
@@ -27,10 +27,7 @@ help for {hi:_dtlb_idno}{right:datalib helpers}
 
 {pstd}
 The IHSN study identifier appears in two cases: NADA catalogs index the
-{bf:upper} form ({cmd:XAA_2015_XHS_v01_M}, lowercase {cmd:v}), while
-datalib's on-disk folders use the {bf:lower} form
-({cmd:xaa_2015_xhs_v01_m}). {cmd:_dtlb_idno} is the single point where
-that translation happens: every IDNo sent to a catalog API, and every idno
+{bf:upper} form ({cmd:XAA_2015_XHS_v01_M}, lowercase {cmd:v}), "NADA catalogs index the upper form ({cmd:XAA_2015_XHS_v01_M}, lowercase {cmd:v}) and datalib's on-disk folders use the {bf:same} form, so {cmd:r(folder)} equals {cmd:r(idno)}. Until v1.7.0 folders were lowercased here; that seam was retired because {cmd:datalib_makelib} wrote upper folders and only Windows's case-insensitive filesystem hid the disagreement. Parse mode still accepts either case on input, so archives laid out under the old lowercase convention keep resolving. Output is always canonical (components upper, {cmd:v} lower, {cmd:M}/{cmd:A} upper).": every IDNo sent to a catalog API, and every idno
 read from a response, goes through it, so case bugs cannot scatter across
 call sites. Input is accepted in any case; output is always canonical
 (components upper, {cmd:v} lower, {cmd:M}/{cmd:A} upper), with the
@@ -49,7 +46,7 @@ as "unparsed".
 
 {p2colset 5 22 26 2}{...}
 {p2col:{cmd:r(idno)}}canonical identifier, e.g. {cmd:XAA_2015_XHS_v01_M_v01_A_HCL}{p_end}
-{p2col:{cmd:r(folder)}}lowercase on-disk folder name{p_end}
+{p2col:{cmd:r(folder)}}on-disk folder name; identical to {cmd:r(idno)}, kept as a caller-facing alias{p_end}
 {p2col:{cmd:r(country)}}ISO3 country code (upper){p_end}
 {p2col:{cmd:r(year)}}survey year (scalar){p_end}
 {p2col:{cmd:r(survey)}}survey acronym (upper){p_end}
@@ -63,7 +60,7 @@ as "unparsed".
 
 {phang}{cmd:. _dtlb_idno, country(xaa) year(2015) survey(xhs) version(1)}{p_end}
 {phang}{cmd:. display "`r(idno)' / `r(folder)'"}{p_end}
-{phang}{space 2}{it:XAA_2015_XHS_v01_M / xaa_2015_xhs_v01_m}{p_end}
+{phang}{space 2}{it:XAA_2015_XHS_v01_M / XAA_2015_XHS_v01_M}{p_end}
 
 {phang}{cmd:. _dtlb_idno, parse("xaa_2015_xhs_v01_m_v01_a_dtz81")}{p_end}
 {phang}{cmd:. return list}{p_end}

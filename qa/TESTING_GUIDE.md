@@ -37,8 +37,9 @@ are not part of the published package.)
 
 `DET` and `DOC` are the two layers `wbopendata-dev` runs: features, and
 documentation validated against those features. `INT` exists because datalib
-vendors `yaml` v2.0.0 pinned to an **unmerged branch**, re-shipping 14 `.ado`
-files that collide with a user's own installation.
+vendors `yaml` (v3.0.1, the released tag, since 9 Dec 2026; v3.0.0 from 8 Dec; before, v2.0.0
+pinned to an **unmerged branch**) for its own tests, and the catalogue reads
+`datalib.yaml` with `fastread` only from yaml 3.0.0.
 
 ### A principled divergence
 

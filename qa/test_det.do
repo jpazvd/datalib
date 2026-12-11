@@ -70,12 +70,23 @@ adopath ++ "`repo'/stata/src/g"
 global dtlb_det_n = 0
 
 capture program drop chk
+global dtlb_det_fail = 0
+
+* RECORD AND CONTINUE, NOT ABORT ON FIRST FAILURE (15aug2026).
+* This helper used to -exit 9- on a failing check, which aborts the do-file:
+* one red check hid every check behind it, so a broken run had to be
+* rediscovered one failure at a time. It now counts and returns, and the suite
+* exits nonzero at the end if anything failed. Same verdicts, all of them.
+*
+* Bare -exit- returns from the PROGRAM; only -exit <nonzero>- stops the
+* do-file. That distinction is the whole fix.
 program define chk
     syntax , cond(string asis) [msg(string)]
     if !(`cond') {
         display as error `"FAIL: `msg'"'
         display as error `"      condition: `cond'"'
-        exit 9
+        global dtlb_det_fail = ${dtlb_det_fail} + 1
+        exit
     }
     global dtlb_det_n = ${dtlb_det_n} + 1
     display as result `"PASS: `msg'"'
@@ -102,7 +113,15 @@ global datalib "`lib'"
 *===============================================================================
 chk, cond(`n_vint'==48) msg("DET-01a the factorial reports 48 vintages (got `n_vint')")
 
+* Count COUNTRY folders. A library root also holds .datalib, the folder of
+* the tool's own assets, and a dot is never the start of an ISO3 code -- the
+* same rule the production walkers apply.
 local ctrys : dir "`lib'" dirs "*"
+local _cc ""
+foreach _d of local ctrys {
+    if (substr(`"`_d'"', 1, 1)!=".") local _cc `"`_cc' `"`_d'"'"'
+}
+local ctrys `"`_cc'"'
 chk, cond(wordcount(`"`ctrys'"')==3) ///
     msg("DET-01b three country folders (got `=wordcount(`"`ctrys'"')')")
 
@@ -222,6 +241,44 @@ local mv "`r(mastervintages)'"
 local av "`r(adaptationvintages)'"
 chk, cond("`mv'"=="v01 v02") msg("DET-06d both master vintages listed (got `mv')")
 chk, cond("`av'"=="v01 v02") msg("DET-06e both adaptation vintages listed (got `av')")
+
+*===============================================================================
+* DET-06f -- the RECEIPT must NAME the latest master, not merely compute it.
+*
+* datalib_vintages returned r(latest_master)="2" correctly and printed nothing
+* about it: the receipt tested `latest_master', which exists only as an r()
+* name, so the "(latest vNN)" clause was always empty. An assertion on r() would
+* have passed -- r() was right -- which is why this one reads the printed line.
+* datalib_surveys.ado:84 carries a comment about the same trap; vintages had it
+* unfixed until 1.12.2.
+*
+* linesize is widened for the capture: the default wraps the receipt and a
+* substring check would then fail against correct output (the LD-8/LD-9 lesson).
+*===============================================================================
+local _ls0 = c(linesize)
+set linesize 240
+tempfile d06cap
+quietly log using "`d06cap'", replace text name(d06)
+datalib vintages, country(ZZA) year(2015) survey(XHS)
+quietly log close d06
+set linesize `_ls0'
+
+local d06_seen 0
+local d06_lines 0
+tempname fh06
+file open `fh06' using "`d06cap'", read text
+file read `fh06' l06
+while r(eof)==0 {
+    if trim(`"`macval(l06)'"') != "" local d06_lines = `d06_lines' + 1
+    if strpos(`"`macval(l06)'"', "latest v02") local d06_seen = 1
+    file read `fh06' l06
+}
+file close `fh06'
+
+* Non-vacuity first: an empty capture would make the next check pass by
+* iterating zero times.
+chk, cond(`d06_lines'>0) msg("DET-06f0 the vintages receipt printed something (`d06_lines' line(s))")
+chk, cond(`d06_seen'==1) msg("DET-06f the receipt names the latest master as v02")
 
 *===============================================================================
 * DET-07 -- vintage resolution: default, spelling, and the working vintage.
@@ -441,8 +498,12 @@ display as text "DET-08 -- the committed example library"
 display as text _dup(78) "="
 
 local cl "`repo'/qa/fixtures/library"
+* Either shape counts: .datalib is the marker file, or the folder holding it.
 capture confirm file "`cl'/.datalib"
-chk, cond(_rc==0) msg("DET-08a the committed library carries its .datalib root marker")
+local _m1 = (_rc==0)
+capture confirm file "`cl'/.datalib/marker"
+local _m2 = (_rc==0)
+chk, cond(`_m1' | `_m2') msg("DET-08a the committed library carries its .datalib root marker")
 
 global datalib "`cl'"
 global datalib_checked ""
@@ -668,6 +729,14 @@ local ccx : char _dta[datalib_cross]
 chk, cond("`cid'"=="XAA_2021_XSA_v01_M" & "`ccx'"=="teacher student") ///
     msg("DET-11o a pairing carries its own provenance (`cid', cross=`ccx')")
 
+
+if (${dtlb_det_fail} > 0) {
+
+
+    display as error "${dtlb_det_fail} CHECK(S) FAILED -- see the FAIL lines above."
+    capture log close
+    exit 9
+}
 
 display as result "DET: ALL CHECKS PASSED (${dtlb_det_n} checks)"
 display as text _dup(78) "="

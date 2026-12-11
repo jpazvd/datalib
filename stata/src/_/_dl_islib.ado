@@ -1,7 +1,7 @@
 *******************************************************
 ** _dl_islib
 * Joao Pedro Azevedo
-*! v1.8.2
+*! v1.15.1  2026-09-07
 *******************************************************
 * Normalise a path and decide whether it is a datalib LIBRARY (not merely an
 * existing directory). Used by datalib_root's -find- mode so that a missing
@@ -21,7 +21,9 @@
 *             set when the skip came from ${datalib_offline} or from the
 *             session/persisted memo instead
 *   r(islib)  1 if it exists AND looks like a library, by any of three tests:
-*             it is named "datalib", or it carries a .datalib marker file, or it
+*             it is named "datalib", or it carries a .datalib entry -- the
+*             library's own dot-directory, or the marker FILE of that name an
+*             earlier release wrote; __dtlb_libdir answers for both -- or it
 *             holds a <CCC>/<CCC>_* GRANDCHILD PAIR -- a 3-character child that
 *             itself contains a "<child>_*" folder. The name and marker tests
 *             let a freshly created, still-empty library qualify.
@@ -310,8 +312,18 @@ program define _dl_islib, rclass
             return scalar islib = 1
             exit
         }
-        capture confirm file `"`p'/.datalib"'
-        if (_rc==0) {
+        * The marker. <p>/.datalib is the library's own dot-directory, holding
+        * the marker, the catalogue cache and in time the survey registry.
+        * A library built before 1.15.1 carries a FILE of that name instead
+        * and is still a library. __dtlb_libdir answers for both, and creates
+        * nothing here.
+        *
+        * This does NOT make _rc meaningful to a caller: every -capture- in
+        * this program writes it, so after a bare call it reports whichever
+        * probe ran last. r(islib) is the answer; a test that read _rc was
+        * passing by accident.
+        capture __dtlb_libdir, root(`"`p'"')
+        if (_rc==0 & "`r(layout)'"!="none") {
             return scalar islib = 1
             exit
         }

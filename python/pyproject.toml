@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "datalib"
-version = "1.12.0"
+version = "2.0.0"
 description = "Access the IHSN-organized survey microdata archive (get / put / check)."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -21,3 +21,7 @@ test = ["pytest"]
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["datalib*"]
+
+# The collection registry ships inside the package (see datalib/registry.py).
+[tool.setuptools.package-data]
+datalib = ["collections.yml"]

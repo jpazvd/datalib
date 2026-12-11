@@ -1,6 +1,6 @@
 *******************************************************************************
 * yaml_validate
-*! v 2.0.0   06Jul2026               by Joao Pedro Azevedo (UNICEF)
+*! v 2.0.0   26Jul2026               by Joao Pedro Azevedo (UNICEF)
 * Validate YAML data
 * v 2.0.0: print a one-line pass summary on success (previously silent),
 *   so interactive use and logs confirm what was checked; quiet suppresses.

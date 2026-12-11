@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.6.0  datalib}{...}
+{* *! version 1.15.1  datalib}{...}
 {title:Title}
 
 {p 4 8}{bf:_dtlb_put} {hline 2} Deposit a dataset into the datalib archive (IHSN-compliant){p_end}
@@ -63,7 +63,7 @@ never mixed with the master.{p_end}
 
 {title:Read-only libraries}
 
-{pstd}This command refuses to write into a library whose {cmd:.datalib} marker file carries {cmd:readonly: 1}, and exits with error 198 naming the path. The check reads the marker, walking up from the target, rather than comparing path strings -- so it still holds for a copy of the tree, and cannot be defeated by 8.3 short names, junctions, UNC-versus-mapped spellings or case.{p_end}
+{pstd}This command refuses to write into a library whose {cmd:.datalib/marker} marker carries {cmd:readonly: 1}, and exits with error 198 naming the path. The check reads the marker, walking up from the target, rather than comparing path strings -- so it still holds for a copy of the tree, and cannot be defeated by 8.3 short names, junctions, UNC-versus-mapped spellings or case.{p_end}
 
 {pstd}A library built by {helpb datalib_makelib} is marked synthetic ({cmd:demo: true}) but is {it:not} read-only: it is your copy, in your directory, and depositing into it is the point. Read-only is opt-in, for a shared fixture or reference tree you want protected.{p_end}
 

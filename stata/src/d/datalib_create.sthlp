@@ -1,9 +1,7 @@
 {smcl}
-{* *! version 0.9.34  12aug2026}{...}
+{* *! version 1.12.3  18Aug2026}{...}
 {vieweralsosee "datalib" "help datalib"}{...}
-{vieweralsosee "datalib_resolve" "help datalib_resolve"}{...}
-{vieweralsosee "datalib_vintages" "help datalib_vintages"}{...}
-{vieweralsosee "datalib_adaptations" "help datalib_adaptations"}{...}
+{vieweralsosee "datalib_api" "help datalib_api"}{...}
 {viewerjumpto "Syntax" "datalib_create##syntax"}{...}
 {viewerjumpto "Description" "datalib_create##description"}{...}
 {viewerjumpto "Options" "datalib_create##options"}{...}
@@ -11,7 +9,7 @@
 {viewerjumpto "The folder plan" "datalib_create##plan"}{...}
 {viewerjumpto "Examples" "datalib_create##examples"}{...}
 {viewerjumpto "Stored results" "datalib_create##results"}{...}
-{cmd:help datalib_create}{right:Version 0.9.34}
+{cmd:help datalib_create}{right:Version 1.12.3}
 {hline}
 
 {marker syntax}{...}
@@ -26,7 +24,8 @@
 [{it:options}]
 
 {p 8 17 2}
-{cmd:datalib} {cmd:,} {opt create} {opt country(CCC)} {opt year(YYYY)} {opt survey(SSSS)}
+{cmd:datalib create}{cmd:,} {opt country(CCC)} {opt year(YYYY)} {opt survey(SSSS)}
+[{it:options}]  -- i.e. move the comma after `create`, matching how datalib_study.sthlp:27 spells `datalib study,`.
 [{it:options}]
 
 {synoptset 26 tabbed}{...}
@@ -257,10 +256,13 @@ Python legs return, and a plan that omits {cmd:Data/R} does not create it. Read
 {cmd:r(subfolders)} for what this call actually made.
 
 
+{pstd}See {help datalib##legal:data responsibility and legal notices}.{p_end}
+
+
 {marker also}{...}
 {title:Also see}
 
 {psee}
-Online:  {helpb datalib}, {helpb datalib_resolve}, {helpb datalib_vintages},
-{helpb datalib_adaptations}, {helpb datalib_root}
+Online:  {helpb datalib}, {helpb datalib_api##resolve:datalib resolve}, {helpb datalib_api##vintages:datalib vintages},
+{helpb datalib_api##adaptations:datalib adaptations}, {helpb datalib_root}
 {p_end}

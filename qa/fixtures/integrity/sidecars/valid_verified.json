@@ -1,0 +1,45 @@
+{
+  "schema": "datalib-provenance/1",
+  "path": "xlib/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Data/Stata/XAA_2015_XHS_v01_M_household.dta",
+  "format": "dta",
+  "size_bytes": 4096,
+  "mtime": "2026-01-15T10:00:00Z",
+  "sha256": "bbcd628c07a0e35a5a86ea46c183f65df1eca93900d98d1b571d35352da25e43",
+  "integrity": {
+    "status": "verified",
+    "checks": [
+      "no_robocopy_header",
+      "tail_not_zero"
+    ],
+    "verified_against": [
+      {
+        "type": "copy_check",
+        "ref": "staging/household.dta",
+        "matched": true,
+        "detail": "SHA-256 re-read after copy"
+      },
+      {
+        "type": "expected_sha256",
+        "ref": "publisher checksum list",
+        "matched": true
+      }
+    ],
+    "hashed_at": "2026-01-15T10:00:05Z",
+    "hashed_by": "fixture"
+  },
+  "source": {
+    "publisher": "",
+    "collection": "",
+    "origin": "synthetic fixture"
+  },
+  "copies": [
+    {
+      "store": "mirror",
+      "path": "xlib/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Data/Stata/XAA_2015_XHS_v01_M_household.dta",
+      "at": "2026-01-16T09:00:00Z",
+      "by": "fixture",
+      "read": "uncached",
+      "sha256_matched": true
+    }
+  ]
+}

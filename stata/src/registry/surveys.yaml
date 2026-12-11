@@ -1,0 +1,93 @@
+# =============================================================================
+# datalib survey registry
+# -----------------------------------------------------------------------------
+# Survey codes to names, CONDITIONED BY COUNTRY. Read by `__dtlb_regname,
+# kind(survey)` to gloss a code in a display. Nothing validates against it:
+# `_dtlb_svycheck` reads the folder tree, and a registry that could refuse a
+# code would make adding a survey an edit to this package rather than a folder
+# on disk.
+#
+# WHY THE KEY IS CCC_SSSS AND NOT SSSS
+# The same acronym names a different survey in every country that runs one --
+# LFS is not one survey -- so a bare SSSS entry would let one country's title
+# be printed over another country's data. `__dtlb_regname` requires country()
+# for kind(survey) and deliberately does NOT fall back to a bare code: no name
+# is better than a wrong one.
+#
+# WHY THIS FILE IS SHORT, AND WHY THAT IS THE DESIGN RATHER THAN A GAP
+# Survey names are a property of WHAT AN ARCHIVE HOLDS, not of this package, so
+# the archive is what should carry them. The planned precedence is
+#
+#     vintage title -> library registry -> user override -> this file -> the code
+#
+# PLANNED, NOT CURRENT BEHAVIOUR: of those five rungs only the last two exist
+# today. `__dtlb_regname` reads this file and prints the code plain when it
+# finds nothing; the three above it arrive with the `datalib put` subcommand of
+# the redesign, which will record the name into the vintage's datalib.yaml and
+# into a registry in the library root as a side effect of depositing. Today's
+# deposit helper is `_dtlb_put`, and it writes no metadata files at all -- its
+# own header says so.
+#
+# Either way this file is the LAST fallback before the bare code, never the
+# place an archive's names are meant to accumulate. So it ships the schema, the
+# fictional entries the package generates itself, and the few real programmes
+# the package can actually acquire -- and nothing else. Filling it further is
+# nobody's blocker, and a survey-name corpus is not a thing a Stata package
+# should carry. See internal/subcommand_redesign_plan.md section 5.
+#
+# Schema:
+#   <CCC_SSSS>:
+#     name:      full English name  (REQUIRED -- the only field read today)
+#     producer:  institution that runs the survey (optional)
+#
+# `producer` is read by nothing. It is here because it is true and because a
+# reader wanting to know whose survey this is should not have to leave the
+# file; a writer that edits this registry must carry it through untouched.
+#
+# Add an entry: append under the matching block. The key is the ISO3 country
+# code, an underscore, and the survey acronym exactly as it appears in the
+# folder grammar CCC_YYYY_SSSS_vNN_M.
+# =============================================================================
+
+# --- Real survey programmes -------------------------------------------------
+# Confined to what the package itself already names: `ibge` accepts exactly
+# PNAD and PNADC and deposits both under BRA, which it enforces
+# (stata/src/i/ibge.ado). Adding programmes the package cannot acquire would
+# be authoring the corpus this file exists to avoid.
+BRA_PNAD:
+  name: National Household Sample Survey
+  producer: Brazilian Institute of Geography and Statistics (IBGE)
+
+BRA_PNADC:
+  name: Continuous National Household Sample Survey
+  producer: Brazilian Institute of Geography and Statistics (IBGE)
+
+# --- Generated demo library --------------------------------------------------
+# The five surveys `datalib_makelib, families(demo)` creates, and the same
+# codes carried by the committed fixture tree at qa/fixtures/library/.
+#
+# Countries and surveys are FICTIONAL, drawn from ISO 3166-1's permanently
+# user-assigned alpha-3 ranges so a collision with a real country is
+# impossible; the glosses below are datalib_makelib's own (its demo block names
+# XAA Arcadia, XBB Borduria, QMA Ruritania, ZZA Syldavia, and XHS household
+# survey, XSA school assessment, XLF labour force). No `producer`: inventing a
+# statistics office for a country that does not exist would be noise.
+#
+# `families(qa)` generates further combinations (ZZB and ZZC crossed with XHS
+# and XLF) which are deliberately ABSENT here. Nothing glosses those two
+# country codes, and the right answer for an unglossed code is to print it
+# plain -- which is also the behaviour worth having a test for.
+QMA_XLF:
+  name: Ruritania Labour Force Survey
+
+XAA_XHS:
+  name: Arcadia Household Survey
+
+XAA_XSA:
+  name: Arcadia School Assessment
+
+XBB_XHS:
+  name: Borduria Household Survey
+
+ZZA_XHS:
+  name: Syldavia Household Survey

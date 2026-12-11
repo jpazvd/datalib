@@ -1,10 +1,10 @@
 *******************************************************************************
 * yaml_list
-*! v 2.0.0   06Jul2026               by Joao Pedro Azevedo (UNICEF)
+*! v 2.0.0   26Jul2026               by Joao Pedro Azevedo (UNICEF)
 * List keys and values in YAML data
 * v 1.6.0: restore v1.3.x behavior lost in the modular refactor --
 *   (1) with -children-, returned/displayed keys are bare child names
-*       (parent prefix stripped), as documented and as reviewed for the SJ;
+*       (parent prefix stripped), as documented;
 *   (2) -noheader- suppresses all printed output, not just the header;
 *   (3) return scalar r(found) = 1 if any key matched, 0 otherwise;
 *   (4) fix malformed option declaration NoHeader -> NOHeader (capitals must
@@ -206,11 +206,11 @@ program define _yaml_list_impl, rclass
 
     * Trim lists
     if ("`keys'" != "") {
-        local key_list = strtrim("`key_list'")
+        local key_list = strtrim(`"`key_list'"')
         return local keys `"`key_list'"'
     }
     if ("`values'" != "") {
-        local val_list = strtrim("`val_list'")
+        local val_list = strtrim(`"`val_list'"')
         return local values `"`val_list'"'
     }
 

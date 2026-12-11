@@ -1,6 +1,6 @@
 *******************************************************************************
 * yaml_get
-*! v 2.0.0   06Jul2026               by Joao Pedro Azevedo (UNICEF)
+*! v 2.0.0   26Jul2026               by Joao Pedro Azevedo (UNICEF)
 * Get metadata attributes for a specific key
 * v 1.6.0: scalar-leaf lookups (yaml get somekey where somekey holds a value
 *   and has no children) now return r(value), as documented. Previously this
@@ -119,7 +119,8 @@ program define _yaml_get_impl, rclass
     local found = 0
     local n = _N
     local n_attrs = 0
-    
+    local _seq_items ""
+
     * Check if parent variable exists
     capture confirm variable parent
     local has_parent = (_rc == 0)
@@ -166,7 +167,12 @@ program define _yaml_get_impl, rclass
                             }
                             local found = 1
                             local n_attrs = `n_attrs' + 1
-                            return local `attr_name' `"`v'"'
+                            if (regexm("`attr_name'", "^[0-9]+$")) {
+                                local _seq_items `"`_seq_items' `v'"'
+                            }
+                            else {
+                                return local `attr_name' `"`v'"'
+                            }
                             if ("`quiet'" == "") {
                                 di as text "  `attr_name': " as result `"`v'"'
                             }
@@ -180,7 +186,12 @@ program define _yaml_get_impl, rclass
                                     if (strpos("`attr_name'", "_") == 0 & "`t'" != "parent") {
                                         local found = 1
                                         local n_attrs = `n_attrs' + 1
-                                        return local `attr_name' `"`v'"'
+                                        if (regexm("`attr_name'", "^[0-9]+$")) {
+                                            local _seq_items `"`_seq_items' `v'"'
+                                        }
+                                        else {
+                                            return local `attr_name' `"`v'"'
+                                        }
                                         if ("`quiet'" == "") {
                                             di as text "  `attr_name': " as result `"`v'"'
                                         }
@@ -220,6 +231,10 @@ program define _yaml_get_impl, rclass
         }
     }
     if (`used_index') {
+        if (`"`_seq_items'"' != "") {
+            local _seq_items = strtrim(`"`_seq_items'"')
+            return local value `"`_seq_items'"'
+        }
         return scalar found = `found'
         return scalar n_attrs = `n_attrs'
         exit
@@ -258,8 +273,13 @@ program define _yaml_get_impl, rclass
                     
                     local found = 1
                     local n_attrs = `n_attrs' + 1
-                    return local `attr_name' `"`v'"'
-                    
+                    if (regexm("`attr_name'", "^[0-9]+$")) {
+                        local _seq_items `"`_seq_items' `v'"'
+                    }
+                    else {
+                        return local `attr_name' `"`v'"'
+                    }
+
                     if ("`quiet'" == "") {
                         di as text "  `attr_name': " as result `"`v'"'
                     }
@@ -279,8 +299,13 @@ program define _yaml_get_impl, rclass
                         if (strpos("`attr_name'", "_") == 0 & "`t'" != "parent") {
                             local found = 1
                             local n_attrs = `n_attrs' + 1
-                            return local `attr_name' `"`v'"'
-                            
+                            if (regexm("`attr_name'", "^[0-9]+$")) {
+                                local _seq_items `"`_seq_items' `v'"'
+                            }
+                            else {
+                                return local `attr_name' `"`v'"'
+                            }
+
                             if ("`quiet'" == "") {
                                 di as text "  `attr_name': " as result `"`v'"'
                             }
@@ -322,6 +347,10 @@ program define _yaml_get_impl, rclass
         }
     }
 
+    if (`"`_seq_items'"' != "") {
+        local _seq_items = strtrim(`"`_seq_items'"')
+        return local value `"`_seq_items'"'
+    }
     return scalar found = `found'
     return scalar n_attrs = `n_attrs'
 end

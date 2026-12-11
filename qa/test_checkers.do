@@ -57,12 +57,23 @@ adopath ++ "`repo'/stata/src/d"
 global dtlb_check_n = 0
 
 capture program drop chk
+global dtlb_check_fail = 0
+
+* RECORD AND CONTINUE, NOT ABORT ON FIRST FAILURE (15aug2026).
+* This helper used to -exit 9- on a failing check, which aborts the do-file:
+* one red check hid every check behind it, so a broken run had to be
+* rediscovered one failure at a time. It now counts and returns, and the suite
+* exits nonzero at the end if anything failed. Same verdicts, all of them.
+*
+* Bare -exit- returns from the PROGRAM; only -exit <nonzero>- stops the
+* do-file. That distinction is the whole fix.
 program define chk
     syntax , cond(string asis) [msg(string)]
     if !(`cond') {
         display as error `"FAIL: `msg'"'
         display as error `"      condition: `cond'"'
-        exit 9
+        global dtlb_check_fail = ${dtlb_check_fail} + 1
+        exit
     }
     global dtlb_check_n = ${dtlb_check_n} + 1
     display as result `"PASS: `msg'"'
@@ -249,6 +260,11 @@ chk, cond(`doc_rc' == 0 & "`doc_full'" == "`nav_subfoldr'/Doc/") ///
 
 *===============================================================================
 display _newline as text _dup(80) "="
+if (${dtlb_check_fail} > 0) {
+    display as error "${dtlb_check_fail} CHECK(S) FAILED -- see the FAIL lines above."
+    capture log close
+    exit 9
+}
 display as result "ALL CHECKS PASSED (${dtlb_check_n} checks)"
 display as text _dup(80) "="
 

@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.8.0  08Aug2026}{...}
+{* *! version 1.13.2  20Aug2026}{...}
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "_dtlb_show" "help _dtlb_show"}{...}
 {viewerjumpto "Syntax" "datalib_browse##syntax"}{...}
@@ -25,13 +25,23 @@
 {opt year(YYYY)}
 {opt lib:rary(path)}
 {opt search(text)}
-{opt rescan}
-{opt nol:inks}
-]
+{opt nowarn:ing}]
 
 
 {marker description}{...}
 {title:Description}
+
+{pstd}
+{bf:Deprecated.} {helpb datalib_list:datalib list} shows the same library as a
+table carrying names, counts and years rather than bare codes, and
+{helpb datalib_study:datalib study} describes one vintage properly. Nothing
+{cmd:browse} does is now the best way to do it.
+
+{pstd}
+It still works, and will keep working: a command that vanishes the day its
+replacement lands strands anyone with a do-file that calls it. A notice is
+printed once per session; {opt nowarning} silences it.
+
 
 {pstd}
 {cmd:datalib_browse} prints the catalogue in the Results window as a menu whose
@@ -116,6 +126,9 @@ log that will be read outside Stata, where a link is only noise.
 {synopt:{cmd:r(nrows)}}rows in the rendered table{p_end}
 {synopt:{cmd:r(ncols)}}columns in the rendered table{p_end}
 {p2colreset}{...}
+
+
+{pstd}See {help datalib##legal:data responsibility and legal notices}.{p_end}
 
 
 {title:Also see}

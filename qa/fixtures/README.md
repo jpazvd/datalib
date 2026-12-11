@@ -7,23 +7,33 @@ describes a real person, household, country or survey programme.
 
 | | | |
 |---|---|---|
-| `library/` | **committed** | a complete datalib library; the shared fixture most suites read |
-| `api/` | **committed** | NADA API response goldens, read over `file://` |
-| `spec.yaml` | committed | maps each API endpoint to its golden file |
-| `_tmp_home*/` | generated | throwaway HOME directories for the config-seam suite |
+| `library/` | **committed** | a complete datalib library; the shared fixture most suites read. Its own folder is `library/.datalib/`, holding the committed `marker` (`demo: true`) plus the `catalog.csv`/`scans.csv` a scan writes (gitignored) |
+| `api/` | **committed** | hand-authored NADA goldens with planted hazards, read over `file://` |
+| `api_live/` | **committed** | a verbatim capture from the live IHSN catalogue |
+| `api_erf/` | **committed** | a verbatim capture from a second NADA deployment (ERF), which quotes its JSON counts |
+| `integrity/` | **committed** | synthetic integrity records: sidecars (`sidecars/`, valid and broken, indexed by `index.tsv`), the manifest they agree with (`xlib.tsv`), and the case list for the integrity commands (`cases.csv`). Hand-written; see `00_documentation/provenance.md` |
+| `spec.yaml` | committed | maps each endpoint under `api/` to its golden file |
+| `_tmp_home*/`, `_tmp_nada_*/`, `_tmp_verbs_home/` | generated | throwaway HOME and fixture trees for the config-seam and NADA suites |
 
 ## `library/` — the shared fixture
 
 Generated once by
 
 ```stata
-datalib_makelib, path(qa/fixtures/library) families(demo)
+datalib_makelib, path(qa/fixtures/library) families(demo) replace
 ```
+and it is reproducible by re-running the command above. The `replace` matters:
+`datalib_makelib` refuses (r(602)) to write into a directory that already
+carries a `.datalib` marker.
 
-and committed, so a clean clone can run the gate with **no build step**. See
-`library/MANIFEST.txt` for the full anatomy: what a country-year-survey looks
-like on disk, the three naming rules every checker depends on, and the
-`module_schema:` declarations that let `datalib` plan a merge from the data.
+The library's own folder is `library/.datalib/`. It holds the committed marker
+file `marker` (`demo: true`, which is what makes `_dl_islib` recognise the tree
+and what records that every value in it is synthetic), and, after any scan, the
+shared catalogue `catalog.csv` and `scans.csv` — both gitignored. Older layouts
+(a marker FILE at `library/.datalib`, root dot-files
+`.datalib_catalog.csv`/`.datalib_scans.csv`, a sibling `.datalib_cache/`) are
+obsolete; readers still accept the marker file, but only `datalib_makelib`
+converts one.
 
     XAA/xaa_2015_xhs      v01 master, v02 master, v01 adaptation (hcl)
     XAA/xaa_2021_xsa      1 master — the four-level school hierarchy

@@ -8,9 +8,9 @@ used by `datalib`'s catalog, registry, and per-survey metadata machinery.
 
 - **Upstream repo:** `https://github.com/jpazvd/yaml-dev`
 - **Upstream path:** `stata/src/y/`
-- **Pinned commit:** `e52d59f` (branch `rr/sj-revision`)
-- **Upstream version:** yaml v2.0.0 (06Jul2026)
-- **Vendored date:** 2026-07-19
+- **Pinned commit:** `e11e594` (tag `v3.0.1`)
+- **Upstream version:** yaml v3.0.1 (09Dec2026)
+- **Vendored date:** 2026-12-09 (previously v3.0.0 from `ce24eaf`, 2026-12-08; v2.0.0 from `e52d59f`, 2026-07-19)
 - **Upstream license:** see `upstream-README.md`
 
 ### The source changed on 2026-07-19 — and why
@@ -35,7 +35,7 @@ them. The problem was never divergence; it was that a sibling's snapshot
 freezes at whatever version that sibling last pulled, and carries only the
 subset of files that sibling happened to need.)
 
-**⚠ This pin is to an UNMERGED branch.** yaml v2.0.0 lives only on
+**History (2026-07-19 to 2026-12-08): the v2.0.0 pin was to an UNMERGED branch.** yaml v2.0.0 lived only on
 `rr/sj-revision` (yaml-dev PR #9, open, Stata Journal R&R). Both `main` and
 `develop` there are still at v1.5.1. So this pin can move before PR #9 merges,
 and the pinned commit is not reachable from any released ref.
@@ -148,9 +148,15 @@ top-level red-team analysis (R6 / R14).
 
 ## Modifications from upstream
 
-**None.** Files are byte-identical copies of `yaml-dev@e52d59f`. If a local fix
+**None.** Files are byte-identical copies of `yaml-dev` tag `v3.0.1` (`e11e594`). If a local fix
 is ever needed, it should first be upstreamed to **yaml-dev**, then
 re-vendored. Local patches in this directory create unsustainable drift.
+
+The bytes are pinned: `qa/vendor_yaml.checksums` holds each file's length and
+Stata `checksum`, and INT-04 (`qa/test_integration.do`) fails if any file
+differs, is missing or is extra. When re-vendoring, copy the new upstream files
+in, then run `qa/make_vendor_checksums.do` to rewrite the list. Run it at no
+other time, since it would make a local edit look approved.
 
 The S36 defect above is the case in point: it was tempting to patch
 `yaml_get.ado` here, but the fix already existed upstream (v1.6.0), so a local

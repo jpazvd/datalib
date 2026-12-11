@@ -65,6 +65,23 @@ All of `1`, `01`, `v01` and `V01` mean the same thing, as do `wrk`, `WRK`,
 `vwrk` and `vWRK` for the working vintage. **Omit `vm()` and the latest vintage
 loads and is announced**, so a log records which delivery produced the numbers.
 
+**Keep a local copy, checked.** A project that reads library files from a local
+copy clones them: a local copy that matches the library's manifest is kept,
+anything else is copied to a `.part`, hashed (SHA-256) against the manifest
+row, and renamed into place only on a match. Same verb, same options, in all
+three languages:
+
+| | clone — local copies, each checked against the manifest |
+|---|---|
+| **Stata** | `datalib clone, paths("WLD_2023_TIMSS_v01_M/Data/Original") to("data/_datalib/datalib-edu") root("L:/datalib-edu")` |
+| **Python** | `datalib.clone("WLD_2023_TIMSS_v01_M/Data/Original", to="data/_datalib/datalib-edu", root="L:/datalib-edu")` |
+| **R** | `dl_clone("WLD_2023_TIMSS_v01_M/Data/Original", to = "data/_datalib/datalib-edu", root = "L:/datalib-edu")` |
+
+The manifest (`manifest=`, default `DATALIB_MANIFEST`) holds one
+`<library>.tsv` per library root; a file with no row is refused unless you pass
+`unrecorded`, and `verify = "size"` checks existing copies by size instead of a
+full hash. See `help datalib_clone`.
+
 **Install**
 
 ```stata
@@ -74,10 +91,19 @@ net install datalib, from(https://raw.githubusercontent.com/jpazvd/datalib/main/
 
 `datalib` reads a vintage's `datalib.yaml` without help, but richer YAML
 metadata in the catalog needs the `yaml` parser, which is an **optional
-dependency** — install it if you want it:
+dependency** — install it if you want it. Note the `/src/`: that repository
+keeps its `stata.toc` one level down, and the URL without it fails with
+`r(601)`.
+
+**Version matters.** `datalib` calls yaml's 2.x `frame()` API. An older yaml
+answers those calls at `rc 0` and answers them *wrongly* — producer and
+license blank, modules holding every value in the file — and that reaches the
+shared catalogue beside your library. `datalib` therefore requires **2.0.0 or
+newer** and says so rather than parsing, so a stale copy degrades loudly
+instead of quietly.
 
 ```stata
-net install yaml, from(https://raw.githubusercontent.com/jpazvd/yaml/main/)
+net install yaml, from(https://raw.githubusercontent.com/jpazvd/yaml/main/src/)
 ```
 ```bash
 # Python (from a clone)
@@ -85,6 +111,7 @@ pip install -e python/
 ```
 ```r
 # R (from a clone; packaging in progress)
+source("R/R/config.R")   # the root resolver -- must be sourced first
 source("R/R/datalib.R")
 ```
 
@@ -100,7 +127,23 @@ not the data:
 **Learn by running:** self-contained, temp-folder-safe examples in
 [`examples/`](examples/) — one per language.
 
-## Point it at a library
+Append to the section:
+
+"**More than one archive?** Declare them by alias in `~/.config/datalib_config.yml`, under your username -- this block is read only from that file, never from `user_config.yml`:
+
+```yaml
+<yourusername>:
+  datalib: S:/datalib          # the root, stage 5 above
+  libraries:
+    main: S:/datalib
+    edu:  S:/datalib-edu
+```
+
+```stata
+. datalib config, list        // every config file, which root wins, every library, the cache, the integrations
+. datalib config, libraries   // the declared block as data: r(n), r(file), frame dtlb_cfglibs
+. datalib config, clearcache  // empty the per-user catalogue mirror (~/.config/datalib_cache/)
+```
 
 Every command reads a library root, resolved in this order and **without
 touching the disk**:
@@ -112,6 +155,14 @@ touching the disk**:
 | 3 | environment | `DATALIB_ROOT` | `DATALIB_ROOT` |
 | 4 | generic config | `~/.config/user_config.yml` → `datalib:` | same |
 | 5 | package config | `~/.config/datalib_config.yml` → `datalib:` | same |
+| 6 | discovered | the working directory and its ancestors, then your home | — |
+| 7 | demo | the demo library bundled with the package | — |
+
+Stages 1-5 are pure candidate selection and never touch the disk. Stages 6 and
+7 run **only** when 1-5 yield nothing at all; both announce which library they
+picked, neither writes `${datalib}`, and both are refused in batch runs so an
+unattended job can never read a library nobody named. `datalib_root,
+nodiscover` stops after stage 5.
 
 The first non-empty candidate wins and is returned **as given**. A configured
 archive that is momentarily unreachable therefore fails when a file is opened,
@@ -154,6 +205,10 @@ Three words are used precisely throughout, and mean one thing each:
 
 ```text
 datalib/                                          # library root
+├── .datalib/                                     # the library's own folder (datalib writes it)
+│   ├── marker                                    # what this library is: demo: true, readonly: 1
+│   ├── catalog.csv                               # shared catalogue, written beside the library on a scan
+│   └── scans.csv
 └── CCC/                                          # country folder (ISO-3; also WLD, ECA)
     └── CCC_YYYY_SSSS/                            # survey folder (YYYY = year collection STARTED)
         ├── CCC_YYYY_SSSS_vNN_M/                  # master vintage folder (data as received)
@@ -212,7 +267,7 @@ The full specification is
 
 ## Verify your install
 
-Eight Stata suites behind one runner, plus the cross-language legs. **Invoke
+Sixteen Stata suites behind one runner, plus the cross-language legs. **Invoke
 from the repository root.**
 
 ```stata
@@ -227,20 +282,33 @@ powershell -File qa/verify_install.ps1
 powershell -File qa/verify_install.ps1 -Stata "C:\Program Files\Stata18\StataSE-64.exe"
 ```
 
-Expected, as of v1.11.0:
+Expected, from the last recorded `GATE GREEN` run in
+[`qa/test_history.txt`](qa/test_history.txt):
 
-| Suite | Question it answers | Expected |
+| Suite | Question it answers | Checks |
 |---|---|---|
-| `SMOKE` | Is the code correct? | 48 checks |
+| `SMOKE` | Do the internals behave in place? | 53 |
 | `CHECKERS` | Do the folder-name checkers and vintage builder behave? | 11 |
-| `CONFIG` | Does the library root resolve — and refuse — as specified? | 54 |
-| `CATALOG` | Does the catalog frame build and filter? | 7 |
-| `INSTALL` | Does the **package a user receives** work? | 41 |
-| `DET` | Deterministic behavior over a synthetic library | 68 |
+| `CONFIG` | Does the library root resolve — and refuse — as specified? | 84 |
+| `CATALOG` | Does the catalogue scan, cache and filter? | 38 |
+| `NADA` | Is the catalogue client invariant to library configuration? | 38 |
+| `NADAVERB` | Does every verb parse a planted-hazard fixture and a real response? | 28 |
+| `DISPATCH` | Does the subcommand dispatcher route and guard? | 9 |
+| `SEARCH` | Does a partial specification answer, and is nothing ignored? | 19 |
+| `LOADDEF` | What does a full specification load? | 9 |
+| `CONFORM` | Do the shared golden cases (`tests/cases_*.csv`) and the registry default pass in Stata? | 33 |
+| `INSTALL` | Does the **package a user receives** work? | 37 |
+| `DET` | Deterministic behaviour over a synthetic library | 70 |
 | `INT` | Does the vendored `yaml` coexist with a user's own? | 9 |
 | `DOC` | Do the documented examples still run? | 3 |
-| | **total** | **241, `GATE GREEN`** |
-| `pytest python/tests` | | 214 passed, 26 skipped |
+| `VIEWS` | Do the display verbs put it on the screen? | 190 |
+| `CLONE` | Is every cloned file checked against the manifest? | 63 |
+| | **total** | **694, `GATE GREEN`** |
+| `pytest python/tests` | | 465 passed, 22 skipped |
+
+These are the numbers a run produced, not a target: a suite that gains a check
+gains a number here on the next run, and `qa/run_tests.do` is the only thing
+that decides which suites exist.
 
 Anything else is a regression.
 
@@ -303,10 +371,11 @@ working draft) gives the full rationale.
 
 ## License
 
-**MIT** — see [`LICENSE`](LICENSE). Copyright is held by João Pedro Azevedo and
-Minh Cong Nguyen as individuals.
+**MIT.** Copyright (c) 2024-2026 João Pedro Azevedo and Minh Cong Nguyen, as
+individuals. The full licence text and the notices below ship with the package
+— see the header of [`datalib.pkg`](datalib.pkg).
 
-[`NOTICE`](NOTICE) states three things the license text itself does not:
+Three things the licence text itself does not say:
 
 - **No institutional endorsement.** This is not a product of, nor endorsed by,
   UNICEF or the World Bank Group. Affiliations shown anywhere in this repository

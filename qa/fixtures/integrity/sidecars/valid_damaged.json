@@ -1,0 +1,24 @@
+{
+  "schema": "datalib-provenance/1",
+  "path": "xlib/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Data/Original/raw.zip",
+  "format": "zip",
+  "size_bytes": 8192,
+  "mtime": "2026-01-15T10:00:00Z",
+  "sha256": null,
+  "integrity": {
+    "status": "damaged",
+    "checks": [
+      "robocopy_header"
+    ],
+    "verified_against": [],
+    "hashed_at": "2026-01-15T10:00:05Z",
+    "hashed_by": "fixture",
+    "note": "robocopy /Z restart header"
+  },
+  "source": {
+    "publisher": "",
+    "collection": "",
+    "origin": "synthetic fixture"
+  },
+  "copies": []
+}

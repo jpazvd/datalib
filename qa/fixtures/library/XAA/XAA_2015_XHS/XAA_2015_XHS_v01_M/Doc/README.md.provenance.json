@@ -1,0 +1,7 @@
+{
+  "schema": "datalib-provenance/1",
+  "path": "XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Doc/README.md",
+  "format": "md",
+  "integrity": {"status": "verified"},
+  "note": "qa fixture: a provenance sidecar, which datalib must never list or count"
+}

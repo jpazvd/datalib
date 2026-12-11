@@ -32,7 +32,7 @@ LIBRARY = "qa/fixtures/library"
 MANIFEST = REPO / LIBRARY / "MANIFEST.txt"
 
 #: Files legitimately living above the country/survey/vintage hierarchy.
-ROOT_FILES = {".datalib"}
+ROOT_FILES = {".datalib/marker"}
 
 #: The vintage marker keeps a lower-case "v" for any number of digits.
 VINTAGE_V = re.compile(r"_V(\d)")

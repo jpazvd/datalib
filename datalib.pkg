@@ -1,6 +1,6 @@
 v 3
 d datalib. Survey microdata as a versioned asset (IHSN-organized archive)
-d Version 1.12.0
+d Version 2.0.0
 d
 d Commands to read (datalib), deposit (_dtlb_put) and validate (_dtlb_check)
 d survey microdata organized in the datalib / IHSN folder taxonomy, plus the
@@ -22,7 +22,9 @@ d self-describing vintage, where _dtlb_load hands the join to
 d _dtlb_mergeplan (version 16). The gate is DECLARATION, not module
 d count: a single-module load of a self-describing vintage reaches
 d version-16 code, and a multi-module load that falls through to the
-d legacy per-collection path does not.
+d legacy per-collection path does not. datalib_clone needs Stata 16+
+d with Python configured (python query): it hashes, copies and renames
+d files through Stata's Python integration, standard library only.
 d
 d NOTE ON DIRECTIVES: lowercase "f" installs only extensions Stata
 d recognises (.ado .sthlp .scheme .style); anything else -- .yaml
@@ -46,28 +48,35 @@ f stata/src/d/datalib.ado
 f stata/src/d/datalib_adaptations.ado
 f stata/src/d/datalib_browse.ado
 f stata/src/d/datalib_catalog.ado
+f stata/src/d/datalib_clone.ado
 f stata/src/d/datalib_config.ado
 f stata/src/d/datalib_countries.ado
 f stata/src/d/datalib_create.ado
 f stata/src/d/datalib_explorer.ado
 f stata/src/d/datalib_files.ado
 f stata/src/d/datalib_index.ado
+f stata/src/d/datalib_list.ado
 f stata/src/d/datalib_load.ado
 f stata/src/d/datalib_makelib.ado
 f stata/src/d/datalib_resolve.ado
 f stata/src/d/datalib_root.ado
+f stata/src/d/datalib_study.ado
 f stata/src/d/datalib_surveys.ado
 f stata/src/d/datalib_vintages.ado
 f stata/src/d/datalib_whence.ado
 f stata/src/d/datalib.sthlp
 f stata/src/d/datalib_api.sthlp
 f stata/src/d/datalib_browse.sthlp
+f stata/src/d/datalib_clone.sthlp
 f stata/src/d/datalib_config.sthlp
 f stata/src/d/datalib_create.sthlp
 f stata/src/d/datalib_explorer.sthlp
 f stata/src/d/datalib_index.sthlp
+F stata/src/d/datalib_legal.ihlp
+f stata/src/d/datalib_list.sthlp
 f stata/src/d/datalib_makelib.sthlp
 f stata/src/d/datalib_root.sthlp
+f stata/src/d/datalib_study.sthlp
 f stata/src/d/datalib_whence.sthlp
 f stata/src/g/getuserconfig.ado
 f stata/src/g/getuserconfig.sthlp
@@ -78,12 +87,12 @@ f stata/src/_/__dtlb_credential.ado
 f stata/src/_/__dtlb_extensions_probe.ado
 f stata/src/_/__dtlb_ipums_api_read.ado
 f stata/src/_/__dtlb_json.ado
-f stata/src/_/__dtlb_mode.ado
-f stata/src/_/__dtlb_move_and_clean.ado
-f stata/src/_/__dtlb_rename.ado
+f stata/src/_/__dtlb_libdir.ado
+f stata/src/_/__dtlb_regname.ado
 f stata/src/_/__dtlb_rmdir.ado
 f stata/src/_/__dtlb_userhome.ado
 f stata/src/_/__dtlb_volstate.ado
+f stata/src/_/__dtlb_yamlver.ado
 f stata/src/_/_adaptcheck.ado
 f stata/src/_/_ctrycheck.ado
 f stata/src/_/_dl_demo.ado
@@ -112,8 +121,6 @@ f stata/src/_/_mkdir.ado
 f stata/src/_/_svycheck.ado
 f stata/src/_/_vcheck.ado
 f stata/src/_/__dtlb_api_read.sthlp
-f stata/src/_/__dtlb_extensions_probe.sthlp
-f stata/src/_/__dtlb_userhome.sthlp
 f stata/src/_/_dtlb_adaptcheck.sthlp
 f stata/src/_/_dtlb_catalog.sthlp
 f stata/src/_/_dtlb_catalogregistry.sthlp
@@ -131,4 +138,10 @@ f stata/src/_/_dtlb_svycheck.sthlp
 f stata/src/_/_dtlb_vcheck.sthlp
 f stata/src/_/_foldernav.sthlp
 F stata/src/registry/catalogs.yaml
+F stata/src/registry/collections.yml
+F stata/src/registry/countries.yaml
+F stata/src/registry/harmonizations.yaml
+F stata/src/registry/surveys.yaml
+f stata/src/n/nada.ado
+f stata/src/n/nada.sthlp
 e

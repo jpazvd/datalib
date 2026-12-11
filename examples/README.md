@@ -11,9 +11,7 @@ one:
 . datalib_makelib, families(demo) path("mydemo")
 ```
 
-That writes a five-survey miniature library — synthetic data, documentation and
-programs for BRA PNAD and SAEB, ZWE MICS, KEN DHS, IND PLFS — which the Stata
-catalog, the Python package and the R package can all read. Point `DATALIB_ROOT`
+"That writes a five-survey, 8-vintage miniature library across four **fictional** countries — XAA Arcadia, XBB Borduria, QMA Ruritania, ZZA Syldavia, whose codes come from ISO 3166-1's permanently user-assigned alpha-3 ranges so they can never collide with a real country — with synthetic data, documentation and programs for a household survey (XHS), a four-level school assessment (XSA) and a labour force survey (XLF). The Stata catalog, the Python package and the R package can all read it. All four countries are registered in `stata/src/registry/countries.yaml`, so the library's region, income and UNICEF-region columns are populated and `datalib list`'s filters work against it." Point `DATALIB_ROOT`
 (or `${datalib}`) at it, or run it with no `path()` and it lands in `datalib/`
 in the working directory, where `datalib_root` looks by default.
 
@@ -27,9 +25,7 @@ nested tree arrives flattened. And generating it makes the acceptance suite
 prove something it never did before — that a user who has only run `net install`
 can produce a working library at all.
 
-`families()` also generates the survey shapes this repository documents —
-`pnad`, `pnadc`, `saeb`, `mics`, `dhs` — with the module names and merge keys
-each of them actually uses. PISA and PIRLS are deliberately excluded: nothing
+"`families()` defaults to `generic` and also accepts the survey shapes this repository documents — `pnad`, `pnadc`, `saeb`, `mics`, `dhs` — with the module names and merge keys each of them actually uses, plus `qa`, a complete 3 x 2 x 2 factorial (48 vintages, two master and two adaptation vintages per cell) used by the determinism suite." PISA and PIRLS are deliberately excluded: nothing
 here refers to them or to plausible values, so generating them would invent a
 shape rather than reproduce one.
 

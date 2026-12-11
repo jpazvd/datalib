@@ -65,13 +65,39 @@ Set-Content -Path (Join-Path $work "profile.do") -Encoding utf8 `
 $instRoot = Join-Path ([System.IO.Path]::GetTempPath()) "datalib_verify_ado"
 if (Test-Path $instRoot) { Remove-Item -Recurse -Force $instRoot }
 
+# The shipped-content digest, stamped into the log so qa/run_tests.do can tell
+# whether this run still describes the tree being gated. VERSION alone cannot:
+# it deliberately does not move between releases, so a day-old log satisfied
+# the old guard while eighteen shipped files had changed underneath it.
+#
+# A missing or broken python is NOT fatal here -- the acceptance test's job is
+# to install the package, and refusing to run it because a digest could not be
+# computed would trade a real check for a bookkeeping one. It stamps
+# "unavailable", and the gate then reports the log as unverifiable.
+# NOT `... | Select-Object -First 1': truncating the pipeline closes it early,
+# which kills python and leaves $LASTEXITCODE at -1 even though the value came
+# back intact -- measured, and it wiped a perfectly good digest. Take all the
+# output and pick the first line afterwards.
+$digest = ""
+try {
+    $out = & python (Join-Path $repo "scripts/gen_pkg.py") --digest
+    if ($LASTEXITCODE -eq 0) { $digest = (@($out)[0]) }
+} catch { $digest = "" }
+$digest = "$digest".Trim()
+if ($digest -notmatch '^[0-9a-f]{64}$') {
+    Write-Host "  digest: unavailable (scripts/gen_pkg.py --digest did not answer)" -ForegroundColor Yellow
+    $digest = "unavailable"
+} else {
+    Write-Host "  digest: $digest"
+}
+
 $log = Join-Path $repo "qa\logs\verify_install.log"
 if (Test-Path $log) { Remove-Item -Force $log }
 
 Push-Location $work
 try {
     $p = Start-Process -FilePath $Stata `
-        -ArgumentList "-b", "do", "`"$repoFwd/qa/verify_install.do`"", "`"$repoFwd`"" `
+        -ArgumentList "-b", "do", "`"$repoFwd/qa/verify_install.do`"", "`"$repoFwd`"", "`"$digest`"" `
         -PassThru -NoNewWindow
     # Stata batch mode on Windows does not always terminate on its own even
     # after -exit-, so bound the wait and read the verdict from the log.

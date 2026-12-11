@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.6.0  datalib / UNICEF}{...}
+{* *! version 1.12.0  datalib / UNICEF}{...}
 {title:Title}
 
 {p 4 8}{bf:_dtlb_check} {hline 2} Validate a datalib archive against the IHSN folder template and enforce MASTER / HARMONIZED separation{p_end}
@@ -25,9 +25,7 @@ Microdata Library template created by {help _dtlb_mkdir:_dtlb_mkdir}:{p_end}
 {p 12 12}CCC_YYYY_SSSS_vNN_M_vNN_A_CLCT/ (HARMONIZED {hline 1} 0 or more){p_end}
 {p 16 16}Data/{Original,Stata,Other}  Doc  Programs{p_end}
 
-{p 4 4}It reports a violation when: a survey/version name is not conformant; a
-required subfolder is missing; a survey has no MASTER; or MASTER and HARMONIZED
-data are not kept separate (a {cmd:_A_} file inside a {cmd:_M} folder, or a
+{p 4 4}Append to the paragraph: "Entries whose name begins with a dot are skipped at the library root: {cmd:.datalib/} is the library's own dot-directory -- its marker and shared catalogue cache -- and a leading dot is never an ISO3 code." (a {cmd:_A_} file inside a {cmd:_M} folder, or a
 non-harmonized file inside a {cmd:_A_} folder). Matching is case-insensitive.{p_end}
 
 

@@ -1,6 +1,6 @@
 *******************************************************************************
 * _dtlb_catalogregistry
-*! v1.1.0  17Jul2026               by Joao Pedro Azevedo (UNICEF)
+*! v1.12.8  17Aug2026              by Joao Pedro Azevedo (UNICEF)
 *!                                  and Minh Cong Nguyen (World Bank)
 * Resolve a catalog short name (wb, ihsn, ...) to its NADA REST deployment.
 *
@@ -10,6 +10,14 @@
 *   2. <home>/cache/catalogs.yaml          cached canonical fetch (<= 24h old)
 *   3. https://jpazvd.github.io/datalib-dev/catalogs.yaml
 *                                          fresh fetch (writes the cache)
+*      NOT LIVE as of 2026-08-17: jpazvd/datalib-dev is a PRIVATE repository
+*      with has_pages=false, so this URL 404s and always has. The cache it is
+*      meant to populate therefore never fills, and EVERY resolution falls
+*      through to step 4 -- which is a bare -findfile-, so whichever
+*      catalogs.yaml sits earliest on the ado-path wins, stale or not. Either
+*      publish the file (docs/catalogs.yaml is ready, and
+*      test_registry_sync.py already keeps it identical to the shipped copy)
+*      or retire the step; today it is a documented mechanism that does not run.
 *   4. stata/src/registry/catalogs.yaml          bundled offline fallback
 * where <home> is __dtlb_userhome (override with registryhome()).
 *
@@ -158,6 +166,7 @@ program define _dtlb_catalogregistry, rclass
             capture confirm file "stata/src/registry/catalogs.yaml"
             if _rc == 0 local f_bundled "stata/src/registry/catalogs.yaml"
         }
+        local f_consulted `"`f_bundled'"'
         if `"`f_bundled'"' != "" {
             __dtlb_catreg_parse, file(`"`f_bundled'"') short("`short'")
             if r(found) == 1 {
@@ -171,8 +180,50 @@ program define _dtlb_catalogregistry, rclass
 
     if `resolved' == 0 {
         display as error `"catalog '`short'' not found in any registry source"'
-        display as error `"  looked in: user override, cache, canonical registry, bundled fallback"'
-        display as error `"  to add it: edit `f_user' (see stata/src/registry/catalogs.yaml for the schema)"'
+
+        // NAME THE FILE THAT WAS ACTUALLY READ, AND WHAT IT CONTAINED.
+        //
+        // The old message listed the four sources and told the user to hand-edit
+        // their override. That is the wrong advice for the common case, which is
+        // not a missing entry but a STALE INSTALL: step 4 locates the bundled
+        // registry with a bare -findfile catalogs.yaml-, which searches the whole
+        // ado-path, so an older datalib in PLUS shadows the one that just
+        // shipped. Observed 2026-08-17: a PLUS copy dated 09Aug2026 carried two
+        // catalogues while the current package carries five, so erf, fao and
+        // india were "not found" and wb resolved from an "unverified" file.
+        //
+        // Printing the path and the names it holds turns that from a mystery
+        // into a diagnosis the user can act on in one step.
+        if `"`f_consulted'"' != "" {
+            display as error `"  the registry actually read was:"'
+            display as error `"    `f_consulted'"'
+            local names ""
+            tempname cfh
+            capture file open `cfh' using `"`f_consulted'"', read text
+            if _rc == 0 {
+                file read `cfh' cline
+                while r(eof) == 0 {
+                    local ctrim = strtrim(`"`macval(cline)'"')
+                    if (substr(`"`ctrim'"', 1, 1) != "#" & `"`ctrim'"' != "") {
+                        if (substr(`"`cline'"', 1, 1) != " ") {
+                            local cpos = strpos(`"`ctrim'"', ":")
+                            if (`cpos' > 1) {
+                                local names `"`names' `=substr(`"`ctrim'"', 1, `cpos'-1)'"'
+                            }
+                        }
+                    }
+                    file read `cfh' cline
+                }
+                file close `cfh'
+            }
+            if `"`names'"' != "" {
+                display as error `"    it lists:`names'"'
+            }
+            display as error `"  If '`short'' is missing there but present in the package you"'
+            display as error `"  installed, that file is from an OLDER install shadowing it."'
+            display as error `"  Re-run:  net install datalib, from(<source>) replace"'
+        }
+        display as error `"  Or add it yourself: edit `f_user'"'
         exit 198
     }
 

@@ -1,0 +1,4 @@
+path	size_bytes	sha256	status	action	origin	recorded_utc
+xlib/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Data/Original/raw.zip	8192		damaged	fingerprint	synthetic fixture	2026-01-15T10:00:05Z
+xlib/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Data/Stata/XAA_2015_XHS_v01_M_household.dta	4096	bbcd628c07a0e35a5a86ea46c183f65df1eca93900d98d1b571d35352da25e43	verified	fingerprint	synthetic fixture	2026-01-15T10:00:05Z
+xlib/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Doc/report.pdf	2048	845e91831319e89c4d656bdb80c278ac09a7230d61e5dfd2e1b1fbb436ac8917	baseline	fingerprint	synthetic fixture	2026-01-15T10:00:05Z
