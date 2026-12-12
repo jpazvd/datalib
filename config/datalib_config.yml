@@ -1,0 +1,20 @@
+# datalib_config.yml — the package-specific fallback
+#
+# Copy this to ~/.config/datalib_config.yml (on Windows,
+# %USERPROFILE%\.config\) if you would rather keep datalib's library root out
+# of the shared user_config.yml — or if that file belongs to another tool and
+# you do not want to edit it.
+#
+# It is read ONLY when user_config.yml does not supply a root: either the file
+# is absent, or your block in it carries no non-empty `datalib:` key. The two
+# files are never merged, so the root comes from exactly one of them, and
+# r(source_stage) / the resolver's report tells you which:
+#
+#     config_generic  -> the root came from user_config.yml
+#     config_package  -> the root came from this file
+#
+# Same schema, same rules: keyed by machine username, forward slashes, spaces
+# rather than tabs, optional quoting, trailing "# comment" stripped.
+
+yourusername:
+  datalib: "F:/datalib"

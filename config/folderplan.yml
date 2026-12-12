@@ -1,0 +1,68 @@
+# The vintage folder plan -- what a version folder contains, defined once.
+#
+# WHY THIS FILE EXISTS
+#
+# The plan was a hard-coded literal in SIX creation sites: four separate blocks
+# in _dtlb_mkdir.ado, plus _dtlb_put.ado, _dtlb_ipums_extract.ado,
+# datalib_makelib.ado, R/R/datalib.R and python/datalib/taxonomy.py. Six copies
+# of a literal drift, and these had:
+#
+#   * datalib_makelib built no Data/Other, while every other creator did
+#   * NONE of them built the three Doc/ subfolders that Annex 1 of the ECAPOV
+#     Harmonization Guideline (Cancho & Azevedo, 21 Mar 2014) -- the origin
+#     document for this whole convention -- specifies
+#
+# The second is the one that matters. An empty Doc/Technical/ is a claim: "we
+# looked, there is none". A missing one says nothing at all, and there was no
+# place a reader could go to find out which was intended.
+#
+# Plan names and contents are VERBATIM from unicef-drp/datalib-unicef-dev
+# @ 0.9.34 config/surface.yml, so the two packages build the same tree and a
+# divergence between them shows up as a diff in this file rather than being
+# found by someone comparing two archives by eye.
+#
+# Enforced by python/tests/test_folderplan.py, which holds all three languages
+# to it, and by qa/test_det.do, which pins the tree a creation actually makes.
+
+plan_version: 1
+
+# Data/, Doc/ and Programs/ are STRUCTURAL: always created, never listed. What
+# a plan names are the LEAVES under Data/ and Doc/. That is what lets a caller
+# vary one axis without restating the whole tree, and it stops a plan entry
+# carrying a path where a folder name belongs.
+structural: [Data, Doc, Programs]
+
+# Data/dat (original fixed-width .dat files, e.g. IPUMS MICS) is a section
+# that datalib files and datalib_resolve know (data-dat), but no plan lists
+# it, and datalib put does not write there: whatever files the .dat files
+# creates the folder, so a master without them has no empty Data/dat.
+
+plans:
+
+  # The documented convention. SPSS and R are created empty: a deposit that
+  # has neither still says where they would go, which is the difference
+  # between "none supplied" and "nobody looked".
+  default:
+    data: [Original, Stata, SPSS, R, Other]
+    doc:  [Questionnaires, Reports, Technical]
+
+  # Annex 1 verbatim: no Data/SPSS, no Data/R. An adaptation keeps its
+  # harmonised files in Data/Harmonized and takes a bare Doc/.
+  ihsn2014:
+    data: [Original, Stata, Other]
+    doc:  [Questionnaires, Reports, Technical]
+    adaptation:
+      data: [Harmonized]
+      doc:  []
+
+  # Structural only. For a tree that is being assembled by something else and
+  # only needs the three parents to exist.
+  minimal:
+    data: []
+    doc:  []
+
+# Which plan a creation path uses when it does not name one. `default` here
+# rather than `ihsn2014` because Data/SPSS and Data/R are additive -- an empty
+# folder costs nothing and answers a question -- while dropping them would
+# silently change what four existing callers of _dtlb_mkdir produce.
+default_plan: default

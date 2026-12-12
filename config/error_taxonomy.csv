@@ -1,0 +1,14 @@
+error_name,stata_rc,source,r_classes,python_exc,meaning
+input_invalid,198,exit,datalib_error_input,InvalidArgumentError,an option or argument the caller gave is wrong
+not_found,198 601,exit,datalib_error_not_found datalib_error_input,NotFoundError,the thing named does not exist in the library
+config_file_missing,601,exit,datalib_error_config_missing,ConfigFileNotFound,a configuration file was expected and is absent
+user_block_missing,459,exit,datalib_error_user_missing,UserBlockNotFound,the config exists but has no block for this operator
+root_unset,198,exit,datalib_error_root_unset datalib_error_input,DatalibRootNotSet,no library root could be resolved from any stage
+conformance_failed,459,exit,datalib_error_conformance,ConformanceError,a deposit or tree violates the IHSN grammar under -strict-
+data_would_be_lost,4,both,datalib_error_would_clobber,DataWouldBeLost,unsaved data in memory; the caller must pass -clear- or -replace-
+target_exists,602,exit,datalib_error_exists,TargetExists,refusing to overwrite a published vintage or a foreign directory
+file_unreadable,603 693,exit,datalib_error_unreadable,FileUnreadable,the file is there and cannot be opened or written; 693 is Stata's own code for a directory that could not be created (the library's .datalib/ in datalib_makelib)
+merge_key_invalid,111 459,exit,datalib_error_mergekey,MergeKeyError,a declared join key is absent from the data it is claimed for (111) or does not identify its rows uniquely (459)
+transport_failed,677,exit,datalib_error_transport,TransportError,a remote catalog or API could not be reached
+subcommand_unknown,199,exit,datalib_error_input,InvalidArgumentError,the first token is not a datalib subcommand (199 is Stata's own unrecognized-command code; using it keeps the failure legible to callers that already branch on it)
+integrity_failed,459,exit,datalib_error_integrity,IntegrityError,a file could not be shown to match the checksum the library's manifest records for it: the copy differs; the manifest has no usable row; or it could not be copied (datalib_clone; reported per file first)
