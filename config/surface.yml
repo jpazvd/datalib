@@ -1,0 +1,516 @@
+# datalib public surface -- the machine-readable declaration of what exists.
+#
+# WHY THIS FILE EXISTS
+#
+# A parameter or subcommand may not be added to any implementation until it is
+# declared here. That ordering cannot be tested directly -- a test sees a
+# snapshot of the tree, not its history -- so what is enforced instead is the
+# invariant: at every commit, the implemented surface EQUALS the surface
+# declared here.
+#
+# It exists because the alternative was measured and failed. The draft SJ
+# article documented four `datalib` options that do not exist (`version()`,
+# `aversion()`, `type()`, `nolabel`), seven stored results that do not exist,
+# and a `map_folders` command that is not in `src/` or `datalib.pkg`, while
+# thirteen real options and four real commands went undocumented. Nothing
+# caught any of it, because nothing could: prose and `syntax` were compared by
+# reading. This file is the comparison, done mechanically.
+#
+# Enforced by python/tests/test_surface.py. Ported from
+# unicef-drp/datalib-unicef-dev @ 0.9.34, whose `config/surface.yml` and
+# `test_surface.py` this follows in structure and in comparison semantics.
+# Ported rather than reinvented for the same reason `library()` was: this
+# repository's rule is verbatim public names, so the two declarations stay
+# diffable and a divergence between the packages is visible as a diff instead
+# of being discovered by a user.
+#
+# COMPARISON SEMANTICS differ by language, on purpose:
+#   stata  -- a SET. Stata option order does not constrain callers.
+#   r      -- an ORDERED list. R matches positionally.
+#   python -- an ORDERED list, for the same reason.
+#
+# The three columns being visibly different IS the point. This repository's
+# legs diverge more than upstream's: the R and Python clients carry a `dl_*` /
+# bare-verb vocabulary (`dl_get`, `get`) rather than the `datalib_*` contract
+# names, and only `datalib_root` and `datalib_config` are spelled the same in
+# all three. That is a real divergence, recorded here rather than asserted away.
+
+surface_version: 1
+
+# ---------------------------------------------------------------------------
+# The core commands: what a reader has to learn. Six, not seven -- getuserconfig
+# is the routine underneath datalib_config, not a command beside it, and is
+# declared under `aliases` below.
+#
+# `datalib` is the front door, and it BOTH dispatches subcommands and takes
+# options. Corrected 2026-08-14: this paragraph used to record the opposite --
+# "no `datalib , resolve` here, and no stata_subcommands key ... the
+# contract-v1 wrapper commands upstream exposes do not exist here" -- which was
+# true when written and false in two stages. #102 ported the wrappers
+# (datalib_resolve, datalib_files, datalib_countries and the rest); the
+# dispatcher PR added `stata_subcommands` below. The structural difference from
+# upstream is now narrow rather than categorical: we ship fourteen subcommands
+# to their fifteen, the odd one out being map_drive, which we have no target
+# for.
+#
+# Three ways to reach an operation, and they are not redundant:
+#   datalib <sub>     the subcommand form, inside the library gate
+#   datalib , <opt>   the option form: load, navigate, and the two option-modes
+#   _dtlb_*           the helper layer, for callers that want the engine
+# See internal/subcommand_redesign_plan.md and internal/datalib_unicef_port_plan.md.
+# ---------------------------------------------------------------------------
+commands:
+  datalib:
+    # The load/navigation surface, plus the two option-modes (explorer, index)
+    # and their instrument passthroughs. The passthroughs are declared as groups
+    # below rather than being read as datalib's own vocabulary -- they belong to
+    # the instrument the mode runs, and only sit here because the mode rides
+    # datalib. See stata_option_modes.
+    stata: [adaptation, clear, collection, country, cross, data, debug, dirs, doc,
+            explorer, filename, files, harmonization, index, latest, library, master,
+            maxdepth, maxitems, maxnodes, module, nofiles, nomerge, nowarning, page,
+            path, pattern, perpage, programs, replace, saving, sizes, subfoldr,
+            nav, survey, va, vm, wrk, year]
+    # The R and Python legs expose the load half of this as a verb, not as a
+    # command with a navigation surface: there is no console hyperlink outside
+    # Stata, so subfoldr/data/doc/programs have no counterpart to carry.
+    r: [country, year, survey, module, collection, vm, va, latest, root, master, adaptation, wrk, filename, nomerge, nowarning]
+    python: [country, year, survey, module, collection, vm, va, latest, root, master, adaptation, wrk, filename, nomerge, nowarning]
+  datalib_root:
+    stata: [candidates, config, configdir, discover, find, nodiscover, quietly, require, root, set]
+    r: [root, user, config, configdir, report]
+    python: [root, user, config, configdir, report]
+  datalib_config:
+    stata: [clearcache, config, configdir, create, edit, libraries, list, open, quietly, retryvolumes, root, user]
+    r: [user, config, configdir]
+    python: [user, config, configdir]
+  datalib_makelib:
+    stata: [countries, families, path, quietly, replace, seed]
+    r: []
+    python: []
+  datalib_whence:
+    stata: [quietly]
+    r: []
+    python: []
+  # ---- ported from unicef-drp/datalib-unicef-dev, v1.13.0 -----------------
+  # The contract-v1 wrapper commands. Thin by design: each is a syntax block
+  # and a delegate call, and the delegate is this repository's own engine
+  # (_dlw / _dtlb_catalog), not upstream's. Ported verbatim in NAME and option
+  # spelling so the two packages' cases stay diffable, which is the same rule
+  # library() and the folder plan were ported under.
+  #
+  # An r/python column stays empty until that leg implements the command:
+  # declaring a column we have not implemented would be the overclaim this
+  # file exists to prevent.
+  #
+  # Phase 1 parity (2026-11-21): the discovery-and-load columns are filled in
+  # both legs -- resolve, files, countries, surveys, vintages, adaptations,
+  # load -- ported from upstream's r/R and python/src at v0.9.33 (a66b6b6).
+  # Upstream's argument names are kept verbatim; R's datalib_files appends
+  # this leg's pattern() after them so upstream positional calls still bind.
+  # Joins for undeclared HLT/IPUMS adaptations use upstream's registry keys in
+  # both legs (owner decision, 2026-11-21); the Stata leg still uses the
+  # legacy key families until it is aligned. Enforced by
+  # python/tests/test_surface.py and R/tests/testthat/test-surface.R.
+  datalib_resolve:
+    stata: [adaptation_version, collection, country, kind, master_version, root, survey, year]
+    r: [country, year, survey, kind, collection, master_version, adaptation_version, root]
+    python: [country, year, survey, kind, collection, master_version, adaptation_version, root]
+  # The only verb accepting BOTH root() and library(): the front door spells
+  # the option library() and every sibling verb spells it root(), and a reader
+  # who learned one spelling should not be told it is not a thing here.
+  datalib_study:
+    stata: [adaptation, collection, country, library, master, root, survey, va, vm, year]
+    r: []
+    python: []
+  # nada's navigation vocabulary -- limit(), page(), all -- on purpose: the
+  # two commands ask the same question of a local and a remote archive, so a
+  # reader should not have to learn two ways to turn a page.
+  datalib_list:
+    stata: [adaptation, all, country, countrycode, income, kind, library, limit, master,
+            page, products, region, rescan, root, survey, surveycode, unicefregion,
+            vintage, vintages, year]
+    r: []
+    python: []
+  datalib_countries:
+    stata: [root]
+    r: [root]
+    python: [root]
+  datalib_surveys:
+    stata: [country, root, survey]
+    r: [country, survey, root]
+    python: [country, survey, root]
+  # library() beside root(), as on datalib_study and datalib_list; nolist keeps
+  # the one-line count without the per-vintage rows (1.16.3), as on
+  # datalib_files. Both Stata only: the rows are SMCL links, and r() is unchanged.
+  datalib_vintages:
+    stata: [country, library, nolist, root, survey, year]
+    r: [country, year, survey, root]
+    python: [country, year, survey, root]
+  datalib_adaptations:
+    stata: [country, root, survey, year]
+    r: [country, year, survey, root]
+    python: [country, year, survey, root]
+  datalib_files:
+    stata: [adaptation_version, collection, country, kind, master_version, nolist, pattern, root, section, survey, year]
+    r: [country, year, survey, section, kind, collection, master_version, adaptation_version, root, pattern]
+    python: [country, year, survey, section, kind, collection, master_version, adaptation_version, pattern, root]
+  datalib_catalog:
+    stata: [clear, country, root]
+    r: []
+    python: []
+  datalib_load:
+    stata: [adaptation_version, clear, collection, country, debug, filename, kind, master_version, modules, nomerge, root, survey, year]
+    r: [country, year, survey, modules, collection, kind, master_version, adaptation_version, filename, merge, root, verbose]
+    python: [country, year, survey, modules, collection, kind, master_version, adaptation_version, filename, merge, root, verbose, columns, convert_categoricals, engine]
+  datalib_create:
+    stata: [adaptation, adaptation_version, collection, country, create, data, doc, kind, master_version, placeholder, placeholdername, plan, root, survey, va, vm, year]
+    r: []
+    python: []
+  datalib_index:
+    stata: [clear, dirs, maxdepth, maxnodes, path, pattern, replace, root, saving, sizes]
+    r: []
+    python: []
+  datalib_explorer:
+    stata: [files, maxitems, nofiles, page, path, perpage, root, sizes]
+    r: []
+    python: []
+  datalib_browse:
+    stata: [country, library, nolinks, nowarning, rescan, search, survey, year]
+    r: []
+    python: []
+  # ---- local copies, each checked (v1.15.0) -------------------------------
+  # Copies selected library files into a local root and checks each against
+  # the sha256 the library's MANIFEST records (datalib-manifest, one
+  # <library>.tsv per library root). All three legs, same names, same values;
+  # R also spells it dl_clone (r_aliases). Not ported: upstream has no
+  # counterpart, so the names are this repository's own.
+  datalib_clone:
+    stata: [manifest, paths, root, to, unrecorded, verify]
+    r: [paths, to, root, manifest, verify, unrecorded]
+    python: [paths, to, root, manifest, verify, unrecorded]
+  # ---- the provider standalones (plan section 5) --------------------------
+  # `nada` is the catalogue client: it ALWAYS goes to the cloud, consults no
+  # local library and writes into none. `datalib nada` is the archive form and
+  # ships separately (PR-6) -- which is why `nada` is NOT in stata_subcommands
+  # below: a name enters the dispatcher only in the PR that ships its
+  # datalib_<name>.ado target.
+  #
+  # It carries a `syntax` line, so it is declared here as an ordinary command
+  # rather than as a dispatcher like `yaml`: the verb is read with gettoken and
+  # every option is then parsed by one syntax block, so there IS an option set
+  # to enforce.
+  #
+  # ctry and country are both present on purpose. ctry() is the spelling
+  # section 5 of the design note uses; country() is the spelling `datalib`
+  # declares, and D2 requires the two forms to share a grammar. Disagreeing
+  # values error rather than resolving by precedence.
+  nada:
+    stata: [all, catalog, collection, country, ctry, fid, idno, limit,
+            max_rows, metaformat, nofetch, page, registryhome, replace, saving,
+            sk, survey, va, vid, vm, year]
+    r: []
+    python: []
+
+# ---------------------------------------------------------------------------
+# The alias. datalib_config passes through to getuserconfig on every call shape
+# but `list` and `retryvolumes`, which it answers itself. getuserconfig keeps
+# its own help page, so an option documented there counts as documented for
+# datalib_config too.
+#
+# It carries no prefix, so it occupies a general name in the user's PLUS
+# directory. That is a known cost, named in the article's helper section rather
+# than left for a user to discover through a collision.
+# ---------------------------------------------------------------------------
+aliases:
+  datalib_config: getuserconfig
+
+alias_options:
+  getuserconfig:
+    stata: [config, configdir, create, edit, quietly, root, user]
+
+# ---------------------------------------------------------------------------
+# The R leg's own vocabulary beside the contract names (R matches
+# positionally, so each signature is an ORDERED list). r_aliases are the
+# pre-contract dl_* verbs, kept so existing scripts run: `for` names what each
+# one now delegates to, or the Stata routine it mirrors where the R leg has no
+# contract counterpart yet. r_helpers are exported grammar utilities. Held to
+# the code by R/tests/testthat/test-surface.R, which also fails on an export
+# declared nowhere.
+# ---------------------------------------------------------------------------
+r_aliases:
+  dl_get:
+    for: datalib
+    r: [country, year, survey, module, collection, vm, va, latest, root]
+  dl_root:
+    for: datalib_root
+    r: [root]
+  dl_put:
+    for: _dtlb_put
+    r: [data, country, year, survey, module, collection, vm, va, root, overwrite, strict]
+  dl_check:
+    for: _dtlb_check
+    r: [root, country, survey]
+  dl_clone:
+    for: datalib_clone
+    r: [paths, to, root, manifest, verify, unrecorded]
+
+r_helpers:
+  dl_survey_id: [country, year, survey]
+  dl_version_name: [country, year, survey, vm, collection, va]
+  dl_parse_id: [name]
+  dl_version_dir: [root, country, year, survey, vm, collection, va]
+  dl_data_file: [root, country, year, survey, module, vm, collection, va]
+  dl_find_latest: [root, country, year, survey, collection]
+
+# ---------------------------------------------------------------------------
+# Helper layer. Single underscore = stable, user code may call it. Double
+# underscore = internal, may be refactored without notice, and is deliberately
+# NOT declared here: declaring it would make it a promise.
+#
+# There are SIXTEEN of these, not the seven the draft article claims. The gap
+# is itself the argument for this file. (Fifteen at 1.10.3; _dtlb_folderplan
+# joined them in 1.11.0. Counts stated in prose go stale, which is why the
+# authority is the list below and a test, not this sentence.)
+# ---------------------------------------------------------------------------
+helpers:
+  _dtlb_adaptcheck: [path]
+  _dtlb_catalog: [adaptation, all, aversion, catalog, clear, clearcache, country, fid, files, idno, list, load, max_rows, nofetch, path, ps, metaformat, registry, registryhome, replace, resources, saving, scan, sk, startpage, study, survey, vardetail, variables, version, vid, year]
+  _dtlb_catalogregistry: [acceptauth, get, nofetch, registryhome]
+  _dtlb_check: [country, path, strict, survey]
+  _dtlb_ctrycheck: [adaptation, master, path]
+  _dtlb_folderplan: [data, doc, kind, plan]
+  _dtlb_idno: [adaptation, aversion, country, parse, survey, version, year]
+  _dtlb_ipums_extract: [api_key, country, dryrun, extract_id, max_wait_minutes, out, poll_seconds, samples, variables, year]
+  _dtlb_load: [adaptation, clear, collection, country, cross, data, debug, doc, filename, harmonization, latest, master, module, nomerge, nowarning, programs, survey, va, vm, wrk, year]
+  _dtlb_mergeplan: [baseonly, collection, dir, modules, nowarning, stem, strict]
+  _dtlb_mkdir: [adaptation, check, collection, country, debug, harmonization, latest, master, mkdir, module, overwrite, path, survey, va, vm, year]
+  _dtlb_modspec: [collection, dir, module, stem]
+  _dtlb_put: [collection, country, module, nocheck, nostrict, original, overwrite, path, replace, root, survey, va, vm, year]
+  _dtlb_show: [cell, col, format, frame, linkcmd, maxcols, nolinks, row, title]
+  _dtlb_svycheck: [adaptation, country, master, path, survey, year]
+  _dtlb_vcheck: [path]
+
+# _dtlb_ipums_extract ships without a help page, unlike the other fourteen,
+# and is deliberately absent from datalib.pkg: it is a design skeleton for the
+# IPUMS submit-poll-download workflow, never exercised against the live API,
+# and its own header says why an unshipped skeleton is the right state ("-which-
+# finds it, tab-completion offers it, and the only thing it can do is fail
+# somewhere inside a workflow nobody has run").
+#
+# Both exemptions are declared by name rather than inferred. A test that
+# skipped anything it could not find a help page for would have hidden the two
+# real gaps this file found on its first run -- _dtlb_load's cross()/nowarning
+# and ibge's modules()/noisily/skipdatazoom, all shipped and documented nowhere.
+# Named exemptions have to be deleted when the gap closes; inferred ones never
+# come back.
+# The contract-v1 wrappers have no help page each: they are documented
+# collectively in datalib_api.sthlp, which is how upstream ships them and how
+# the vendored yaml family is handled here. Declared so the option-mention
+# check searches a STATED page rather than widening until it passes.
+collective_help:
+  page: stata/src/d/datalib_api.sthlp
+  commands: [datalib_resolve, datalib_countries, datalib_surveys, datalib_vintages,
+             datalib_adaptations, datalib_files, datalib_catalog, datalib_load]
+
+helpers_without_help: [_dtlb_ipums_extract]
+# Directories excluded from datalib.pkg wholesale, with the reason. Same
+# contract as not_shipped, at directory granularity -- seventeen individual
+# entries would bury the one fact that matters.
+not_shipped_dirs:
+  y: >-
+    The vendored yaml parser, UN-VENDORED FROM THE PACKAGE 2026-08-14. It stays
+    in the source tree so the INT suite can keep exercising it and so the two
+    repositories stay diffable, but it is no longer installed.
+
+    Two reasons, and the second is the one that forced it. (1) `net install`
+    accepts at most 100 files in a package -- measured, by bisection: 100 f
+    entries parse, 101 give rc 640 "package file too long", and the cap is on
+    count rather than length. The package had reached 106 and could not be
+    installed by anyone. Dropping this tree leaves 89. (2) yaml was already an
+    OPTIONAL dependency at runtime, so nothing had to change to make it one:
+    _dtlb_catalog probes with `capture which yaml_read` and degrades with a
+    note, and _dtlb_modspec hand-parses datalib.yaml rather than calling the
+    library at all. The only hard caller, _dtlb_ipums_extract, is itself not
+    shipped.
+
+    yaml is a DECLARED DEPENDENCY, distributed on SSC, on the same footing as
+    DataZoom is for ibge (see ibge.sthlp) -- documented, not vendored:
+
+      ssc install yaml
+
+    The GitHub form remains the development source:
+      net install yaml, from(https://raw.githubusercontent.com/jpazvd/yaml/main/src/)
+
+    Declaring it does NOT make it hard. Everything reading YAML degrades when it
+    is absent -- _dtlb_catalog:376 probes and notes, _dtlb_modspec hand-parses --
+    and anything added later must keep that property. The filesystem is the
+    authority; YAML is an accelerator over it. "Slower without yaml" is
+    acceptable; "broken without yaml" is not.
+
+not_shipped:
+  # Verified unused before being excluded: grepped src/, python/, R/,
+  # pipelines/ and qa/. A registry file that IS read at runtime must ship --
+  # that is the catalogs.yaml bug, which shipped nothing for a release.
+  README.md: >-
+    Documentation about the registry files, for whoever edits them. Not read
+    by any command.
+  datalib.yaml: >-
+    An example vintage manifest under stata/src/registry/examples/, for a reader.
+    datalib_makelib generates the real ones.
+  VENDOR_NOTES.md: >-
+    How the yaml tree was vendored and from which commit. Provenance for a
+    maintainer; nothing calls it.
+  upstream-README.md: >-
+    jpazvd/yaml's own README, kept beside the vendored copy so the origin is
+    readable. Not part of this package's surface.
+  _dtlb_ipums_extract.ado: >-
+    Design skeleton, not production code; the manifest entry returns with a
+    .sthlp beside it in the release that implements the workflow.
+  # Two help pages of the double-underscore layer, withheld in v1.15.0 to make
+  # room for datalib_clone.ado and .sthlp: `net install` takes at most 100
+  # files (not_shipped_dirs, `y`), and the package was at exactly 100. These
+  # two document internal routines a user never types (the `__` layer "may be
+  # refactored without notice") and stay readable in the source tree. The two
+  # installed pages that linked to them, _dtlb_catalogregistry.sthlp and
+  # __dtlb_api_read.sthlp, now name them as plain text, and
+  # python/tests/test_help_links.py fails if an installed page links to a page
+  # the package does not install. Decided by the owner (JP), 25 Nov 2026.
+  __dtlb_extensions_probe.sthlp: >-
+    Maintainer documentation for an internal probe of a catalog host's REST
+    extensions. Installed pages name it as plain text, not as a link; withheld
+    for the 100-file net install limit (v1.15.0, datalib_clone).
+  __dtlb_userhome.sthlp: >-
+    Maintainer documentation for the internal home-directory resolver.
+    Installed pages name it as plain text, not as a link; withheld for the
+    100-file net install limit (v1.15.0, datalib_clone).
+
+# ---------------------------------------------------------------------------
+# A survey-program import pipeline, not part of the general interface: it knows
+# about IBGE's PNAD/PNADC specifically, which every other command is defined by
+# not doing.
+# ---------------------------------------------------------------------------
+pipelines:
+  ibge:
+    stata: [adaptation, clean, collection, comp81, comp92, country, english, harmonization, idbas, idrs, master, mkdir, module, modules, ncomp, nid, noisily, norename, original, overwrite, panel, path, saving, skipdatazoom, survey, va, vm, year]
+
+# ---------------------------------------------------------------------------
+# Vendored YAML parser. Ships INSIDE this package -- fourteen .ado files that
+# land in the same PLUS directory as a user's own install of jpazvd/yaml -- so
+# it is declared here for the same reason the helpers are: a shadowing
+# collision is a surface fact.
+#
+# `yaml` itself is a dispatcher and carries no `syntax` line, so it has no
+# option set to declare; its subcommands are the entries below it.
+# ---------------------------------------------------------------------------
+vendored:
+  yaml:
+    # The dispatcher takes a subcommand, not options: it has no `syntax` line,
+    # so there is no option set to declare and none to enforce.
+    dispatcher: true
+    subcommands: [clear, describe, dir, frames, get, list, read, validate, write]
+    # The nine yaml_* commands have no help page each; they are documented
+    # collectively in yaml.sthlp, the same arrangement upstream uses for its
+    # contract wrappers in datalib_api.sthlp. Declared here so the option-mention
+    # check searches a stated page rather than widening until it passes.
+    collective_help: stata/src/y/yaml.sthlp
+    # The VENDORING DRIFT once listed here (options in the vendored .ado files
+    # but not in the vendored yaml.sthlp) closed with the
+    # re-vendor to yaml v3.0.0 on 8 Dec 2026: .ado and .sthlp now come from one
+    # tag. The four options it exempted (yaml_list noheader, yaml_read verbose,
+    # yaml_validate required and types, yaml_write verbose) are all in the help now.
+    commands:
+      yaml_clear: [all]
+      yaml_describe: [frame, level]
+      yaml_dir: [detail]
+      yaml_frames: [detail]
+      yaml_get: [attributes, frame, quiet]
+      yaml_list: [children, frame, keys, noheader, separator, stata, values]
+      yaml_read: [blockscalars, bulk, cache, colfields, collapse, earlyexit, fastread, fields, frame, index, indicators, listkeys, locals, maxlevel, prefix, rawkeys, replace, scalars, stream, strl, targets, verbose]
+      yaml_validate: [frame, quiet, required, types]
+      yaml_write: [frame, header, indent, noheader, replace, scalars, timestamp, verbose]
+
+# ---------------------------------------------------------------------------
+# datalib_root's provenance vocabulary: the answer to "how was this root
+# decided". Declared because it is a documented return value, and because the
+# R and Python legs must agree on the words.
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------- dispatcher
+# `datalib <sub>` runs `datalib_<sub>`. A name enters this list only in the PR
+# that ships its datalib_<name>.ado target -- upstream ships map_drive and we
+# do not, so carrying its list verbatim would have promised a command that
+# does not exist here.
+#
+# explorer and index are deliberately ABSENT: they are option-modes, dispatched
+# before the library root is resolved because they walk arbitrary trees and
+# resolution applies the check they exist to bypass. See stata_option_modes.
+stata_subcommands:
+  - resolve
+  - load
+  - catalog
+  - countries
+  - surveys
+  - vintages
+  - adaptations
+  - files
+  - create
+  - config
+  - root
+  - browse
+  - makelib
+  - whence
+  - study
+  - list
+  - clone
+
+# The option-modes, and the options each one forwards to its instrument. These
+# are declared as groups because they are NOT datalib's own vocabulary: they
+# belong to datalib_explorer and datalib_index, and sit on datalib only because
+# the mode rides it. The v4 article tables them under the instrument they serve.
+stata_option_modes:
+  explorer:
+    command: datalib_explorer
+    passthrough: [path, library, files, nofiles, sizes, maxitems, perpage, page]
+  index:
+    command: datalib_index
+    passthrough: [path, library, dirs, sizes, clear, maxdepth, maxnodes, pattern, saving, replace]
+
+# Names that are BOTH a subcommand and an option. Inherited from upstream, not
+# chosen here, and carried explicitly so the disjointness test can stay strict
+# about new names without lying about the surface we ported.
+#
+# Enforced both ways: an entry whose overlap has disappeared fails, the same
+# discipline not_shipped gets.
+stata_subcommand_option_overlap:
+  files: >-
+    Upstream declares `files` as a subcommand (datalib.ado:28) and as an
+    explorer passthrough option (:47, consumed at :106). Unambiguous to the
+    parser -- position decides, before the comma it is a verb and after it an
+    option -- and inherited verbatim under the naming charter. Not a precedent:
+    a NEW name may not do this.
+
+source_stages: [argument, global, env, config_generic, config_package, discovered, demo]
+
+# ---------------------------------------------------------------------------
+# Shipped, but reachable by nothing INSIDE the package. Each lands on a user's
+# ado-path, so each needs a reason. Enforced by
+# python/tests/test_reachability.py, which also fails when an entry here
+# outlives the file it exempts.
+# ---------------------------------------------------------------------------
+unreachable:
+  _adaptcheck: &deprecation-stub >-
+    Deprecation stub for the pre-v1.0 name; forwards to the _dtlb_ prefixed
+    command with a one-time per-session warning. Its ONLY caller is a user's
+    existing do-file, which is the point and is invisible to a grep of this
+    repository. Scheduled for removal in v2.0.
+  _ctrycheck: *deprecation-stub
+  _mkdir: *deprecation-stub
+  _svycheck: *deprecation-stub
+  _vcheck: *deprecation-stub
+  __dtlb_ipums_api_read: >-
+    A transport with no caller yet. _dtlb_ipums_extract is a skeleton and does
+    not use it; the submit-poll-download workflow is the caller, and this entry
+    comes out when that lands. Shipped rather than withheld because it is
+    complete and tested against fixtures, and because withholding it would put
+    the workflow's first commit in the position of adding two untested things
+    at once.

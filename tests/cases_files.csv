@@ -1,0 +1,6 @@
+case_id,country,year,survey,kind,collection,section,pattern,expect_values
+f01,ZWE,2019,MICS,,HLT,data,,ZWE_2019_MICS_v02_M_v01_A_HLT_adult.dta ZWE_2019_MICS_v02_M_v01_A_HLT_children.dta ZWE_2019_MICS_v02_M_v01_A_HLT_hhmembers.dta ZWE_2019_MICS_v02_M_v01_A_HLT_household.dta
+f02,ZWE,2019,MICS,,HLT,data,*_ADULT.DTA,ZWE_2019_MICS_v02_M_v01_A_HLT_adult.dta
+f03,ZWE,2019,MICS,master,,data,zwe_2019_mics_v02_m_*,ZWE_2019_MICS_v02_M_household.dta
+f04,ZWE,2019,MICS,,HLT,data,*.json,
+f05,ZWE,2019,MICS,,IPUMS,data,*_?m.dta,ZWE_2019_MICS_v02_M_v01_A_IPUMS_wm.dta

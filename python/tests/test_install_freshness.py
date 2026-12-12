@@ -39,6 +39,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 HISTORY = ROOT / "qa" / "test_history.txt"
 
+# scripts/ is a development tree and is not published: the public mirror has
+# no gen_pkg.py and no history to compare against, so the check cannot apply
+# there. Skip rather than error, as the R suite does for missing inputs.
+if not (ROOT / "scripts" / "gen_pkg.py").is_file():
+    pytest.skip("scripts/gen_pkg.py is not in this tree (public mirror)",
+                allow_module_level=True)
+
 sys.path.insert(0, str(ROOT / "scripts"))
 import gen_pkg  # noqa: E402  (needs the sys.path line above)
 

@@ -1,0 +1,46 @@
+# user_config.yml — per-operator paths, shared with sibling tools
+#
+# Copy this to ~/.config/user_config.yml (on Windows, %USERPROFILE%\.config\)
+# and fill in your own block. The file is keyed by machine username: one file
+# can serve several people on a shared machine, and each reads only their own
+# block.
+#
+# datalib reads exactly ONE key from your block: `datalib`, the path to your
+# library. The others are here because this file is deliberately generic —
+# sibling tools read the same file, and datalib passes their keys through
+# untouched rather than owning a private format.
+#
+# If a `datalib:` key is absent (or empty) here, datalib looks in
+# datalib_config.yml next, and takes the first file whose block carries one.
+# Blocks are never merged: the root comes from one file or the other.
+#
+# Conventions:
+#   - use forward slashes, even on Windows
+#   - use spaces for indentation, never tabs
+#   - quoting is optional; a trailing "# comment" is stripped
+#
+# You do not need this file at all. The library root can equally come from
+# a root() argument, the `datalib` global, or the DATALIB_ROOT environment
+# variable — and `datalib_makelib` will build you a synthetic library to try
+# things against.
+
+# ---------------------------------------------------------------------------
+# Replace "yourusername" with the value Stata reports for c(username)
+# (in R: Sys.info()[["user"]]; in Python: getpass.getuser()).
+# ---------------------------------------------------------------------------
+yourusername:
+  # The library root: the directory that holds <CCC>/<CCC_YYYY_SURVEY>/...
+  datalib: "F:/datalib"
+
+  # --- reserved sibling-tool keys ------------------------------------------
+  # Parsed and published, never used by datalib itself. Leave them out if no
+  # other tool on your machine wants them.
+  githubFolder: "C:/GitHub"
+  # teamsRoot:  ""
+  # zDrive:     ""
+  # zDriveUNC:  ""
+
+# A second operator on the same machine simply adds their own block:
+#
+# anotheruser:
+#   datalib: "D:/archives/datalib"

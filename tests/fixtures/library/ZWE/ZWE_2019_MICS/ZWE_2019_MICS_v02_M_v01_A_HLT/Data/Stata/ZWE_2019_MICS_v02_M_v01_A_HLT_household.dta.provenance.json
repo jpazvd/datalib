@@ -1,0 +1,7 @@
+{
+  "schema": "datalib-provenance/1",
+  "path": "ZWE/ZWE_2019_MICS/ZWE_2019_MICS_v02_M_v01_A_HLT/Data/Stata/ZWE_2019_MICS_v02_M_v01_A_HLT_household.dta",
+  "format": "dta",
+  "integrity": {"status": "verified"},
+  "note": "qa fixture: a provenance sidecar, which datalib must never list or count"
+}

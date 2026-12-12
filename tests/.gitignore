@@ -1,0 +1,23 @@
+# tests/ -- the shared contract-v1 golden cases and their fixture library.
+#
+# Provenance: ported verbatim from unicef-drp/datalib-unicef-dev @ v0.9.33
+# (a66b6b6): tests/cases_resolve.csv, tests/cases_enumerate.csv,
+# tests/cases_load.csv, tests/fixtures/make_fixtures.do and every file under
+# tests/fixtures/library/ (blob hashes checked equal to upstream's on import).
+# Same paths as upstream on purpose, so the two suites stay diffable and a
+# divergence shows up as a diff. Both the Python and the R conformance tests
+# read these files.
+#
+# The root .gitignore ignores everything and whitelists by extension, and
+# neither .csv nor .dta nor .gitkeep is on its list outside qa/fixtures/. This
+# file whitelists them HERE, for this tree only, rather than widening the root
+# rules: a root-level `!*.csv` would start offering every scratch CSV in the
+# repository for commit.
+!*.csv
+!*.dta
+!.gitkeep
+!fixtures/library/**
+
+# A scan of the fixture library (CONFORM, test_catalog) writes its catalogue
+# cache here. It is regenerated on every run and is not part of the corpus.
+fixtures/library/.datalib/
