@@ -1,14 +1,14 @@
 {smcl}
-{* *! version 0.9.26  29jul2026}{...}
+{* *! version 1.12.2  18Aug2026}{...}
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_browse" "help datalib_browse"}{...}
-{vieweralsosee "datalib_files" "help datalib_files"}{...}
+{vieweralsosee "datalib_api" "help datalib_api"}{...}
 {viewerjumpto "Syntax" "datalib_explorer##syntax"}{...}
 {viewerjumpto "Description" "datalib_explorer##description"}{...}
 {viewerjumpto "Options" "datalib_explorer##options"}{...}
 {viewerjumpto "Examples" "datalib_explorer##examples"}{...}
 {viewerjumpto "Stored results" "datalib_explorer##results"}{...}
-{cmd:help datalib_explorer}{right:Version 0.9.26}
+{cmd:help datalib_explorer}{right:Version 1.12.3}
 {hline}
 
 {marker syntax}{...}
@@ -63,7 +63,7 @@ precondition is that the directory exists. A missing node is an error
 ({search r(601):r(601)}), not a silent empty listing.
 
 {pstd}
-{bf:A marker file is not a substitute.} Dropping a {cmd:.datalib} file into an arbitrary
+{bf:A marker file is not a substitute.} Dropping a {cmd:.datalib} marker into an arbitrary
 tree would satisfy {helpb _dl_islib} and let the ordinary navigation start -- which would
 then compute wrong parent paths and follow them silently. Refusing to start is better
 than navigating to the wrong place.
@@ -268,6 +268,9 @@ answer for a node with no files, and a caller has to be able to tell {it:no byte
 have been renamed to the convention and others have not, it separates them without a
 second pass.
 
+{pstd}See {help datalib##legal:data responsibility and legal notices}.{p_end}
+
+
 {marker also}{...}
 {title:Also see}
 
@@ -275,6 +278,6 @@ second pass.
 Manual:  {manlink D dir}
 
 {psee}
-Online:  {helpb datalib}, {helpb datalib_browse}, {helpb datalib_files},
+Online:  {helpb datalib}, {helpb datalib_browse}, {helpb datalib_api##files:datalib files},
 {helpb datalib_root}
 {p_end}

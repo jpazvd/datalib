@@ -1,6 +1,6 @@
 *******************************************************************************
 * __dtlb_api_read
-*! v1.1.0  17Jul2026               by Joao Pedro Azevedo (UNICEF)
+*! v1.12.4  16Aug2026              by Joao Pedro Azevedo (UNICEF)
 *!                                  and Minh Cong Nguyen (World Bank)
 * HTTP(S)/file transport for the api:// backend — GET one resource.
 *
@@ -51,11 +51,31 @@
 program define __dtlb_api_read, rclass
     version 15
 
+    // query() takes -string-, NOT -string asis-, and the difference is the whole
+    // reason live catalogue searches returned nothing.
+    //
+    // Callers build the query and pass it compound-quoted --
+    // _dtlb_catalog_list_api sends query(`"`q'&page=`page'"') -- and -asis- KEEPS
+    // that wrapper verbatim. So the local held `"ps=100&sk=..."' rather than
+    // ps=100&sk=..., and the append below built
+    //     .../catalog/search?"ps=100&sk=Brazil%20enterprise&page=1"
+    // with a literal quote after the ?. NADA answers that with its HTML <table>
+    // view and HTTP 200, so the transport reported success, the JSON parser found
+    // no `found' key and no `rows' array, and every live search returned rc 0
+    // with ZERO rows. Measured against catalog.ihsn.org, 2026-08-16.
+    //
+    // Same bug and same fix already recorded for sk() and idno() in
+    // _dtlb_catalog_list_api's header; query() was missed.
+    //
+    // NO FIXTURE TEST COULD CATCH IT: the file:// branch drops the query string
+    // outright ("a filesystem has no query semantics"), so the offline suite
+    // never exercises it. That is how 294 green tests coexisted with a client
+    // that could not search.
     syntax using/, [                  ///
             method(string)            ///
             auth_type(string)         ///
             headers(string asis)      ///
-            query(string asis)        ///
+            query(string)             ///
             timeout(integer 30)       ///
             user_agent(string)        ///
             saving(string)            ///

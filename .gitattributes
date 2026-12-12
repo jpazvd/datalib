@@ -1,3 +1,16 @@
+# LINE ENDINGS ARE DECIDED HERE, not by whatever core.autocrlf each machine
+# happens to carry. Two machines work on this repository with different
+# settings, and the disagreement cost real time: whole files arriving as
+# CRLF-only diffs that hid the three lines actually changed, five help pages
+# silently flipped mid-edit, and -- twice -- a gate record whose CRLF the CI
+# job could not parse, so it read a run that did not exist and reported red on
+# a green tree.
+#
+# text=auto lets git keep deciding what is text, by its own NUL heuristic, so
+# the PDFs and .dta below are untouched by this line. eol=lf fixes what goes
+# into the INDEX and what lands in a working tree, on every machine.
+* text=auto eol=lf
+
 *.dta.zip filter=lfs diff=lfs merge=lfs -text
 
 # Stata datasets are binary, but git only knows that by heuristic: a .dta

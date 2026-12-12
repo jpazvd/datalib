@@ -71,11 +71,49 @@ datalib.put(df, country="BRA", year=2023, survey="SAEB",
 
 # validate the archive
 violations = datalib.check()          # [] means conformant
+
+# keep local copies of library files, each checked against the manifest
+report = datalib.clone("WLD_2023_TIMSS_v01_M/Data/Original",
+                       to="data/_datalib/datalib-edu", root="L:/datalib-edu",
+                       manifest="C:/GitHub/datalib-manifest/manifest")
 ```
 
 - No `collection` ⇒ **MASTER** (original, immutable); with `collection` ⇒ **HARMONIZED**.
-- `latest=True` resolves the highest available version.
-- Option names/values match the Stata and R packages (see the parity contract in the spec).
+- An omitted `vm`/`va` loads the **latest** vintage and says so on stderr, so a
+  log records which delivery the numbers came from. Pin one with `vm=1`.
+- `get` takes the Stata front door's load options under the same names and in
+  the order R's front door takes them:
+  `get(country, year, survey, module, collection, vm, va, latest, root, master,
+  adaptation, wrk, filename, nomerge, nowarning)`.
+  `nomerge=True` returns the finest (base) module alone and names the modules
+  it did not join; `nowarning=True` drops the join report and nothing else.
+  Provenance is in `df.attrs["datalib"]`. (`metadata=` was removed: Stata has
+  no such option; labels stay readable with `datalib.io.read_dta`.)
+
+The contract-v1 verbs carry the same names as the Stata commands, and the
+enumerators print the receipt the Stata command prints (stderr), e.g.
+`  KEN: 2 surveys (latest MICS 2022)`:
+
+```python
+datalib.datalib_countries()                              # ['BRA', 'KEN', ...]
+datalib.datalib_surveys("KEN")                           # ['KEN_2014_DHS', ...]
+datalib.datalib_vintages("BRA", 2015, "PNAD").masters    # (9, 10)
+datalib.datalib_adaptations("ZWE", 2019, "MICS")         # [AdaptationInfo(name='HLT', n_vintages=1), ...]
+datalib.datalib_resolve("ZWE", 2019, "MICS").data_stata  # paths only, no data read
+datalib.datalib_files("ZWE", 2019, "MICS", section="doc")
+datalib.datalib_load("ZWE", 2019, "MICS", collection="HLT",
+                     modules=["household", "adult"])     # joined on registry keys
+datalib.datalib_load("ZWE", 2019, "MICS", collection="HLT",
+                     merge=False, verbose=False)         # {module: DataFrame}, silent
+```
+
+`datalib_load(country, year, survey, modules, collection, kind, master_version,
+adaptation_version, filename, merge, root, verbose, columns,
+convert_categoricals, engine)`: the Stata options first, then the pandas-only
+reader options. `verbose=False` is Stata's `quietly`.
+
+Where this leg differs from the Stata leg, and why, is recorded in
+`internal/divergence_register.md` (rows P1-P7).
 
 ## Test
 

@@ -24,28 +24,65 @@ def _subdirs(path):
 
 # --------------------------------------------------------------------------- get
 def get(country, year, survey, module=None, collection=None,
-        vm=1, va=1, latest=False, root=None, metadata=False):
-    """Load a dataset from the datalib archive as a pandas DataFrame.
+        vm=None, va=None, latest=False, root=None, master=False,
+        adaptation=False, wrk=False, filename=None, nomerge=False,
+        nowarning=False):
+    """Load a dataset from the datalib archive: the front door.
 
-    MASTER by default; HARMONIZED when ``collection`` is given. With
-    ``latest=True`` the highest available version is resolved automatically.
-    Returns ``df`` (or ``(df, meta)`` when ``metadata=True``).
+    The Python form of ``datalib, country() year() survey() ...`` -- each
+    argument is the Stata option of the same name -- and a thin wrapper over
+    the engine behind ``datalib_load`` (see ``datalib/load.py``).
+
+    MASTER by default; an ADAPTATION when ``collection`` is given or
+    ``adaptation=True`` (collection HLT unless named). ``master=True`` means
+    "a master or nothing": with no master on disk it errors instead of
+    substituting an adaptation. An omitted ``vm``/``va`` resolves to the latest
+    vintage and says so on stderr; a working vintage (vWRK) wins that default
+    and ``wrk=True`` asks for it explicitly. ``module`` is one module, a list,
+    or a space-separated string (``"household adult"``); omitted, every module
+    of the vintage is loaded and joined. ``filename`` reads one file from
+    Data/Stata directly. ``nomerge=True`` returns the finest (base)
+    module alone and names the modules it did not join, as Stata's
+    ``nomerge`` does; ``datalib_load(merge=False)`` returns them all.
+
+    ``nowarning=True`` is Stata's ``nowarning``: it turns off the join report
+    (the module/rows/distinct/key table _dtlb_mergeplan prints by default) and
+    nothing else -- the vintage announcements and the unmatched-rows note
+    still print, as they do in Stata.
+
+    The front door needs ``country``, ``year`` and ``survey``, as Stata's
+    does; ``latest=True`` lets ``year`` (and ``survey``) default to the latest
+    on disk -- _dtlb_load's ``latest``.
+
+    The parameters are Stata's load options, in the order the R leg's front
+    door takes them too.
+
+    Changed when this became a wrapper: ``vm``/``va`` used to default to 1;
+    they now default to the latest, announced, as Stata's do. Pass ``vm=1``
+    to keep the old pin. ``metadata=`` is gone: Stata has no such option and
+    nothing called it; value and variable labels remain readable with
+    ``datalib.io.read_dta``. Errors are the typed classes in
+    ``datalib.errors``, which remain ``FileNotFoundError`` / ``ValueError``
+    subclasses.
     """
-    _need_pyreadstat()
-    root = get_root(root)
-    if latest:
-        vdir = tx.find_latest_version(root, country, year, survey, collection)
-        if vdir is None:
-            raise FileNotFoundError(
-                f"no {'harmonized ' + collection if collection else 'master'} version "
-                f"for {tx.survey_id(country, year, survey)} under {root}")
-        path = tx.data_file_for(vdir, module)
-    else:
-        path = tx.data_file(root, country, year, survey, module, vm, collection, va)
-    if not os.path.isfile(path):
-        raise FileNotFoundError(f"dataset not found: {path}")
-    df, meta = pyreadstat.read_dta(path)
-    return (df, meta) if metadata else df
+    from .errors import InvalidArgumentError
+    from .load import _load
+
+    missing = [n for n, v in (("year", year), ("survey", survey)) if v in (None, "")]
+    if missing and not latest:
+        raise InvalidArgumentError(
+            "this is not a complete specification for a load: "
+            f"{' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} "
+            "missing. Give them, or pass latest=True to load the latest on disk."
+        )
+    return _load(
+        country, year, survey,
+        modules=module, collection=collection, adaptation=adaptation,
+        master=master, vm=vm, va=va, wrk=wrk, filename=filename,
+        merge=not nomerge, nomerge_base=True, engine="auto", root=root,
+        report=not nowarning,
+        vm_name="vm", va_name="va",
+    )
 
 
 # --------------------------------------------------------------------------- put

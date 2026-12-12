@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help ibge}{right:Version 3.0.3}
+{help ibge}{right:Version 3.0.4}
 {right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-08-12}
 {hline}
@@ -40,7 +40,8 @@
 {synopt:{opt overwrite}}Overwrites existing files in the destination folder without prompting.{p_end}
 {synopt:{opt module(string)}}Module(s) to create, passed to {help _dtlb_mkdir}. Declared but discarded before version 3.0.2.{p_end}
 {synopt:{opt master}}Deposit as a master vintage, passed to {help _dtlb_mkdir} -- which itself does not yet support it and says so. Declared but discarded before version 3.0.2. Cannot be combined with {cmd:panel}.{p_end}
-{synopt:{opt adaptation}}Deposit as an adaptation, passed to {help _dtlb_mkdir}. Declared but discarded before version 3.0.2. Cannot be combined with {cmd:panel}, which deposits a PANEL adaptation of its own.{p_end}
+{synopt:{opt adaptation}}Deposit as an adaptation, passed to {help _dtlb_mkdir}. Declared but discarded before version 3.0.2.{p_end}
+{synopt:{opt panel}}Builds the PNADC longitudinal panel through DataZoom and deposits it as a PANEL adaptation. Cannot be combined with {cmd:master} or {cmd:adaptation}, which would name a different deposit for the same call. See {opt skipdatazoom} to re-run the deposit half alone.{p_end}
 {synopt:{opt collection(string)}}Specifies the collection name for organizing data. Defaults to 'HLT' if not specified.{p_end}
 {synopt:{opt harmonization(string)}}Specifies the harmonization file name, if applicable.{p_end}
 {synopt:{opt va(string)}}Specifies the vintage number for adaptation files.{p_end}
@@ -58,8 +59,7 @@
 {p 6 16 2}Processes the 2019 PNADC data for Brazil, including geographical identifiers, and saves the files in a specified directory:{p_end}
 {p 8 12}{stata "ibge , survey(PNADC) country(BRA) year(2019) idbas saving(C:\Data\IBGE\PNADC)"}{p_end}
 
-{p 6 16 2}Processes and renames PNAD data for the year 2001 without overwriting existing files:{p_end}
-{p 8 12}{stata "ibge , survey(PNAD) country(BRA) year(2001) overwrite"}{p_end}
+Either drop the flag -- "Processes and renames PNAD data for the year 2001 without overwriting existing files:" / {cmd:ibge , survey(PNAD) country(BRA) year(2001)} -- or keep it and reword to "Reprocesses PNAD 2001, replacing any files already in the destination:". Prefer the first, since the no-overwrite behaviour is the default worth showing.
 
 {title:Saved Results}
 {pstd}{cmd:ibge} saves the following in {cmd:r()}:{p_end}

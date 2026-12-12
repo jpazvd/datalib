@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.6.0 17Jul2026}{...}
+{* *! version 1.16.2  10Dec2026}{...}
 {hline}
 help for {hi:_dtlb_catalog}{right:datalib helpers}
 {hline}
@@ -13,7 +13,18 @@ help for {hi:_dtlb_catalog}{right:datalib helpers}
 {title:Syntax}
 
 {p 8 16 2}
-{cmd:_dtlb_catalog}{cmd:,} {opt scan} [{opt path(dir)}]
+Add to Syntax, after the scan line:
+
+{p 8 16 2}
+{cmd:_dtlb_catalog}{cmd:,} {opt load} [{opt path(dir)}]
+
+and to Description:
+
+{pstd}
+{cmd:scan} also WRITES the catalogue it built, so one scan serves every later reader. Two copies: the authoritative one beside the library, in its own dot-directory {cmd:<root>/.datalib/} next to the marker -- {cmd:catalog.csv}, the inventory, and {cmd:scans.csv}, the provenance log, newest first -- and a per-user mirror under {cmd:~/.config/datalib_cache/}. Both are CSV so R and Python read them as readily as Stata. On a library whose {cmd:.datalib} is still the legacy marker FILE the shared copy cannot be written; the mirror still is, and the caller is told why. A rescan carries the earlier rows of {cmd:scans.csv} down by column name, so a log begun in an older layout keeps each value under its own column; a row that fits no known layout is dropped. The {cmd:datalib} column is read from the running {cmd:_dtlb_catalog.ado}'s own version stamp.
+
+{pstd}
+{cmd:load} serves that persisted catalogue into frame {cmd:dtlb_catalog} without walking the library. The mirror is used when its scan stamp matches the library's, or when the library carries no catalogue at all; otherwise the library copy is read. A loaded mirror is verified against the paths inside it before it is served. Returns {cmd:r(loaded)}, {cmd:r(age_days)}, {cmd:r(source)} ({cmd:library}, {cmd:local mirror}, {cmd:local mirror (library holds no catalogue)} or {cmd:local mirror (library not reachable)}) and {cmd:r(stamp)}.
 
 {p 8 16 2}
 {cmd:_dtlb_catalog}{cmd:,} {opt list} [{opt country(CCC)} {opt year(YYYY)} {opt survey(SSSS)}]
@@ -21,7 +32,8 @@ help for {hi:_dtlb_catalog}{right:datalib helpers}
 {p 8 16 2}
 {cmd:_dtlb_catalog}{cmd:,} {opt list} {opt catalog(short)}
 [{opt country(CCC)} {opt year(YYYY)} {opt survey(SSSS)} {opt sk(text)}
-{opt all} {opt max_rows(#)} {opt registryhome(dir)} {opt nofet:ch}]
+{opt all} {opt max_rows(#)} {opt ps(#)} {opt startpage(#)}
+{opt registryhome(dir)} {opt nofet:ch}]
 
 {p 8 16 2}
 {cmd:_dtlb_catalog}{cmd:,} {opt files} {opt catalog(short)}
@@ -30,16 +42,81 @@ help for {hi:_dtlb_catalog}{right:datalib helpers}
 [{opt registryhome(dir)} {opt nofet:ch}]
 
 {p 8 16 2}
+{cmd:_dtlb_catalog}{cmd:,} {opt study} {opt catalog(short)}
+[{opt saving(file)} {opt metaformat(ddi|json|rdf)} {opt replace}]
+{{opt idno(IDNO)} | {opt country(CCC)} {opt year(YYYY)} {opt survey(SSSS)}
+[{opt version(vNN)} {opt adaptation(HHHH)} {opt aversion(vNN)}]}
+[{opt registryhome(dir)} {opt nofet:ch}]
+
+{p 8 16 2}
+{cmd:_dtlb_catalog}{cmd:,} {opt resources} {opt catalog(short)}
+{{opt idno(IDNO)} | {opt country(CCC)} {opt year(YYYY)} {opt survey(SSSS)}
+[{opt version(vNN)} {opt adaptation(HHHH)} {opt aversion(vNN)}]}
+[{opt registryhome(dir)} {opt nofet:ch}]
+
+{p 8 16 2}
+{cmd:_dtlb_catalog}{cmd:,} {opt variables} {opt catalog(short)}
+{{opt idno(IDNO)} | {opt country(CCC)} {opt year(YYYY)} {opt survey(SSSS)}}
+[{opt fid(Fn)} {opt registryhome(dir)} {opt nofet:ch}]
+
+{p 8 16 2}
+{cmd:_dtlb_catalog}{cmd:,} {opt vardetail} {opt catalog(short)} {opt idno(IDNO)}
+{opt vid(Vn)} [{opt registryhome(dir)} {opt nofet:ch}]
+
+{p 8 16 2}
 {cmd:_dtlb_catalog}{cmd:,} {opt clear}
+
+{p 8 16 2}
+{cmd:_dtlb_catalog}{cmd:,} {opt registry}
+
+{p 8 16 2}
+{cmd:_dtlb_catalog}{cmd:,} {opt clearcache}
 
 {title:Description}
 
 {pstd}
 {cmd:scan} walks the local archive at {cmd:${datalib}} (or {opt path()})
-and builds the frame {cmd:dtlb_catalog}, one row per master or adaptation
-vintage, parsing {cmd:datalib.yaml} metadata where the vendored YAML
-library is available. Re-entry is {it:rebuild, not append}. {cmd:list}
-without {opt catalog()} filters and prints that frame.
+and builds the frame {cmd:dtlb_catalog}, one row per master or adaptation vintage, parsing {cmd:datalib.yaml} metadata where the YAML library ({cmd:yaml} 2.0.0 or later) is available. With {cmd:yaml} 3.0.0 or later it reads with {cmd:yaml read, fastread}, the default parser written in Mata (same rows, faster, and no line expanded as a Stata macro); with 2.x it uses the default parser. Re-entry is {it:rebuild, not append}. {cmd:list} without {opt catalog()} filters and prints that frame.
+{pstd} {bf:Two catalogues, two frames.} {cmd:list} {it:with} {opt catalog()} queries a remote NADA deployment instead, and builds {cmd:dtlb_apicatalog} -- a different frame with a different shape. The local frame carries 13 columns describing directories that exist on your disk; the remote one carries those same 13 plus {cmd:idno}, {cmd:title}, {cmd:source} and {cmd:url} -- 17 in all -- with {cmd:path} empty because there is no local file to point at.
+
+{pstd}
+{opt registry} answers "which libraries has this installation ever scanned"
+into frame {cmd:dtlb_registry}, one row per library, read from the per-user
+mirrors rather than from the libraries themselves -- a status question must
+not hang on a dead share. {opt clearcache} erases those mirrors and reports
+how many it removed. It is scoped deliberately narrow: the catalogues written
+beside the libraries are shared, are not this machine's to discard, and are
+left alone. Everything it does erase is rebuilt by one rescan, which is what
+makes offering it safe at all.
+
+{pstd}
+They are deliberately not the same frame. Consumers that read the local
+catalogue -- {helpb datalib_browse} among them -- reuse whichever frame they
+find, so sharing a name meant one remote search could leave a browser
+rendering cloud records as the user's archive, offering load links the local
+loader must refuse. Separate names make that impossible rather than guarded
+against. {cmd:clear} drops both, and every other frame these subcommands build.
+
+{pstd}
+{cmd:variables} builds the data dictionary into frame {cmd:dtlb_vars} (one row
+per variable: {cmd:vid}, {cmd:fid}, {cmd:name}, {cmd:labl}), optionally
+restricted to one data file with {opt fid()} — a LOCAL filter, because the
+public API ignores every server-side form of it. {cmd:vardetail} returns one
+variable in full into {cmd:dtlb_var}: question text, storage type, range and
+summary statistics.
+
+{pstd}
+{cmd:study} returns one record's descriptive metadata into frame
+{cmd:dtlb_study} — title, country, producer, reference years, variable count,
+DOI, abstract, and {cmd:data_access_type}, which is the field that says whether
+the microdata can be obtained at all.
+
+{pstd}
+{cmd:resources} (minimum abbreviation {cmd:res}) returns the record's attached
+documentation — questionnaires, technical reports, tabulations — into frame
+{cmd:dtlb_docs}. Unlike {cmd:files}, whose members carry no URL, each row here
+carries an absolute {cmd:url} that downloads the file unauthenticated. It is
+the only endpoint in the API for which that is true.
 
 {pstd}
 {cmd:list} with {opt catalog()} is the {cmd:api://} read story (NA-5):
@@ -82,6 +159,17 @@ for the first 5 files plus {cmd:r(n_files)}, {cmd:r(total_bytes)}, and
 
 {phang}{opt max_rows(#)} — hard cap on fetched rows with {opt all};
 default 5000.{p_end}
+
+{phang}{opt ps(#)} — rows per request; default 100. The old comment claiming
+NADA caps this at 100 was {bf:wrong}: measured 2026-08-16 against
+catalog.ihsn.org, {cmd:ps=200} returned 200 rows and {cmd:ps=500} returned 500.
+The 100 was our own ceiling, and it was why a 179-record search could only ever
+surface 100 of them.{p_end}
+
+{phang}{opt startpage(#)} — which catalogue page the fetch begins at; default
+1. Without it the loop always started at page 1, so there was no way to ask the
+catalogue for page 3 — display paging could only shuffle around inside whatever
+the first request happened to return.{p_end}
 
 {phang}{opt idno(IDNO)} — study identifier for {cmd:files}, any case
 (normalised through {helpb _dtlb_idno}). Without it, the

@@ -1,7 +1,7 @@
 *******************************************************
 * datalib_catalog: contract v1 catalog — one-pass tree scan -> dataset
 * Author: Joao Pedro Azevedo
-*! Version: 1.12.0      Date: <2026-08-13>
+*! Version: 1.12.2      Date: <2026-09-07>
 * Scans the library and REPLACES the data in memory with one row per
 * survey-vintage: country year survey kind master_version adaptation_version
 * collection survey_folder vintage_folder. Requires -clear-.
@@ -41,6 +41,10 @@ program define datalib_catalog, rclass
         if ("`country'"!="") local clist : dir "`root'/" dirs "`country'"
         else                 local clist : dir "`root'/" dirs "*"
         foreach c in `clist' {
+            * Machinery, not a country. datalib keeps its catalogue cache in a
+            * dot-directory at the library root, and a leading dot is never an
+            * ISO3 code, so it is skipped here rather than reported as data.
+            if (substr("`c'", 1, 1)==".") continue
             local C = upper("`c'")
             local slist : dir "`root'/`c'" dirs "*_*_*"
             foreach s in `slist' {
@@ -70,6 +74,24 @@ program define datalib_catalog, rclass
         sort country year survey kind collection master_version adaptation_version
         return local n = _N
         return local root "`root'"
+
+        * ------------------------------------------------------------------
+        * SAY WHAT WAS FOUND -- internal/console_feedback_plan.md section 1.
+        * `noi' escapes exactly ONE level of quietly (measured), so a caller
+        * writing `quietly datalib <verb>' still gets silence and no option is
+        * needed. NOT `as input': measured to be echoed even under -quietly-.
+        * The action goes on its own line -- a long root wraps, and a pointer
+        * appended to it loses its tail.
+        * ------------------------------------------------------------------
+        local _n = _N
+        if (`_n' == 0) {
+            noi di as text "  No vintages found under " as result "`root'" as text "."
+        }
+        else {
+            local _s = cond(`_n'==1, "vintage", "vintages")
+            noi di as text "  " as result "`_n'" as text " `_s' in memory from " ///
+                as result "`root'"
+        }
     }
 
 end

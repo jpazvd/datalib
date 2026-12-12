@@ -1,0 +1,24 @@
+file	valid	expected_problem
+valid_verified.json	1	
+valid_baseline.json	1	
+valid_damaged.json	1	
+bad_schema.json	0	schema is not datalib-provenance/1
+bad_missing_copies.json	0	missing field: copies
+bad_sha_uppercase.json	0	sha256 is not 64 lower-case hex characters
+bad_damaged_with_hash.json	0	a damaged file records no hash
+bad_baseline_no_hash.json	0	sha256 is not 64 lower-case hex characters
+bad_status.json	0	integrity.status is not verified, baseline or damaged
+bad_verified_copy_only.json	0	verified needs a matched comparison other than copy_check
+bad_size_string.json	0	size_bytes is not a non-negative integer
+bad_mtime_local.json	0	mtime is not YYYY-MM-DDTHH:MM:SSZ
+bad_damaged_no_note.json	0	a damaged file needs integrity.note
+bad_format_dot.json	0	format is not the lower-case extension without the dot
+bad_copy_read.json	0	copies[].read is not uncached, server or cached
+bad_path_dotdot.json	0	path is not a relative /-separated path
+bad_path_drive.json	0	path is not a relative /-separated path
+bad_checks_string.json	0	integrity.checks is not a list of strings
+bad_verified_against_object.json	0	integrity.verified_against is not a list of objects
+bad_hashed_by_null.json	0	integrity.hashed_by is not a non-empty string
+bad_copies_object.json	0	copies is not a list
+bad_copy_unmatched.json	0	copies[] records a copy whose hash did not match
+bad_build_not_object.json	0	build is not an object

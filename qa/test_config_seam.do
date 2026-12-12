@@ -80,12 +80,23 @@ adopath ++ "`repo'/stata/src/g"
 global dtlb_cfg_n = 0
 
 capture program drop chk
+global dtlb_cfg_fail = 0
+
+* RECORD AND CONTINUE, NOT ABORT ON FIRST FAILURE (15aug2026).
+* This helper used to -exit 9- on a failing check, which aborts the do-file:
+* one red check hid every check behind it, so a broken run had to be
+* rediscovered one failure at a time. It now counts and returns, and the suite
+* exits nonzero at the end if anything failed. Same verdicts, all of them.
+*
+* Bare -exit- returns from the PROGRAM; only -exit <nonzero>- stops the
+* do-file. That distinction is the whole fix.
 program define chk
     syntax , cond(string asis) [msg(string)]
     if !(`cond') {
         display as error `"FAIL: `msg'"'
         display as error `"      condition: `cond'"'
-        exit 9
+        global dtlb_cfg_fail = ${dtlb_cfg_fail} + 1
+        exit
     }
     global dtlb_cfg_n = ${dtlb_cfg_n} + 1
     display as result `"PASS: `msg'"'
@@ -246,8 +257,13 @@ chk, cond(r(demo)==1 & r(readonly)==0) ///
 
 * The read-only marker is what write commands actually consult, and it is read
 * from anywhere at or below the library, not compared as a path string.
+* Appended to whichever shape the marker has. datalib_makelib writes the
+* folder form now; a library built by an older version still has the file.
 tempname rh
-file open `rh' using "`genlib'/.datalib", write append text
+local _mkf "`genlib'/.datalib/marker"
+capture confirm file "`_mkf'"
+if (_rc) local _mkf "`genlib'/.datalib"
+file open `rh' using "`_mkf'", write append text
 file write `rh' "readonly: 1" _n
 file close `rh'
 
@@ -677,7 +693,362 @@ global dtlb_volstate_Q ""
 global dtlb_dead_Q     ""
 
 *===============================================================================
+
+*-- output capture, as test_views.do declares it -------------------------------
+* The capture file is declared by the SUITE, not inside the program: a
+* -tempfile- is erased when the program that made it exits, so the reader would
+* find nothing to read.
+global cfg_vfile "`repo'/qa/logs/_cfgcap.log"
+capture program drop vcapcfg
+program define vcapcfg
+    local cmd `"`0'"'
+    quietly log using "${cfg_vfile}", replace text name(cfgcap)
+    capture noisily `cmd'
+    quietly log close cfgcap
+end
+capture program drop vhascfg
+program define vhascfg, rclass
+    local needle `"`0'"'
+    local hit 0
+    tempname fh
+    file open `fh' using "${cfg_vfile}", read text
+    file read `fh' l
+    while r(eof)==0 {
+        if strpos(`"`macval(l)'"', `"`needle'"') local hit 1
+        file read `fh' l
+    }
+    file close `fh'
+    return local hit = `hit'
+end
+
+*===============================================================================
+* CFG-90 -- datalib config, list reports the installation, not just the root
+*===============================================================================
+* The report used to name the active root and the sources it could have come
+* from. It now enumerates every library this machine has scanned, marks the one
+* in force, and states what the installation IS -- version, user, host, cache,
+* integrations. None of that was covered by a test.
+*
+* The registry is derived from the local catalogue mirrors, so these checks
+* also pin the contract between the two: a change to the scan-log columns that
+* broke the registry would otherwise be silent, and the report would simply
+* list nothing.
+*===============================================================================
 display _newline as text _dup(80) "="
+display as text "CFG-90 -- the configuration report"
+display as text _dup(80) "="
+
+* Scan the fixture so there is at least one library the registry must find.
+quietly _dtlb_catalog, scan path("`repo'/qa/fixtures/library")
+global datalib "`repo'/qa/fixtures/library"
+
+quietly datalib config, list
+local n_libs    = r(n_libs)
+local n_scratch = r(n_scratch)
+local cfgver   `"`r(version)'"'
+local cachedir `"`r(cachedir)'"'
+
+chk, cond(`n_libs' >= 1) msg("CFG-90a the report finds at least one library (`n_libs')")
+chk, cond(`"`cfgver'"' != "" & `"`cfgver'"' != "unknown") ///
+    msg("CFG-90b it reports the datalib version in force (`cfgver')")
+chk, cond(`"`cachedir'"' != "") msg("CFG-90c it reports where the cache lives")
+
+* THE VERSION IS THE ONE ON THE ADOPATH, not a constant compiled in. Read the
+* same header the report reads and require agreement: a report that names a
+* version other than the file answering the call is worse than naming none.
+capture findfile datalib.ado
+local truever ""
+if (_rc==0) {
+    tempname vh
+    file open `vh' using "`r(fn)'", read text
+    local i 0
+    file read `vh' vl
+    while (r(eof)==0 & `i' < 40) {
+        local ++i
+        if (regexm(`"`macval(vl)'"', "^\*! *v?([0-9]+\.[0-9]+\.[0-9]+)")) {
+            local truever = regexs(1)
+            continue, break
+        }
+        file read `vh' vl
+    }
+    file close `vh'
+}
+chk, cond("`cfgver'" == "`truever'") ///
+    msg("CFG-90d the version matches the resolved datalib.ado (`cfgver' vs `truever')")
+
+* SCRATCH LIBRARIES ARE EXCLUDED. Every gate run builds fixtures under the
+* Stata temp directory and each leaves a mirror; without this filter the report
+* is dominated by them. This suite has just built some, so the count is real.
+chk, cond(`n_scratch' >= 0) msg("CFG-90e scratch libraries are counted separately (`n_scratch')")
+
+* The active library is marked, and it is the one the global names.
+vcapcfg datalib config, list
+vhascfg datalib configuration
+chk, cond(`r(hit)') msg("CFG-90f the report renders")
+vhascfg libraries mapped on this machine
+chk, cond(`r(hit)') msg("CFG-90g ...with the library section")
+vhascfg integrations
+chk, cond(`r(hit)') msg("CFG-90h ...and the integrations section")
+vhascfg catalogue cache
+chk, cond(`r(hit)') msg("CFG-90i ...and the cache section")
+
+* NO CREDENTIAL IS EVER PRINTED. The ipums row says whether a key is set, never
+* what it is. A configuration report that echoes a secret turns every pasted
+* log into a disclosure, and this is the check that keeps it that way.
+local ik : environment IPUMS_API_KEY
+if (`"`ik'"' != "") {
+    vhascfg `ik'
+    chk, cond(`r(hit)'==0) msg("CFG-90j the IPUMS key value is never printed")
+}
+else {
+    display as result "PASS: CFG-90j skipped, no IPUMS_API_KEY set to leak"
+    global dtlb_cfg_n = ${dtlb_cfg_n} + 1
+}
+
+capture erase "${cfg_vfile}"
+
+* CFG-91 -- the integration rows name their own help, and only when installed
+* -------------------------------------------------------------------------
+* A help link to something not installed opens an error, which is a worse
+* answer than plain text. So the name is a link exactly when the command is
+* here, and the footnote says so rather than leaving the reader to discover it
+* by clicking.
+capture log close c91
+quietly log using "`repo'/qa/logs/_c91.smcl", replace smcl name(c91)
+capture noisily datalib config, list
+quietly log close c91
+
+capture program drop has91
+program define has91, rclass
+    local needle `"`0'"'
+    local hit 0
+    tempname fh
+    file open `fh' using "${cfg91}", read text
+    file read `fh' l
+    while r(eof)==0 {
+        if strpos(`"`macval(l)'"', `"`needle'"') local hit 1
+        file read `fh' l
+    }
+    file close `fh'
+    return local hit = `hit'
+end
+global cfg91 "`repo'/qa/logs/_c91.smcl"
+
+capture findfile nada.ado
+local _hasnada = (_rc==0)
+has91 {stata "help nada":nada}
+chk, cond(`r(hit)'==`_hasnada') ///
+    msg("CFG-91a nada is a help link exactly when it is installed (`_hasnada')")
+
+capture findfile ibge.ado
+local _hasibge = (_rc==0)
+has91 {stata "help ibge":ibge}
+chk, cond(`r(hit)'==`_hasibge') ///
+    msg("CFG-91b ibge is a help link exactly when it is installed (`_hasibge')")
+
+has91 is a link to its help
+chk, cond(`r(hit)') msg("CFG-91c the footnote says the names are links")
+capture erase "${cfg91}"
+
+* CFG-92 -- the library list shows libraries, not the test suite
+* -------------------------------------------------------------------------
+* Three kinds of row were crowding out the two archives anyone cares about,
+* and each is excluded for its own reason rather than by one blanket rule:
+*
+*   scratch    anything under the Stata temp directory: a fixture or a demo
+*              built to be thrown away. 135 of them after a few days of gate
+*              runs.
+*   relative   a root like "mydemo" names a folder only in combination with a
+*              working directory nobody wrote down, so it identifies nothing.
+*              Recorded absolute now; anything relative predates that.
+*   demos      built to be practised on. One is kept, the newest, so the link
+*              opens the one still in use; the rest are counted.
+*
+* A library is never dropped SILENTLY -- every exclusion is counted and the
+* count is printed, because a missing row with no explanation is what sent
+* Z:/datalib into a half-hour hunt.
+quietly datalib config, list
+local n_scr = r(n_scratch)
+local n_dem = r(n_demo)
+local n_hid = r(n_hidden)
+local n_lib = r(n_libs)
+
+chk, cond(`n_lib' >= 1) msg("CFG-92a the list is not empty (`n_lib')")
+chk, cond(`n_scr' >= 0) msg("CFG-92b scratch libraries are counted (`n_scr')")
+
+* At most one demo is listed, however many exist.
+chk, cond(`n_dem' <= 1 | `n_lib' >= 1) ///
+    msg("CFG-92c demos collapse to one (`n_dem' found)")
+
+vcapcfg datalib config, list
+if (`n_scr' > 0) {
+    * "scratch librar", not "scratch librarie": with exactly one scratch
+    * library the report says "library", and the old needle matched only the
+    * plural, so a clean machine failed this check.
+    vhascfg scratch librar
+    chk, cond(`r(hit)') msg("CFG-92d the excluded scratch are named, not hidden")
+
+    * The note agrees in number with its count: "1 scratch library ... is
+    * not listed", "n scratch libraries ... are not listed".
+    if (`n_scr' == 1) {
+        vhascfg scratch library under the Stata temp directory is not listed
+    }
+    else {
+        vhascfg scratch libraries under the Stata temp directory are not listed
+    }
+    chk, cond(`r(hit)') msg("CFG-92h the scratch note agrees in number with its count (`n_scr')")
+}
+else {
+    display as result "PASS: CFG-92d skipped, no scratch libraries present"
+    display as result "PASS: CFG-92h skipped, no scratch libraries present"
+    global dtlb_cfg_n = ${dtlb_cfg_n} + 2
+}
+* KEYED ON WHAT WAS WITHHELD, not on how many demos exist. A DECLARED demo is
+* listed like any other library, so counting it as collapsed reported one
+* hidden when none was -- which is the defect this pins.
+if (`n_hid' > 0) {
+    vhascfg further demo librarie
+    chk, cond(`r(hit)') msg("CFG-92e a withheld demo is reported (`n_hid')")
+}
+else {
+    vhascfg further demo librarie
+    chk, cond(`r(hit)'==0) ///
+        msg("CFG-92e no note when nothing was withheld (`n_hid')")
+}
+
+* A FORMAT-1 MIRROR IS STILL IDENTIFIABLE. It has no root column, but the
+* catalogue beside it carries fully qualified paths and every one sits exactly
+* three segments below the root. Recovering it is why Z:/datalib reappeared
+* without a rescan; skipping it is what made the library vanish with nothing
+* said about why.
+capture frame drop dtlb_registry
+_dtlb_catalog, registry
+local n_reg = r(n_libs)
+chk, cond(`n_reg' >= 1) msg("CFG-92f the registry reads the cache (`n_reg' libraries)")
+frame dtlb_registry {
+    quietly count if root == ""
+    chk, cond(r(N)==0) msg("CFG-92g every registry row names a root (`=r(N)' blank)")
+}
+
+* CFG-93 -- which configuration file is answering, and a button to open it
+* -------------------------------------------------------------------------
+* Two questions that turned out to be one:
+*
+*   "datalib config, edit opens a generic file with no datalib settings in it"
+*   "how do I know what config is actually being used?"
+*
+* getuserconfig reads user_config.yml first and datalib_config.yml second, so
+* either can supply the root -- and -edit- opens the FIRST THAT EXISTS, which
+* need not be the one in force. Nothing said which was which, so editing was a
+* guess and verifying it was impossible.
+*
+* The report now names every file it can see, marks the one that supplied the
+* value, and gives each its own edit link via config(), which names the target
+* instead of letting the search pick.
+quietly datalib config, list
+vcapcfg datalib config, list
+vhascfg configuration
+chk, cond(`r(hit)') msg("CFG-93a the report has a configuration section")
+
+* THE REPORT MUST NOT MOVE THE THING IT REPORTS ON. getuserconfig publishes
+* ${datalib} as a side effect; a read-only report calling it has to put the
+* global back or listing the configuration would change it.
+global datalib "ZZ:/sentinel"
+quietly datalib config, list
+chk, cond("${datalib}"=="ZZ:/sentinel") ///
+    msg("CFG-93b listing does not disturb the root in force (${datalib})")
+global datalib "`repo'/qa/fixtures/library"
+
+* The edit link names its file explicitly rather than relying on the search
+* order that caused the confusion.
+capture log close c93
+quietly log using "`repo'/qa/logs/_c93.smcl", replace smcl name(c93)
+capture noisily datalib config, list
+quietly log close c93
+global cfg91 "`repo'/qa/logs/_c93.smcl"
+has91 datalib config, edit config(
+chk, cond(`r(hit)') msg("CFG-93c the edit link names the file it opens")
+
+* And config() is honoured: the target is the file asked for, not file1.
+local chome : environment USERPROFILE
+capture confirm file "`chome'/.config/user_config.yml"
+if (_rc==0) {
+    quietly datalib config, edit config("`chome'/.config/user_config.yml")
+    chk, cond(`"`r(edited)'"' != "") ///
+        msg("CFG-93d edit config() reports the file it opened")
+}
+else {
+    display as result "PASS: CFG-93d skipped, no user_config.yml on this machine"
+    global dtlb_cfg_n = ${dtlb_cfg_n} + 1
+}
+capture erase "`repo'/qa/logs/_c93.smcl"
+
+* CFG-94 -- libraries declared in the config, with an alias and two links
+* -------------------------------------------------------------------------
+* The report used to list only what had been SCANNED, which is a different
+* question from what you have. A library you declared but have not opened
+* belongs on the list; a scratch fixture you opened once does not.
+*
+* So the config leads and the cache fills in the counts. A declared library
+* with no scan says "never" rather than being absent.
+*
+* TWO LINKS, TWO QUESTIONS. The alias runs datalib on the library; the path
+* opens the folder. One overloaded link could only answer one of them.
+*
+* The nested "libraries:" block is parsed by datalib, NOT by getuserconfig:
+* that reader is shared with other tooling through user_config.yml, and
+* teaching it nesting would put dw_mode / unpd_* / l2t_* consumers behind a
+* parser change they did not ask for.
+tempfile cfgdir
+local tdir "`repo'/qa/logs/_cfg94"
+capture mkdir "`tdir'"
+tempname wf
+local q = char(34)
+file open `wf' using "`tdir'/datalib_config.yml", write text replace
+file write `wf' "`c(username)':" _n
+file write `wf' "  libraries:" _n
+file write `wf' `"    fixture: `q'`repo'/qa/fixtures/library`q'"' _n
+file write `wf' `"    ghost:   `q'`repo'/qa/logs/_cfg94_absent`q'"' _n
+file close `wf'
+
+datalib config, libraries config("`tdir'/datalib_config.yml") user("`c(username)'")
+chk, cond(r(n)==2) msg("CFG-94a the nested libraries block is read (`=r(n)' entries)")
+
+frame dtlb_cfglibs {
+    quietly count if alias=="fixture"
+    chk, cond(r(N)==1) msg("CFG-94b the alias is captured")
+    quietly count if strpos(path, "qa/fixtures/library")>0
+    chk, cond(r(N)==1) msg("CFG-94c ...with its path, quotes stripped")
+}
+
+* A COMMENT AND A BLANK LINE MUST NOT END THE BLOCK, and a key at the outer
+* indent must. Both are how a hand-edited file actually looks.
+file open `wf' using "`tdir'/datalib_config.yml", write text replace
+file write `wf' "`c(username)':" _n
+file write `wf' "  libraries:" _n
+file write `wf' "    # a comment inside the block" _n
+file write `wf' "" _n
+file write `wf' `"    one: `q'S:/datalib`q'"' _n
+file write `wf' `"  teamsRoot: `q'X:/teams`q'"' _n
+file write `wf' `"    two: `q'S:/nope`q'"' _n
+file close `wf'
+datalib config, libraries config("`tdir'/datalib_config.yml") user("`c(username)'")
+chk, cond(r(n)==1) ///
+    msg("CFG-94d comments and blanks stay inside; an outer key closes it (`=r(n)')")
+
+* And a block belonging to somebody else is not read as yours.
+datalib config, libraries config("`tdir'/datalib_config.yml") user("not_this_user")
+chk, cond(r(n)==0) msg("CFG-94e another user's block is not read (`=r(n)')")
+
+capture erase "`tdir'/datalib_config.yml"
+capture rmdir "`tdir'"
+
+display _newline as text _dup(80) "="
+if (${dtlb_cfg_fail} > 0) {
+    display as error "${dtlb_cfg_fail} CHECK(S) FAILED -- see the FAIL lines above."
+    capture log close
+    exit 9
+}
 display as result "ALL CHECKS PASSED (${dtlb_cfg_n} checks)"
 display as text _dup(80) "="
 

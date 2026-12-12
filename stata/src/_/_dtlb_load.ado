@@ -2,7 +2,7 @@
 * _dtlb_load: Data Loading and Processing Utility (formerly _dlw)
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version: 1.10.2      Date: 2026-08-12       
+*! Version: 1.17.1      Date: 2026-12-11
 * Description: 
 * This program is designed to facilitate the loading, processing, and 
 * merging of survey data modules across different countries and years. 
@@ -82,9 +82,20 @@ program define _dtlb_load, rclass
         * Flow Control 
         */
 
-        * Master file selection (not yet supported)
-        if ("`master'" != "") {
-            di as err "Option master not currently supported."
+        * -master- now MEANS something, where it used to be refused outright
+        * ("Option master not currently supported").
+        *
+        * It was always redundant as a selector -- master is the default -- so
+        * refusing it cost nothing and it sat documented but dead. The
+        * adaptation fallback below gives it a job: it is the way to say "a
+        * master, or nothing", turning a silent substitution into an error for
+        * callers that cannot use a harmonized file.
+        *
+        * With an adaptation named too, the request contradicts itself, and
+        * guessing which half was meant is exactly what this package does not
+        * do.
+        if ("`master'"!="") & (("`adaptation'"!="") | ("`collection'"!="") | ("`harmonization'"!="")) {
+            di as err `"{p}{bf:master} asks for the master vintage and {bf:adaptation}/{bf:collection()} asks for a harmonized one. Name one.{p_end}"'
             exit 198
         }
 
@@ -118,8 +129,13 @@ program define _dtlb_load, rclass
         local clct "`collection'"
 
         * Supported modules and sort keys by collection
+        * HLT's MODULE LIST is no longer typed here (v1.14.0): it is the one the
+        * collection registry ships (collections.yml, read by _dtlb_modspec),
+        * applied below once the vintage folder is known, as the R and Python
+        * legs do. An undeclared HLT adaptation is joined on the registry keys
+        * by _dtlb_mergeplan, collection(); these sort keys serve only the
+        * legacy row-order path, which such a vintage no longer reaches.
         if ("`clct'"=="HLT") {
-            local allmodule "household hhmembers adult children "
             local sort_household_hhmembers "svy_id household_id"
             local sort_adult_children "svy_id household_id line_number"
         }
@@ -155,6 +171,14 @@ program define _dtlb_load, rclass
 
         * List available country folders in datalib
         local list : dir "${datalib}/" dirs "*"
+        * Drop machinery before the list is shown or matched against: the
+        * catalogue cache is a dot-directory at the library root, and a
+        * leading dot is never a country code.
+        local _keep ""
+        foreach _d of local list {
+            if (substr(`"`_d'"', 1, 1)!=".") local _keep `"`_keep' `"`_d'"'"'
+        }
+        local list `"`_keep'"'
         `noi' di `"`list'"'
 
         * List available survey folders for the selected country
@@ -314,10 +338,95 @@ program define _dtlb_load, rclass
             * gets a bare "file not found" naming a directory that never
             * existed. The failure is that no vintage could be resolved, so say
             * that, and name what was looked at.
+            *---------------------------------------------------------------
+            * NO MASTER. Before failing, look for adaptations.
+            *
+            * An adaptation folder carries its parent master's number
+            * (..._vNN_M_vMM_A_HHHH), so a survey can hold harmonized
+            * deliveries with no bare ..._vNN_M beside them -- an archive that
+            * received only the harmonized product. Refusing to load it, when
+            * exactly one thing is unambiguously there, is unhelpful.
+            *
+            * THREE GUARDS, and each is a decision rather than a convenience:
+            *
+            * 1. -master- explicitly requested: this is an ERROR, never a
+            *    substitution. An explicit request that cannot be honoured must
+            *    not be silently answered with a different object.
+            *
+            * 2. More than one collection: STOP and list them. Adaptations are
+            *    keyed (master, adaptation, collection) and there is no order
+            *    ACROSS collections -- "latest" between an HCL and an HLT is not
+            *    a fact, and any tiebreak here would be this package inventing a
+            *    preference between harmonizations it is supposed to be neutral
+            *    about.
+            *
+            * 3. Exactly one collection: load its latest, and SAY SO. The
+            *    switch is announced because a master and an adaptation are
+            *    categorically different objects -- different variables,
+            *    different harmonization choices. r(kind) carries the same fact
+            *    to scripts, which is the channel that survives -quietly-.
+            *---------------------------------------------------------------
+            if ("`vm'"=="") {
+                local svydir "${datalib}/`ctry'/`ctry'_`year'_`svy'"
+                local afolders : dir "`svydir'" dirs "`ctry'_`year'_`svy'_*"
+                local fbcls ""
+                foreach _d of local afolders {
+                    local _D = upper("`_d'")
+                    local _t = subinstr("`_D'","_"," ",.)
+                    if (wordcount("`_t'")==8) & (word("`_t'",5)=="M") & (word("`_t'",7)=="A") {
+                        local _c = word("`_t'",8)
+                        local fbcls : list fbcls | _c
+                    }
+                }
+                * A caller who named a collection has already disambiguated, so
+                * the multiplicity guard below must not fire at them: narrow the
+                * candidate set to what they asked for. Naming one that is not
+                * there falls through to the ordinary not-found error, which
+                * names the folder it looked for -- better than a list.
+                if ("`clct'"!="") {
+                    local fbcls : list fbcls & clct
+                }
+                local nfbcls : word count `fbcls'
+
+                if (`nfbcls'>0) & ("`master'"!="") {
+                    di as err `"{p}No master vintage for {bf:`ctry' `year' `svy'}, and {bf:master} was asked for explicitly.{p_end}"'
+                    di as err `"{p}The survey folder holds only adaptations ({bf:`fbcls'}). Drop {bf:master} to load one, or name it with {bf:collection(}{it:NAME}{bf:)}.{p_end}"'
+                    exit 601
+                }
+                if (`nfbcls'>1) {
+                    di as err `"{p}No master vintage for {bf:`ctry' `year' `svy'}, and more than one adaptation is available: {bf:`fbcls'}.{p_end}"'
+                    di as err `"{p}These are different harmonizations, not versions of one thing, so there is no latest among them. Name the one you want with {bf:collection(}{it:NAME}{bf:)}.{p_end}"'
+                    exit 198
+                }
+                if (`nfbcls'==1) {
+                    * Adopt the sole collection and the newest master it was
+                    * built from, then let the ordinary adaptation path below
+                    * resolve va() -- it already knows how.
+                    local clct "`fbcls'"
+                    local collection "`fbcls'"
+                    local adaptation "adaptation"
+                    local _mbest = -1
+                    foreach _d of local afolders {
+                        local _D = upper("`_d'")
+                        local _t = subinstr("`_D'","_"," ",.)
+                        if (wordcount("`_t'")==8) & (word("`_t'",8)=="`fbcls'") {
+                            local _n = real(substr(word("`_t'",4),2,.))
+                            if (`_n'<.) & (`_n'>`_mbest') local _mbest = `_n'
+                        }
+                    }
+                    if (`_mbest'>=0) {
+                        local vm = "v" + string(`_mbest', "%02.0f")
+                        local vmauto 1
+                        local vmsrc "adaptation-fallback"
+                        noi di as text `"{p}No master vintage for {bf:`ctry' `year' `svy'}; loading the {bf:`fbcls'} adaptation instead. This is a different object from a master -- see {bf:r(kind)}.{p_end}"'
+                    }
+                }
+            }
+
             if ("`vm'"=="") {
                 di as err `"{p}No vintage found for {bf:`ctry' `year' `svy'}.{p_end}"'
                 di as err `"{p}Looked in: {bf:${datalib}/`ctry'/`ctry'_`year'_`svy'/}{p_end}"'
-                di as err `"{p}The survey folder holds no master vintage (no {bf:..._vNN_M} and no {bf:..._vWRK_M}). Check the library root with {bf:datalib_root}, or name a vintage with {bf:vm(}{it:NN}{bf:)}.{p_end}"'
+                di as err `"{p}The survey folder holds no master vintage (no {bf:..._vNN_M} and no {bf:..._vWRK_M}) and no adaptation. Check the library root with {bf:datalib_root}, or name a vintage with {bf:vm(}{it:NN}{bf:)}.{p_end}"'
                 exit 601
             }
             if ("`vm'"!="") {
@@ -348,6 +457,14 @@ program define _dtlb_load, rclass
             * numbers from a published one.
             if ("`vmsrc'"=="wrk-default") | ("`vmsrc'"=="wrk-forced") {
                 noi di as text `"{p}{bf:NOTE: loading the WORKING vintage (vWRK)} — a pre-release delivery, not a published one. Results from it are provisional and the folder may change under you. Name a published vintage with {bf:vm(}{it:NN}{bf:)}.{p_end}"'
+            }
+            else if (`vmauto') & ("`vmsrc'"=="adaptation-fallback") {
+                * The fallback already said what it was doing, and there is no
+                * master here to describe: `vm' names the master this adaptation
+                * was BUILT FROM, which is a lineage fact, not a thing on disk.
+                * Printing "loading the latest master vintage" would contradict
+                * the line above it.
+                noi di as text `"{p}Built from master {bf:`vm'} (no master vintage is present).{p_end}"'
             }
             else if (`vmauto') {
                 noi di as text `"{p}Loading the latest master vintage: {bf:`vm'}. Name one with {bf:vm(}{it:NN}{bf:)} to pin it.{p_end}"'
@@ -446,6 +563,20 @@ program define _dtlb_load, rclass
             * adaptation vintage was arrived at without re-deriving it.
             return local adaptationvintage  "`va'"
             return local avintage_source    "`vasrc'"
+            * WHAT ARRIVED, on every load path, whatever the caller asked for.
+            *
+            * A master and an adaptation are categorically different objects,
+            * and the adaptation fallback above can hand back one when the
+            * caller named neither. The notice announcing that is printed with
+            * -noisily-, which is enough for a person and nothing at all for a
+            * script: -quietly datalib, ...- swallows it, and -nowarning- is
+            * meant to silence advisories.
+            *
+            * So the fact travels as a return value too. r(kind) is the one a
+            * script asserts; r(collection) says which harmonization, empty for
+            * a master.
+            return local kind       = cond("`adaptation'"!="", "adaptation", "master")
+            return local collection = cond("`adaptation'"!="", "`clct'", "")
             if ("`adaptation'"!="") {
                 local file "`ctry'_`year'_`svy'_`vm'_M_`va'_A_`clct'"
             }
@@ -469,6 +600,18 @@ program define _dtlb_load, rclass
         *
         * filename() names files directly and bypasses module resolution
         * entirely, so there is no module structure for cross() to pair on.
+        * AT MOST ONE SECTION. Nothing checked these against each other, so
+        * `datalib, ... doc programs' parsed and quietly did neither. None given
+        * still means data, which is the documented default.
+        local _nsec = 0
+        if ("`data'"=="data")         local _nsec = `_nsec' + 1
+        if ("`doc'"=="doc")           local _nsec = `_nsec' + 1
+        if ("`programs'"=="programs") local _nsec = `_nsec' + 1
+        if (`_nsec' > 1) {
+            di as err `"{p}Give at most one of {bf:data}, {bf:doc}, {bf:programs}: they name different things to open, and combining them cannot mean both.{p_end}"'
+            exit 198
+        }
+
         if (`"`cross'"'!="") & ("`filename'"!="") {
             di as err `"{p}{bf:cross()} and {bf:filename()} cannot be combined. {bf:filename()} names files directly and skips module resolution, so there are no declared modules to pair and no parent key to pair them on.{p_end}"'
             di as err `"{p}Name the two modules with {bf:cross()} and drop {bf:filename()}.{p_end}"'
@@ -476,6 +619,37 @@ program define _dtlb_load, rclass
         }
 
         if ("`file'"!="") & ("`filename'"=="") {
+
+            * ---------------------------------------------------------------
+            * A SECTION WAS ASKED FOR, NOT DATA. doc/ programs are honoured
+            * only in the sibling block below (:1067), which requires
+            * filename(). Without it they used to be read by nothing at all and
+            * control fell through to the module merge -- so `datalib, ... doc'
+            * returned microdata, rc 0, byte-identical to `... data'. The help
+            * page ships that call captioned "Opens the documentation held
+            * beside a survey-version", so the promise existed and the
+            * behaviour did not.
+            *
+            * There is nothing to guess at here: the folder is known, so list
+            * it and let the reader pick. Each link opens its file directly
+            * (1.16.2; it used to re-invoke datalib with filename()).
+            * `noi' because this whole program body runs inside a quietly {
+            * block; without it the listing is computed and swallowed.
+            if ("`doc'"=="doc") | ("`programs'"=="programs") {
+                local _sec = cond("`doc'"=="doc", "Doc", "Programs")
+                noi _dtlb_load_section, dir("${datalib}/`ctry'/`ctry'_`year'_`svy'/`file'/`_sec'") ///
+                    section("`_sec'")
+
+                * The section results reach the caller only if they are
+                * ADOPTED here: this early -exit- skips the -return add- at the
+                * end of the program, so without this line `datalib, ... doc'
+                * would print a listing and hand back an empty r(). The names
+                * match datalib_files.ado's (n, dir, section) so a script does
+                * not have to know which of the two answered it.
+                return add
+                exit
+            }
+
 
             * ================= self-describing module path =================
             * If the modules declare their own structure -- module_schema: in
@@ -492,31 +666,101 @@ program define _dtlb_load, rclass
             * with no error. That defect is why every example in the article
             * names its module explicitly.
             local wantmod `"`module'"'
-            if (`"`wantmod'"'=="") {
-                local dtas : dir "`vdir'/Data/Stata" files "`file'_*.dta"
-                * -: dir- LOWERCASES names on Windows and preserves them on
-                * Linux and macOS, so the stem must be matched case-insensitively
-                * before it is stripped. Matching the uppercase stem directly
-                * strips nothing here, leaving the whole filename as the "module"
-                * name -- which then resolves no declaration, and the load falls
-                * silently back to the legacy path. This is the same trap that
-                * made the catalog scanner skip every survey folder.
-                foreach d of local dtas {
-                    local d = subinstr(`"`d'"', `"""', "", .)
-                    local nm = subinstr(lower(`"`d'"'), lower("`file'_"), "", 1)
-                    local nm = subinstr(`"`nm'"', ".dta", "", .)
-                    if (`"`nm'"'!="" & `"`nm'"'!=lower(`"`d'"')) {
-                        local wantmod `"`wantmod' `nm'"'
-                    }
-                }
-                local wantmod = trim(`"`wantmod'"')
+
+            * THE COLLECTION REGISTRY (v1.14.0). An adaptation of a registered
+            * collection (HLT, IPUMS) that declares nothing about its modules
+            * defaults to the modules the registry says the collection ships,
+            * and is joined on the registry's keys -- below, once it is known
+            * that no requested module declares itself. A module_schema: block
+            * in datalib.yaml keeps the vintage's own word on what it holds,
+            * so the default stays the files on disk. Same rule as the Python
+            * leg (load.py) and the R leg (load_engine.R).
+            *
+            * v1.14.1: the registry's modules THAT THIS VINTAGE HAS, in registry
+            * order. Asking for all of them stopped an IPUMS vintage holding
+            * hh and wm with rc 601 over bh, which nobody had asked for; the
+            * absent ones are now named in one note instead, worded as in the R
+            * and Python legs. None present is still rc 601, naming what was
+            * expected, and a module() typed by the caller is never trimmed.
+            * Upstream (_dlw.ado) asks for every registry module and errors --
+            * divergence register row 7.
+            *
+            * v1.17.0 (registry contract 2): the registry's DEFAULT modules,
+            * not all of them. IPUMS defaults to hh and hl: its person modules
+            * side by side share variables (serial, psu, interview dates) and a
+            * join keeps the first module's values, so ch, fs, wm, mn and bh
+            * load only when named -- and a second note says which of them
+            * this vintage has, so the default never hides a module.
+
+            * The modules on disk, lowercased. -: dir- LOWERCASES names on
+            * Windows and preserves them on Linux and macOS, so the stem must be
+            * matched case-insensitively before it is stripped. Matching the
+            * uppercase stem directly strips nothing here, leaving the whole
+            * filename as the "module" name -- which then resolves no
+            * declaration, and the load falls silently back to the legacy path.
+            * This is the same trap that made the catalog scanner skip every
+            * survey folder.
+            local _ondisk ""
+            local dtas : dir "`vdir'/Data/Stata" files "*.dta"
+            foreach d of local dtas {
+                local d = subinstr(`"`d'"', `"""', "", .)
+                if (substr(lower(`"`d'"'), 1, length("`file'_"))!=lower("`file'_")) continue
+                local nm = subinstr(lower(`"`d'"'), lower("`file'_"), "", 1)
+                local nm = subinstr(`"`nm'"', ".dta", "", .)
+                if (`"`nm'"'!="") local _ondisk `"`_ondisk' `nm'"'
             }
+            local _ondisk = trim(`"`_ondisk'"')
+
+            local _hasschema 0
+            capture confirm file "`vdir'/datalib.yaml"
+            if (_rc==0) {
+                tempname _sfh
+                capture file close `_sfh'
+                file open `_sfh' using "`vdir'/datalib.yaml", read text
+                file read `_sfh' _sline
+                while (r(eof)==0) {
+                    if (trim(subinstr(`"`macval(_sline)'"', char(13), "", .))=="module_schema:") local _hasschema 1
+                    file read `_sfh' _sline
+                }
+                file close `_sfh'
+            }
+            local _registered ""
+            if (`"`wantmod'"'=="") & ("`adaptation'"!="") & (!`_hasschema') {
+                _dtlb_modspec, collection(`clct')
+                local _registered "`r(registered)'"
+                if ("`_registered'"=="1") {
+                    local _allreg "`r(modules)'"
+                    local _regmods "`r(default_modules)'"
+                    local _have : list _regmods & _ondisk
+                    local _miss : list _regmods - _have
+                    local _nreg : word count `_regmods'
+                    local _nhave : word count `_have'
+                    if (`_nhave'==0) {
+                        noisily di as err `"{p}No module the `clct' registry loads by default ({bf:`_regmods'}) is in this vintage: no `file'_<module>.dta for any of them in `vdir'/Data/Stata.{p_end}"'
+                        exit 601
+                    }
+                    if ("`_miss'"!="") {
+                        noisily di as text "note: the `clct' registry loads `_nreg' modules by default; this vintage has `_nhave' (`_have'). Not found: `_miss'."
+                    }
+                    * The modules the default leaves out that this vintage
+                    * HAS, in registry order: what module() would add.
+                    local _extra : list _allreg - _regmods
+                    local _extra : list _extra & _ondisk
+                    if ("`_extra'"!="") {
+                        noisily di as text "note: the `clct' default is `_regmods'; this vintage also has `_extra', loaded only when you name them."
+                    }
+                    local wantmod "`_have'"
+                }
+            }
+
+            if (`"`wantmod'"'=="") local wantmod `"`_ondisk'"'
 
             * Use the planner only when EVERY requested module declares a
             * structure. A half-declared vintage falls through to the legacy
             * path rather than being joined on a guess.
             local alldecl = ("`wantmod'"!="")
             local nodecl  ""
+            local anydecl 0
             foreach m of local wantmod {
                 capture _dtlb_modspec, dir("`vdir'") module(`m') stem(`file')
                 if (_rc) {
@@ -527,7 +771,33 @@ program define _dtlb_load, rclass
                     local alldecl 0
                     local nodecl `"`nodecl' `m'"'
                 }
+                else if (inlist("`r(source)'", "yaml", "char")) local anydecl 1
             }
+
+            * The registry join, decided for the WHOLE vintage: an adaptation
+            * of a registered collection none of whose requested modules
+            * declares anything (datalib.yaml or _dta chars -- the legacy
+            * table is not a declaration) joins on the registry keys, which
+            * carry cluster_id, instead of on the legacy household/person
+            * keys, which do not identify households in such data. A vintage
+            * that declares even one module keeps the planner, as in the R and
+            * Python legs: a declaration takes precedence over the registry.
+            local regjoin 0
+            if ("`adaptation'"!="") & (!`anydecl') & (`"`wantmod'"'!="") {
+                if ("`_registered'"=="") {
+                    _dtlb_modspec, collection(`clct')
+                    local _registered "`r(registered)'"
+                }
+                if ("`_registered'"=="1") local regjoin 1
+            }
+            if (`regjoin') & (`"`cross'"'!="") {
+                di as err `"{p}{bf:cross()} pairs two modules on the key of the parent they declare, and this {bf:`clct'} vintage declares nothing: it is joined on the collection registry, which gives each module a level and keys but no parent.{p_end}"'
+                di as err `"{p}Load the modules without {bf:cross()}, or declare the vintage's structure in a {bf:module_schema:} block of its {bf:datalib.yaml}.{p_end}"'
+                exit 198
+            }
+            * The planner's gates below (cross(), several leaves) read the
+            * modules' own declarations; this vintage has none to read.
+            if (`regjoin') local alldecl 0
 
             * The second gate. cross() pairs on a key it reads out of the
             * modules' own declarations, so an undeclared vintage cannot be
@@ -728,6 +998,11 @@ program define _dtlb_load, rclass
                 * (d) reports a bare "Contains data". The version local is
                 * read at the top of this program precisely for this stamp;
                 * on this path it was computed and thrown away.
+                * The ctrycode / year columns too, as on every module path.
+                capture confirm variable ctrycode, exact
+                if (_rc) gen ctrycode = "`ctry'"
+                capture confirm variable year, exact
+                if (_rc) gen year = `year'
                 char _dta[datalib_idno]       "`file'"
                 char _dta[datalib_source]     "`vdir'"
                 char _dta[datalib_loaded]     "`c(current_date)' `c(current_time)'"
@@ -805,6 +1080,68 @@ program define _dtlb_load, rclass
                 }
             }
 
+            * ---- the registry join (v1.14.0) ----------------------------------
+            * Upstream's contract join, executed by _dtlb_mergeplan,
+            * collection(): person modules chain 1:1, household modules attach
+            * m:1, both outer, keys checked per module, the person-line variable
+            * renamed to line_number. -nomerge- loads the base module alone --
+            * the first person module requested, else the first household one
+            * -- renamed and unjoined, with the others named.
+            if (`regjoin') {
+                * Read before the join, whose r() replaces modspec's.
+                quietly _dtlb_modspec, collection(`clct')
+                local rctr_ "`r(record_counters)'"
+                local rkhh_ "`r(keys_hh)'"
+                if ("`nomerge'"!="") {
+                    quietly _dtlb_mergeplan, dir("`vdir'") stem(`file') ///
+                        modules(`"`wantmod'"') collection(`clct') baseonly
+                    local base_   "`r(base)'"
+                    local others_ : list wantmod - base_
+                    local plan_   ""
+                    if (`"`others_'"'!="") {
+                        noisily di as text `"{p}note: {bf:nomerge} -- loaded {bf:`base_'} alone. Not joined: {bf:`=trim(`"`others_'"')'}. Load one of those instead with {bf:module()}, or drop {bf:nomerge} to have them joined onto {bf:`base_'}.{p_end}"'
+                    }
+                }
+                else {
+                    noisily _dtlb_mergeplan, dir("`vdir'") stem(`file') ///
+                        modules(`"`wantmod'"') collection(`clct') `nowarning'
+                    local plan_ `"`r(plan)'"'
+                    local base_ "`r(base)'"
+                }
+                local rkeys_ "`r(keys)'"
+
+                * A RECORD COUNTER IS NOT AN IDENTIFIER (v1.17.0). IPUMS sets
+                * serial = _n-1 in each file separately, so joining two IPUMS
+                * files on (sample serial) passes -isid- and pairs unrelated
+                * records. Its values are left as they are -- loaders never
+                * mutate values -- and the reader is told, once per counter.
+                foreach v of local rctr_ {
+                    capture confirm variable `v', exact
+                    if (_rc==0) noisily di as text "note: `v' is a record counter (each `clct' file numbers its own rows), not an identifier: never join on it. `clct' households are identified by `rkhh_'."
+                }
+
+                * Provenance columns, added when absent and never overwritten
+                * (contract v1; upstream's _dlw adds them on every module load).
+                capture confirm variable ctrycode, exact
+                if (_rc) gen ctrycode = "`ctry'"
+                capture confirm variable year, exact
+                if (_rc) gen year = `year'
+                capture order ctrycode year source `rkeys_'
+                if (_rc) capture order ctrycode year `rkeys_'
+
+                char _dta[datalib_idno]       "`file'"
+                char _dta[datalib_source]     "`vdir'"
+                char _dta[datalib_loaded]     "`c(current_date)' `c(current_time)'"
+                char _dta[datalib_pkgversion] "`_dtlb_pkgver'"
+
+                return add
+                return local mergeplan        `"`plan_'"'
+                return local mergespec_source "registry"
+                return local modules          `"`wantmod'"'
+                return local filename1        "`file'_`base_'.dta"
+                exit
+            }
+
             if (`alldecl') {
                 * -nomerge- WAS SILENTLY IGNORED HERE. The planner ran
                 * regardless, so -datalib, ... nomerge- returned the joined
@@ -859,6 +1196,18 @@ program define _dtlb_load, rclass
                 * content: they survive collapse and reshape, so an aggregate
                 * keeps the identifier it was built from -- which is why
                 * datasignature, not this, answers "has it changed?".
+                *
+                * And the ctrycode / year provenance COLUMNS, added when absent
+                * and never overwritten (v1.14.0). They used to be generated
+                * only on the legacy path, so the same vintage arrived with or
+                * without them depending on how its modules were joined; the
+                * contract (golden cases l01-l06) and the R and Python legs add
+                * them on every module load. Generating a variable leaves r()
+                * alone, which the -return add- below depends on.
+                capture confirm variable ctrycode, exact
+                if (_rc) gen ctrycode = "`ctry'"
+                capture confirm variable year, exact
+                if (_rc) gen year = `year'
                 char _dta[datalib_idno]       "`file'"
                 char _dta[datalib_source]     "`vdir'"
                 char _dta[datalib_loaded]     "`c(current_date)' `c(current_time)'"
@@ -1001,6 +1350,17 @@ program define _dtlb_load, rclass
                     return local programs`i' "`touseprog`i''"
                 }
 
+                * A DOCUMENT IS NOT A MODULE. doc and programs only open the
+                * file: nothing was loaded, so nothing is sorted or kept for a
+                * merge. The sort and -save- below ran for them too -- rc 111
+                * with no data in memory, else a write of the caller's own data
+                * -- and that was the click every section listing offered until
+                * 1.16.2. The filename() form stays reachable when typed.
+                if ("`doc'"=="doc") | ("`programs'"=="programs") {
+                    return local filename`i' = "`flname'"
+                    continue
+                }
+
                 * Sort and prepare data for merging
                 if match("sort_household_hhmembers","*`type'*")==1 & ("`clct'"=="HLT") {
                     sort `sort_household_hhmembers'
@@ -1057,6 +1417,82 @@ program define _dtlb_load, rclass
 
 end
 
+
+*===============================================================================
+* List one section of a vintage, with a clickable link per file.
+*
+* A sub-program of _dtlb_load.ado, so Stata autoloads it with the file that uses
+* it -- the sole-caller rule this package already follows (datalib.ado,
+* ibge.ado). The listing itself is shared (1.16.2): _dl_fileaction prints it for
+* this, for -datalib files- and for _foldernav's clicks, so all three look and
+* click alike. A helper of its own would need an .ado slot, and datalib.pkg is
+* at net install's 100-file ceiling.
+*
+* THE LINKS NO LONGER RE-ENTER -datalib-. Each used to run
+* `datalib, <coords> filename("f") doc clear', which reached the filename()
+* block, opened the file with -view browse-, and then -save-d the data in
+* memory to a tempfile as if a module had been loaded: rc 111 with nothing in
+* memory, and a pointless write of the caller's data otherwise. Nothing tested
+* the click. The link is now the file's own action (the Viewer for text, the
+* OS for a PDF, describe using for a .dta), which needs no coordinates.
+*===============================================================================
+capture program drop _dtlb_load_section
+program define _dtlb_load_section, rclass
+    version 15
+    syntax , dir(string) section(string)
+
+    * -confirm file "dir/."- is not a directory test in Stata and answered no
+    * for a folder that exists. direxists() through mata is the idiom this
+    * package already uses (datalib_countries.ado:27).
+    mata: st_local("_direxists", strofreal(direxists(st_local("dir"))))
+    local list ""
+    * -respectcase-: the names as stored, not lowercased by Windows (#159).
+    * Safe with "*", which matches everything in any case.
+    if ("`_direxists'"=="1") local list : dir "`dir'" files "*", respectcase
+
+    * PROVENANCE SIDECARS ARE MACHINERY, NOT DOCUMENTS. The library keeps a
+    * <file>.provenance.json beside every file; listed, each one would show as
+    * a clickable "document" and double the count below. Dropped by suffix,
+    * case-insensitively, from the listing itself -- not by a second
+    * `: dir ... "*.provenance.json"', which costs another round trip to the
+    * share and matches case-sensitively off Windows. Names with spaces come
+    * back quoted from `: dir'; the compound quotes keep each one whole, and
+    * -list -- matches them as single tokens (verified with "a b.pdf").
+    * The same four lines guard _foldernav (DOC, PROGRAMS), datalib_study and
+    * datalib_files: a shared helper would need its own .ado, and datalib.pkg
+    * is at net install's 100-file ceiling.
+    local _pj ""
+    foreach _f of local list {
+        if (strlower(substr(`"`_f'"', -16, .))==".provenance.json") local _pj `"`_pj' "`_f'""'
+    }
+    local list : list list - _pj
+
+    if ("`_direxists'"!="1") {
+        di as text "  No " as result "`section'" as text " folder in this vintage."
+        exit
+    }
+    if (`"`list'"'=="") {
+        di as text "  " as result "`section'" as text " is present but holds no files."
+        exit
+    }
+
+    * The count line, a rule, one linked name per line, a rule: the listing
+    * every section view shares (see the header). The sidecars dropped above
+    * go along, so a file that has one gets a [provenance] link (1.16.3 of
+    * _dl_fileaction) without a second read of the share.
+    _dl_fileaction `"`dir'"', section("`section'") names(`list') sidecars(`_pj')
+    local n = r(n)
+
+    return local n = `n'
+    return local dir "`dir'"
+    return local section "`section'"
+end
+
+
+* NOTE: the version-history block below opens `/*' and never closes it, so
+* everything after it is comment to end of file. Anything that must EXECUTE
+* goes above it. Appending a sub-program below cost a debugging cycle: the
+* file loaded rc=0 and the program simply did not exist.
 *  _foldernav lives in its own file (stata/src/_/_foldernav.ado) since v1.1.
 *  It used to be defined inline below this program, which meant a clean
 *  net-install could not resolve datalib's _foldernav calls until

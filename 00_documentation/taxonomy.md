@@ -85,6 +85,33 @@ credentials in a file people share.
 - **SSSS** — survey acronym (uppercase; e.g. `MICS`, `DHS`, `SAEB`, `PNAD`).
 - **vMM** — master version (`01`, `02`, …). **vAA** — adaptation version.
 - **CLCT** — harmonization/collection code (e.g. `GMD`, `HLT`, `EDU`).
+- **Data/dat** — a MASTER may also hold `Data/dat` (lower-case `dat`, as IPUMS
+  MICS tooling writes it): original fixed-width `.dat` files. datalib lists it
+  but never creates it; whatever files the `.dat` files makes the folder
+  (`datalib put` does not write there). List it on the master:
+  `datalib files ..., kind(master) section(data-dat)`; without `kind(master)`
+  the default resolution goes to an adaptation.
+
+### The library's own dot-directory
+
+```
+<DATALIB_ROOT>/.datalib/
+  marker          what this library is (`demo: true`, `readonly: 1`)
+  catalog.csv     the shared catalogue cache, written by a scan
+  scans.csv       who scanned it, from where, with what, and when -- newest first
+```
+
+Everything a datalib client keeps *about* a library lives here, in one
+directory, so an archive travels with its own description and one scan serves
+everyone who reads it. Root walkers skip any leading-dot name, so it is never
+enumerated as a country. A `.datalib` **file** at the root is the marker an
+earlier release wrote: readers still honour it, `datalib_makelib` converts it
+into `.datalib/marker` when it rebuilds a library it owns, and a scan of such a
+library keeps its catalogue in the per-user mirror only and says why the shared
+copy is missing -- a scan never restructures an archive it did not create. The
+per-user mirror
+of the catalogue (`~/.config/datalib_cache/` today) is a separate matter and is
+not part of this layout.
 
 ## MASTER vs HARMONIZED (the core rule)
 
@@ -158,6 +185,51 @@ R       dl_get(country="BRA", year=2019, survey="MICS", collection="GMD", module
 > remaining reconciliation (align `get`'s root option across languages, add
 > `original`/`ddi` to R, and a shared cross-language parity test-suite) is tracked in
 > internal/update_plan_2026-07-04_oldrepo.md.
+
+### Local copies: clone (same in all three languages)
+
+A project that reads library files keeps a local copy of them. `clone` is the
+protocol for that copy: **look locally; if the file is not there, copy it from
+the library; either way it must match the checksum the library records before
+it is used.**
+
+| option | meaning | values |
+|---|---|---|
+| `paths` | what to clone, relative to the library root | files or folders; a path may start at a survey or vintage folder (`WLD_2023_TIMSS_v01_M/Data/Original`) |
+| `to` | the local root | `<root>/<path>` is cloned to `<to>/<path>` |
+| `root` | the library root copied from | path; default the configured root |
+| `manifest` | the reference checksums | the folder holding `<library>.tsv`, or that file; default `DATALIB_MANIFEST` |
+| `verify` | how an existing local copy is checked | `sha256` (default) or `size` |
+| `unrecorded` | clone files the manifest has no row for, unverified | boolean, default off |
+
+**The reference is the manifest, not the sidecar.** The library's integrity
+records come in two layers: a `<file>.provenance.json` sidecar beside each file,
+and a manifest kept outside the library (one `<library>.tsv` per library root,
+columns `path size_bytes sha256 status ...`, where `path` starts with the name of
+the library root's folder). The manifest is the copy outside the files' failure
+domain, so it is what a clone is checked against. A file with no row is refused
+unless `unrecorded` is given; a row with status `damaged` carries no hash and is
+always refused (a local copy of it is left in place). Both formats, and the
+rules every integrity command follows, are specified in `provenance.md`. The manifest's paths are
+not trusted to be paths: a row that is absolute, carries a drive letter, or has
+a `.`, `..` or empty part is ignored; two rows for one path are an input error;
+a requested path that matches a row only when case is ignored is refused, even
+with `unrecorded`. `to` may not be the library root, sit inside it, or contain
+it.
+
+**Per file**: a local copy that matches is `kept`; otherwise the library copy
+is written to `<local>.<pid>.part`, hashed, and renamed into place only if it
+matches: `copied`. Anything else is `failed`, with the reason. A `.part` never
+survives, and a local copy that did not match and could not be refreshed is
+moved to `<local>.mismatch` (or the report says it could not be). Every file is attempted and reported, then the call fails
+(Stata rc 459, R `datalib_error_integrity`, Python `IntegrityError`) if any
+did.
+
+```
+Stata   datalib clone, paths("WLD_2023_TIMSS_v01_M/Data/Original") to("data/_datalib/datalib-edu") root("L:/datalib-edu")
+Python  datalib.clone("WLD_2023_TIMSS_v01_M/Data/Original", to="data/_datalib/datalib-edu", root="L:/datalib-edu")
+R       dl_clone("WLD_2023_TIMSS_v01_M/Data/Original", to = "data/_datalib/datalib-edu", root = "L:/datalib-edu")
+```
 
 ## Metadata (IHSN documentation)
 

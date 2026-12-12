@@ -67,10 +67,10 @@ local target = trim(upper(`"`0'"'))
 * name | file | families | what it asks
 * Kept in four parallel lists rather than a matrix because these are strings and
 * -clear all- inside a suite would drop a matrix.
-local S_name  `" "SMOKE" "CHECKERS" "CONFIG" "CATALOG" "INSTALL" "DET" "INT" "DOC" "'
-local S_file  `" "run_smoke" "test_checkers" "test_config_seam" "test_catalog" "verify_install" "test_det" "test_integration" "test_help_examples" "'
-local S_fam   `" "NA-1..NA-8" "C1..C8" "R/D/P/W/L" "CAT-1..CAT-6" "V1..V25" "DET-01..07" "INT-01..04" "DOC-01..03" "'
-local S_asks  `" "do the internals behave in place" "do the checkers classify vintages" "does the config seam resolve" "does the catalog scan and filter" "does the packaged install work" "pinned inputs, pinned answers" "does the vendored yaml still satisfy us" "does the documentation match the code" "'
+local S_name  `" "SMOKE" "CHECKERS" "CONFIG" "CATALOG" "NADA" "NADAVERB" "DISPATCH" "SEARCH" "LOADDEF" "CONFORM" "INSTALL" "DET" "INT" "DOC" "VIEWS" "CLONE" "'
+local S_file  `" "run_smoke" "test_checkers" "test_config_seam" "test_catalog" "test_nada" "test_nada_verbs" "test_dispatch" "test_search" "test_loaddefaults" "test_conformance" "verify_install" "test_det" "test_integration" "test_help_examples" "test_views" "test_clone" "'
+local S_fam   `" "NA-1..NA-8" "C1..C8" "R/D/P/W/L" "CAT-1..CAT-6" "NADA-0..NADA-22" "NADAV-0..NADAV-25" "DSP-1..DSP-8" "SRCH-1..SRCH-11" "LD-1..LD-6" "CONF-R/L/E" "V1..V25" "DET-01..07" "INT-01..04" "DOC-01..03" "VIEW-1..11" "CLN-1..CLN-12" "'
+local S_asks  `" "do the internals behave in place" "do the checkers classify vintages" "does the config seam resolve" "does the catalog scan and filter" "is the catalogue client invariant to library configuration, and does it write" "does every verb parse both a planted-hazard fixture and a real captured response" "does the dispatcher route and guard" "does a partial spec answer, and is nothing ignored" "what a full specification loads" "do the shared golden cases (tests/cases_*.csv) pass in Stata" "does the packaged install work" "pinned inputs, pinned answers" "does the vendored yaml still satisfy us" "does the documentation match the code" "do the display verbs put it on the screen" "is every cloned file checked against the manifest" "'
 
 *-- INSTALL is driven by PowerShell, not by -do- --------------------------------
 * qa/verify_install.ps1 launches its own Stata to net-install into a scratch
@@ -245,8 +245,19 @@ foreach nm of local S_name {
         * a fresh run failed two checks. verify_install.do now prints
         * DATALIB-INSTALL-VERSION; a log without it, or with the wrong one,
         * is treated as not-run rather than as evidence.
+        * VERSION IS NOT ENOUGH. On 2026-08-19 PRs #131-#136 changed eighteen
+        * shipped files while VERSION stayed at 1.12.0 -- per-file stamps moved
+        * instead -- so a log from the previous day passed this guard and the
+        * gate reported EXTERNAL PASS about a tree that no longer existed.
+        * verify_install.do now also stamps DATALIB-INSTALL-DIGEST, a hash of
+        * the CONTENT of everything the manifest ships. This runner cannot
+        * recompute a sha256, so it RECORDS the digest and lets
+        * python/tests/test_install_freshness.py do the comparing -- which is
+        * also what CI reads, since qa/logs/ is not committed and
+        * qa/test_history.txt is.
         local istale 0
         local iver "none"
+        local idig "none"
         if (`haslog') {
             tempname ifh
             local iline ""
@@ -262,6 +273,11 @@ foreach nm of local S_name {
                 local iclean = subinstr(`"`macval(iline)'"', char(13), "", .)
                 if (substr(`"`iclean'"', 1, 24) == "DATALIB-INSTALL-VERSION:") {
                     local iver = strtrim(substr(`"`iclean'"', 25, .))
+                }
+                if (substr(`"`iclean'"', 1, 23) == "DATALIB-INSTALL-DIGEST:") {
+                    local idig = strtrim(substr(`"`iclean'"', 24, .))
+                    * Both stamps are in hand; the version one is printed
+                    * first, so this is the later of the two.
                     continue, break
                 }
                 file read `ifh' iline
@@ -465,6 +481,11 @@ if ("`target'"=="") {
             tokenize `"`s'"', parse("|")
             file write `hh' "  - " %-10s "`1'" " " %-12s "`3'" " `5' checks" _n
         }
+        * The digest the INSTALL log carried, recorded so that the committed
+        * history says WHICH TREE the acceptance run installed.
+        * python/tests/test_install_freshness.py compares it against a digest
+        * recomputed from source; CI reads this file, not qa/logs/.
+        file write `hh' "Install:   digest `idig'" _n
         file write `hh' "Result:    `verdict'" _n
         if ("`verdict'"=="GATE RED") {
             file write `hh' "Failed:   `failed'" _n

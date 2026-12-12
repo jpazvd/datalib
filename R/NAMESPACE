@@ -1,7 +1,19 @@
 # Generated/maintained by hand for the prototype.
+# Declared in config/surface.yml (commands, r_aliases, r_helpers); held to it
+# by R/tests/testthat/test-surface.R.
+export(datalib)
+export(datalib_load)
+export(datalib_resolve)
+export(datalib_files)
+export(datalib_countries)
+export(datalib_surveys)
+export(datalib_vintages)
+export(datalib_adaptations)
+export(datalib_clone)
 export(dl_get)
 export(dl_put)
 export(dl_check)
+export(dl_clone)
 export(dl_root)
 export(dl_survey_id)
 export(dl_version_name)

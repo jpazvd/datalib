@@ -1,4 +1,4 @@
-*! _dtlb_check v0.1  |  datalib / UNICEF  |  IHSN structural conformance validator
+*! _dtlb_check v1.12.0  |  datalib / UNICEF  |  IHSN structural conformance validator
 *!
 *! Validates a datalib survey archive against the IHSN / World Bank Microdata
 *! Library folder template and ENFORCES the separation between MASTER (_M,
@@ -47,6 +47,10 @@ program define _dtlb_check, rclass
     di as txt "{hline 72}"
 
     foreach c of local countries {
+        * Machinery, not a country. datalib keeps its catalogue cache in a
+        * dot-directory at the library root, and a leading dot is never an
+        * ISO3 code, so it is skipped here rather than reported as data.
+        if (substr("`c'", 1, 1)==".") continue
         local cpath "`path'/`c'"
         mata: st_local("cex", strofreal(direxists("`cpath'")))
         if (`cex' == 0) continue

@@ -1,7 +1,7 @@
 *******************************************************
 * datalib_resolve: contract v1 path resolution (pure — touches no data)
 * Author: Joao Pedro Azevedo
-*! Version: 1.12.0      Date: <2026-08-13>
+*! Version: 1.16.0      Date: <2026-12-06>
 * Resolves (country, year, survey, kind, collection, vintages) -> paths,
 * following config/grammar.md: uppercase-once, exact matching, numeric latest.
 *******************************************************
@@ -36,6 +36,29 @@ program define datalib_resolve, rclass
         local country = upper(trim("`country'"))
         local survey  = upper(trim("`survey'"))
         local collection = upper(trim("`collection'"))
+
+        * WHICH COORDINATES DID THE CALLER ACTUALLY SUPPLY?
+        *
+        * Recorded BEFORE the defaults below overwrite them, because the error
+        * paths need it. `datalib resolve, country(XAA)' used to fail with
+        *
+        *   No HLT adaptation found under XAA_2021_XSA for master v01.
+        *
+        * naming a collection, a survey folder and a vintage the caller never
+        * typed -- all three supplied on their behalf. The failure was accurate
+        * and unreadable. See internal/console_feedback_plan.md section 1: a
+        * failure states what was asked, WHAT THE COMMAND SUPPLIED ITSELF, and
+        * the way out.
+        *
+        * The defaults themselves are NOT touched. internal/divergence_register.md
+        * row 6 records them as ported verbatim from
+        * unicef-drp/datalib-unicef-dev and says neither may change, because
+        * datalib_resolve is contract v1 and a script written against either
+        * package must resolve the same way. What was wrong here was the
+        * message, not the behaviour.
+        local _kind_given = ("`kind'"!="")
+        local _clct_given = ("`collection'"!="")
+
         if ("`kind'"=="") local kind "adaptation"
         local kind = lower(trim("`kind'"))
         if !inlist("`kind'", "master", "adaptation") {
@@ -152,6 +175,9 @@ program define datalib_resolve, rclass
             }
             if (`best'<0) {
                 di as err "No `collection' adaptation found under `svyfld' for master `master_version'."
+                _dtlb_resolve_assumed, kind(`kind') collection(`collection') ///
+                    kindgiven(`_kind_given') clctgiven(`_clct_given')        ///
+                    country(`country') year(`year') survey(`survey')
                 exit 198
             }
             local nn : display %02.0f `best'
@@ -164,6 +190,9 @@ program define datalib_resolve, rclass
         local hit : dir "`root'/`country'/`svyfld'" dirs "`vfolder'"
         if (`"`hit'"'=="") {
             di as err "Vintage folder `vfolder' not found under `svyfld'."
+            _dtlb_resolve_assumed, kind(`kind') collection(`collection') ///
+                kindgiven(`_kind_given') clctgiven(`_clct_given')        ///
+                country(`country') year(`year') survey(`survey')
             exit 198
         }
 
@@ -185,8 +214,53 @@ program define datalib_resolve, rclass
         return local data_original  "`base'/Data/Original"
         return local data_r         "`base'/Data/R"
         return local data_other     "`base'/Data/Other"
+        return local data_dat       "`base'/Data/dat"
         return local doc            "`base'/Doc"
         return local programs       "`base'/Programs"
     }
 
 end
+
+
+*===============================================================================
+* Say what was supplied on the caller's behalf.
+*
+* A sub-program of datalib_resolve.ado, so Stata autoloads it with the file that
+* uses it -- the sole-caller rule (see stata/src/d/datalib.ado and
+* stata/src/i/ibge.ado for the same pattern). One place, so the two error paths
+* above cannot drift apart and a third cannot be added silently.
+*
+* Prints NOTHING when the caller supplied everything: a caller who typed
+* kind(master) collection(HLT) already knows, and nada.ado:663-666 is the house
+* rule -- "the hints only appear when they are actionable".
+*===============================================================================
+capture program drop _dtlb_resolve_assumed
+program define _dtlb_resolve_assumed
+    version 15
+    syntax , kind(string) [ collection(string) kindgiven(integer 0) ///
+             clctgiven(integer 0) country(string) year(string) survey(string) ]
+
+    local applied ""
+    if (`kindgiven'==0) local applied `"kind(`kind')"'
+    if (`clctgiven'==0) & ("`kind'"=="adaptation") {
+        local applied = trim("`applied'" + cond("`applied'"!="", " and ", "") + "collection(`collection')")
+    }
+    if ("`applied'"=="") exit
+
+    local plural = (strpos("`applied'", " and ") > 0)
+    local vb  = cond(`plural', "were", "was")
+    local dfl = cond(`plural', "defaults", "the default")
+    di as err `"  `applied' `vb' not given, and `vb' applied as `dfl'."'
+
+    * The way out, spelled as a command rather than described. kind(master) is
+    * the branch that does not need a collection at all, so it is the useful
+    * suggestion whenever the adaptation hunt is what failed.
+    if ("`kind'"=="adaptation") {
+        local retry "datalib resolve, country(`country')"
+        if ("`year'"!="")   & ("`year'"!="0")  local retry `"`retry' year(`year')"'
+        if ("`survey'"!="")                    local retry `"`retry' survey(`survey')"'
+        local retry `"`retry' kind(master)"'
+        di as err `"  For the master vintage instead:  {stata `"`retry'"':`retry'}"'
+    }
+end
+

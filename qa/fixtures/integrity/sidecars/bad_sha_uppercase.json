@@ -1,0 +1,25 @@
+{
+  "schema": "datalib-provenance/1",
+  "path": "xlib/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Doc/report.pdf",
+  "format": "pdf",
+  "size_bytes": 2048,
+  "mtime": "2026-01-15T10:00:00Z",
+  "sha256": "845E91831319E89C4D656BDB80C278AC09A7230D61E5DFD2E1B1FBB436AC8917",
+  "integrity": {
+    "status": "baseline",
+    "checks": [
+      "no_robocopy_header",
+      "tail_not_zero",
+      "format_magic:pdf+eof"
+    ],
+    "verified_against": [],
+    "hashed_at": "2026-01-15T10:00:05Z",
+    "hashed_by": "fixture"
+  },
+  "source": {
+    "publisher": "",
+    "collection": "",
+    "origin": "synthetic fixture"
+  },
+  "copies": []
+}

@@ -2,7 +2,7 @@
 * _foldernav: Folder Navigation Utility
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version: 1.8.5       Date: 2026-08-09
+*! Version: 1.16.3      Date: 2026-12-11
 * Description:
 * This program is designed to navigate through folder structures
 * in the datalib repository, enabling the selection of subfolders
@@ -118,25 +118,39 @@ program define _foldernav, rclass
             exit 198
         }
         local path "${datalib}/`subfoldr'/Data/Stata/"
-        local list : dir "`path'" files "*.dta"
-
-        local laststub = word(subinstr("`subfoldr'","/"," ",.),-1)
-        local ctry  = word(subinstr("`laststub'","_"," ",.),1)
-        local year  = word(subinstr("`laststub'","_"," ",.),2)
-        local svy   = word(subinstr("`laststub'","_"," ",.),3)
-        local vm    = word(subinstr("`laststub'","_"," ",.),4)
-        local va    = word(subinstr("`laststub'","_"," ",.),6)
-        local clct  = word(subinstr("`laststub'","_"," ",.),8)
-
-        noi di in smcl _newline
-        noi di in g in smcl "{hline}"
-        foreach files in `list' {
-            local module = subinstr(word(subinstr("`files'","_"," ",.),-1),".dta","",.)
-            noi di in g in smcl `" {stata `"datalib, country(`ctry') year(`year') survey(`svy') vm(`vm') va(`va') collection(`clct') filename(`"`files'"') nomerge clear data "': {bf: `files'}} "'
+        * The names as stored, not lowercased by Windows (#159). With
+        * -respectcase- a "*.dta" pattern would also miss X.DTA on Windows, so
+        * the folder is listed whole and the extension tested here.
+        local _all : dir "`path'" files "*", respectcase
+        local list ""
+        * The sidecars too, from the same read: each listed .dta that has one
+        * gets a [provenance] link (see _dl_fileaction's _dl_filelist).
+        local _pj ""
+        foreach _f of local _all {
+            if (strlower(substr(`"`_f'"', -4, .))==".dta") local list `"`list' "`_f'""'
+            else if (strlower(substr(`"`_f'"', -16, .))==".provenance.json") local _pj `"`_pj' "`_f'""'
         }
 
-        noi di in g in smcl "{hline}"
+        * THE LISTING EVERY SECTION VIEW SHARES (1.16.2), printed by
+        * _dl_fileaction: a count, a rule, one linked name per line, a rule.
+        * A .dta is now DESCRIBED on click, not loaded: the old link ran
+        * `datalib, ... filename() clear data', which replaced the data in
+        * memory without asking. Loading has its own links (datalib study's
+        * Load line); a click in a listing should only show what is there.
+        *
+        * -return add- comes FIRST: it adopts the incoming r(subfoldr) that the
+        * next DOC/PROGRAMS click reads, and the listing calls an rclass
+        * program, which replaces r(). A pending -return- of this program
+        * survives that call; r() as read by -return add- does not.
         return add
+        noi di in smcl _newline
+        if (`"`list'"'=="") {
+            noi di as text "  No .dta files in " as result "Data/Stata"
+        }
+        else {
+            noi _dl_fileaction `"${datalib}/`subfoldr'/Data/Stata"', ///
+                section("Data/Stata") names(`list') sidecars(`_pj')
+        }
         return local fullfoldr = "`subfoldr'/Data/Stata/"
         * Stop here. The generic navigation block below is guarded only by
         * ("`subfoldr'"!="DATA"), but this branch has already reassigned
@@ -157,25 +171,28 @@ program define _foldernav, rclass
             exit 198
         }
         local path "${datalib}/`subfoldr'/Doc/"
-        local list : dir "`path'" files "*"
-
-        local laststub = word(subinstr("`subfoldr'","/"," ",.),-1)
-        local ctry  = word(subinstr("`laststub'","_"," ",.),1)
-        local year  = word(subinstr("`laststub'","_"," ",.),2)
-        local svy   = word(subinstr("`laststub'","_"," ",.),3)
-        local vm    = word(subinstr("`laststub'","_"," ",.),4)
-        local va    = word(subinstr("`laststub'","_"," ",.),6)
-        local clct  = word(subinstr("`laststub'","_"," ",.),8)
-
-        noi di in smcl _newline
-        noi di in g in smcl "{hline}"
-        foreach files in `list' {
-            local module = subinstr(word(subinstr("`files'","_"," ",.),-1),".dta","",.)
-            noi di in g in smcl `" {stata `"datalib, country(`ctry') year(`year') survey(`svy') vm(`vm') va(`va') collection(`clct') filename(`"`files'"') nomerge clear doc "': {bf: `files'}} "'
+        local list : dir "`path'" files "*", respectcase
+        * Provenance sidecars (<file>.provenance.json) are machinery, not
+        * documents: dropped by suffix, case-insensitively. Compound quotes
+        * keep a name with spaces whole. See _dtlb_load_section.
+        local _pj ""
+        foreach _f of local list {
+            if (strlower(substr(`"`_f'"', -16, .))==".provenance.json") local _pj `"`_pj' "`_f'""'
         }
+        local list : list list - _pj
 
-        noi di in g in smcl "{hline}"
+        * The shared listing, as in the DATA branch: each name opens its file
+        * (the Viewer for text, the OS for the rest) instead of re-entering
+        * datalib with filename(). -return add- first, for the same reason.
         return add
+        noi di in smcl _newline
+        if (`"`list'"'=="") {
+            noi di as text "  No files in " as result "Doc"
+        }
+        else {
+            noi _dl_fileaction `"${datalib}/`subfoldr'/Doc"', ///
+                section("Doc") names(`list') sidecars(`_pj')
+        }
         return local fullfoldr = "`subfoldr'/Doc/"
         * See the note in the DATA branch. DOC was never excluded by the guard
         * below at all, so it always fell through before this -exit-.
@@ -190,25 +207,26 @@ program define _foldernav, rclass
             exit 198
         }
         local path "${datalib}/`subfoldr'/Programs/"
-        local list : dir "`path'" files "*"
-
-        local laststub = word(subinstr("`subfoldr'","/"," ",.),-1)
-        local ctry  = word(subinstr("`laststub'","_"," ",.),1)
-        local year  = word(subinstr("`laststub'","_"," ",.),2)
-        local svy   = word(subinstr("`laststub'","_"," ",.),3)
-        local vm    = word(subinstr("`laststub'","_"," ",.),4)
-        local va    = word(subinstr("`laststub'","_"," ",.),6)
-        local clct  = word(subinstr("`laststub'","_"," ",.),8)
-
-        noi di in smcl _newline
-        noi di in g in smcl "{hline}"
-        foreach files in `list' {
-            local module = subinstr(word(subinstr("`files'","_"," ",.),-1),".dta","",.)
-            noi di in g in smcl `" {stata `"datalib, country(`ctry') year(`year') survey(`svy') vm(`vm') va(`va') collection(`clct') filename(`"`files'"') nomerge clear programs "': {bf: `files'}} "'
+        local list : dir "`path'" files "*", respectcase
+        * Sidecars dropped, as in the DOC branch.
+        local _pj ""
+        foreach _f of local list {
+            if (strlower(substr(`"`_f'"', -16, .))==".provenance.json") local _pj `"`_pj' "`_f'""'
         }
+        local list : list list - _pj
 
-        noi di in g in smcl "{hline}"
+        * The shared listing, as in the DATA branch: each name opens its file
+        * (the Viewer for text, the OS for the rest) instead of re-entering
+        * datalib with filename(). -return add- first, for the same reason.
         return add
+        noi di in smcl _newline
+        if (`"`list'"'=="") {
+            noi di as text "  No files in " as result "Programs"
+        }
+        else {
+            noi _dl_fileaction `"${datalib}/`subfoldr'/Programs"', ///
+                section("Programs") names(`list') sidecars(`_pj')
+        }
         return local fullfoldr = "`subfoldr'/Programs/"
         * See the note in the DATA branch. PROGRAMS, like DOC, was never
         * excluded by the guard below.
@@ -230,6 +248,9 @@ program define _foldernav, rclass
         noi di in smcl _newline
         noi di in g in smcl "{hline}"
         foreach folders in `list' {
+            * Machinery, not a country: the catalogue cache lives in a
+            * dot-directory at the library root and is never navigable.
+            if (substr("`folders'", 1, 1)==".") continue
             * -: dir- lowercases directory names on Windows, so the raw listing
             * would read zza_2022_xhs_v01_m. Uppercasing compensates -- but
             * blanket-uppercasing OVERSHOOTS: the canonical form is upper
@@ -266,6 +287,28 @@ end
 
 /*******************************************************
 Version History
+
+v1.16.3 (2026-12-11)
+DATA, DOC and PROGRAMS pass the provenance sidecars they already read to the
+shared listing, which puts a [provenance] link after each file that has one.
+The sidecars are still not listed as files or counted. DATA now collects them
+from the same folder read that finds the .dta files.
+
+v1.16.2 (2026-12-10)
+DATA, DOC and PROGRAMS print the listing every section view shares, from
+_dl_fileaction: a count, a rule as wide as -datalib study-'s, one name per
+line, a rule. Each name opens its own file -- describe using for a .dta, the
+Viewer for text, the OS for the rest -- where it used to re-enter datalib with
+filename(). DATA no longer loads on click: that link ran -use, clear- on the
+caller's data. -return add- moved ahead of the listing, which calls an rclass
+program and would otherwise have replaced the r(subfoldr) it relays.
+
+v1.14.2 (2026-11-22)
+DOC and PROGRAMS no longer list provenance sidecars. The library keeps a
+<file>.provenance.json beside every file, so each document would have shown
+twice, once as itself and once as its sidecar. DATA lists *.dta only and was
+never affected. The .sthlp stamp now matches the .ado (it read 1.12.1 against
+1.12.0), so the pair leaves PAIRS_ALLOWED_TO_DIFFER.
 
 v1.8.4 (2026-08-09)
 Section links stopped dying after a file load. DATA / DOC / PROGRAMS resumed

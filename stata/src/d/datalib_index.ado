@@ -1,7 +1,7 @@
 *******************************************************
 ** datalib_index
 * Joao Pedro Azevedo and Minh Cong Nguyen
-*! v0.9.24
+*! v1.12.2
 *******************************************************
 * Walk a subtree RECURSIVELY and return it as a DATASET -- one row per file, and
 * optionally one per folder.

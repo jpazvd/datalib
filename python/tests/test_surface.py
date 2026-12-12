@@ -250,9 +250,6 @@ def test_every_src_file_is_in_the_pkg_manifest() -> None:
     listed = {
         Path(m.group(1).strip()).name for m in re.finditer(r"^[fF]\s+(.+)$", pkg, re.M)
     }
-    on_disk = {
-        p.name for p in (ROOT / "stata" / "src").glob("*/*") if p.suffix in {".ado", ".sthlp"}
-    }
     # A file may be deliberately withheld from the manifest, but only if it
     # says so here with a reason. Silence is the failure this catches.
     withheld = set(SURFACE.get("not_shipped", {}))

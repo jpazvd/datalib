@@ -2,7 +2,7 @@
 ** _dtlb_ctrycheck: Datalib Country Check Utility
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version:v1.1.0       Date: <2024-08-15>       
+*! Version:v1.12.0      Date: <2026-09-07>       
 ** Description: 
 * This program checks the countries for which data is archived in 
 * the datalib repository by extracting unique survey names from 
@@ -42,6 +42,10 @@ program define _dtlb_ctrycheck, rclass
     *-----------------------------------------
     * Generate a list of all surveys available in the specified path
     foreach folder in `list' {
+        * Machinery, not a country. datalib keeps its catalogue cache in a
+        * dot-directory at the library root, and a leading dot is never an
+        * ISO3 code, so it is skipped here rather than reported as data.
+        if (substr("`folder'", 1, 1)==".") continue
         local ctrytmp = word(subinstr("`folder'", "_", " ", .), 1)
         local ctrylist "`ctrylist' `ctrytmp'"
     }

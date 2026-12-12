@@ -2,7 +2,7 @@
 ** ibge: import PNAD and PNADC files into datalib
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version: 3.0.2       Date: <2026-08-09>
+*! Version: 3.0.4       Date: <2026-08-16>
 ** Description:
 * This program is designed to facilitate the process to import
 * PNAD and PNADC files into the datalib repository.
@@ -367,6 +367,130 @@ program define ibge, rclass
         return local original "`original'"
         return local saving   "`saving'"
         return add
+end
+
+*******************************************************
+* The three helpers below were stata/src/_/__dtlb_mode.ado,
+* __dtlb_rename.ado and __dtlb_move_and_clean.ado until v3.0.4. Moved here
+* verbatim because `net install` accepts at most 100 files per package
+* (measured by bisection: 100 parse, 101 give rc 640) and the manifest stood at
+* 95 when this was written, with the education providers still to come. ibge was
+* each one's only caller, so a file each bought nothing and cost three of the
+* hundred. The count is a point-in-time measurement, not a live figure: read it
+* off `datalib.pkg` rather than trusting this line, which records only why the
+* fold happened.
+*
+* Sole-caller is the whole precondition: Stata autoloads by FILENAME, so a
+* program defined inside another file exists only once that file has run. A
+* second caller would hit "command not found" depending on call order -- the
+* defect qa/verify_install.do:322-330 exists to catch, and the reason
+* _foldernav was extracted rather than left inline.
+*
+* __dtlb_rmdir stays its own file: __dtlb_move_and_clean calls it below, but
+* so do ibge directly and qa/test_loaddefaults.do:52.
+*******************************************************
+
+* --- internal: mode of a numeric variable, in r(mode) -----------------------
+capture program drop __dtlb_mode
+program define __dtlb_mode, rclass
+    version 15
+    syntax varlist(max=1 numeric)
+    tempvar modetemp
+    egen `modetemp' = mode(`varlist')
+    qui sum `modetemp', meanonly
+    local modevalue = r(mean)
+    return scalar mode = `modevalue'
+end
+
+* --- internal: portable rename via copy + erase -----------------------------
+* On failure the program exits with the _rc returned by copy, so callers
+* can detect and stop rather than continuing as if the rename had succeeded.
+capture program drop __dtlb_rename
+program define __dtlb_rename
+    version 15
+    args dir oldname newname overwrite
+    local src "`dir'/`oldname'"
+    local dst "`dir'/`newname'"
+
+    // Use Stata's atomic copy ..., replace when overwrite is requested.
+    // Earlier draft erased the destination first and then attempted the
+    // copy, which left no file at dst if copy then failed (data loss on
+    // permission error, missing source, etc.). copy ..., replace is
+    // atomic from the user's perspective: the destination is replaced
+    // only if the copy succeeded.
+    if ("`overwrite'" == "overwrite") {
+        cap copy "`src'" "`dst'", replace
+    }
+    else {
+        cap copy "`src'" "`dst'"
+    }
+    local copy_rc = _rc
+    if (`copy_rc' == 0) {
+        cap erase "`src'"
+    }
+    else {
+        noi di as err "Could not rename `src' -> `dst' (_rc=`copy_rc')."
+        exit `copy_rc'
+    }
+end
+
+* --- internal: copy srcdir -> dstdir, optionally removing the source --------
+* args:
+*   srcdir    - source directory
+*   dstdir    - destination directory
+*   overwrite - if "overwrite", existing destination files are replaced;
+*               otherwise the program refuses to clobber and exits 602.
+*   clean     - if "clean", the source directory and its files are
+*               removed once every file has been successfully copied;
+*               otherwise both the source directory and its files are
+*               left in place (the operation is a copy, not a move).
+*
+* The source directory is only removed if every file was copied
+* successfully and `clean` was specified. On any copy failure the
+* program exits with the first non-zero _rc it encountered.
+capture program drop __dtlb_move_and_clean
+program define __dtlb_move_and_clean
+    version 15
+    args srcdir dstdir overwrite clean
+
+    local files : dir "`srcdir'" files "*"
+    local exitcode 0
+
+    foreach f of local files {
+        local src "`srcdir'/`f'"
+        local dst "`dstdir'/`f'"
+
+        if ("`overwrite'" == "overwrite") {
+            cap copy "`src'" "`dst'", replace
+            if (_rc != 0 & `exitcode' == 0) {
+                local exitcode = _rc
+                noi di as err "Could not copy `src' -> `dst' (_rc=" _rc ")."
+            }
+        }
+        else {
+            cap confirm file "`dst'"
+            if (_rc == 0) {
+                if (`exitcode' == 0) local exitcode 602
+                noi di as err "Destination file already exists: `dst'. Specify overwrite to replace existing files."
+            }
+            else {
+                cap copy "`src'" "`dst'"
+                if (_rc != 0 & `exitcode' == 0) {
+                    local exitcode = _rc
+                    noi di as err "Could not copy `src' -> `dst' (_rc=" _rc ")."
+                }
+            }
+        }
+    }
+
+    if (`exitcode' != 0) {
+        noi di as err "Source directory not cleaned because one or more files were not copied."
+        exit `exitcode'
+    }
+
+    if ("`clean'" == "clean") {
+        __dtlb_rmdir "`srcdir'"
+    }
 end
 
 

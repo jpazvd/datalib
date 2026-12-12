@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.0.2}
+{help datalib}{right:Version 1.0.3}
 {cmd:help _ctrycheck}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2024-08-15}
 {hline}
@@ -11,7 +11,7 @@
 {p2colreset}{...}
 
 {title:Syntax}
-{p 6 16 2}{cmd:_ctrycheck}, {cmd:path(string)} [{cmd:master} {cmd:adaptation}]{p_end}
+Use the current name in the title, syntax and stored-results lines -- {cmd:_dtlb_ctrycheck}, {cmd:path(string)} [{cmd:master} {cmd:adaptation}] -- and add one line under Description: "{cmd:_ctrycheck} is a deprecated alias that forwards here with a one-time per-session notice; it will be removed in v2.0." Apply the same edit to _dtlb_svycheck, _dtlb_vcheck, _dtlb_adaptcheck and _dtlb_mkdir.
 
 {title:Description}
 {pstd}{cmd:_ctrycheck} checks the countries for which data is archived in the specified directory ({cmd:path}) by extracting unique country codes from the folder names. This utility is particularly useful for managing and verifying country-specific data stored in a structured repository.{p_end}

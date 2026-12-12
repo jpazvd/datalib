@@ -36,7 +36,7 @@
 * Exit code 0 = all checks passed; 9 = a check failed.
 *===============================================================================
 
-args REPO
+args REPO DIGEST
 
 clear all
 set more off
@@ -71,6 +71,16 @@ log using "`REPO'/qa/logs/verify_install.log", replace text
 * So stamp the version this run actually tested. run_tests.do refuses a log
 * whose stamp is missing or does not equal VERSION, which turns "I cannot
 * vouch for when this was written" into something checkable.
+*
+* VERSION IS NOT ENOUGH, and 2026-08-19 showed why: PRs #131-#136 changed
+* eighteen shipped files while VERSION stayed at 1.12.0 -- per-file stamps
+* moved instead -- so a log written a day earlier still satisfied the guard.
+* The second stamp is a digest of the CONTENT of everything the manifest
+* ships, computed by `python scripts/gen_pkg.py --digest' and passed in by
+* qa/verify_install.ps1. It moves when a shipped body moves and stays put for
+* a docs-only change, which is the granularity the question actually has.
+* "unavailable" means the wrapper could not run python; the gate reports it
+* rather than silently accepting the log.
 tempname vfh
 local PKGVERSION "unknown"
 capture file open `vfh' using "`REPO'/VERSION", read text
@@ -79,11 +89,25 @@ if (_rc==0) {
     local PKGVERSION = strtrim(`"`vline'"')
     file close `vfh'
 }
+* WIDEN FIRST. "DATALIB-INSTALL-DIGEST: " plus a sha256 is 88 characters and
+* the log wraps at linesize -- measured: the first run of this stamp landed in
+* the log truncated to 55 hex digits, with the tail on a "> " continuation
+* line that run_tests.do's prefix match cannot see. A silently short digest
+* would then never equal the recomputed one and the gate would report a
+* changed tree forever.
+local _ls0 = c(linesize)
+set linesize 120
 display as text "DATALIB-INSTALL-VERSION: `PKGVERSION'"
+local DIGEST = strtrim(`"`DIGEST'"')
+if (`"`DIGEST'"' == "") local DIGEST "unavailable"
+display as text "DATALIB-INSTALL-DIGEST: `DIGEST'"
+set linesize `_ls0'
 
 *-- counters -------------------------------------------------------------------
 * Legal global names: Stata rejects names beginning with an underscore.
 global dtlb_v_pass = 0
+global dtlb_v_skip = 0
+global dtlb_v_skipped_list ""
 global dtlb_v_fail = 0
 global dtlb_v_failed_list ""
 
@@ -103,6 +127,18 @@ program define vcheck
     }
     global dtlb_v_pass = ${dtlb_v_pass} + 1
     display as result `"PASS: `msg'"'
+end
+
+* An UNTESTABLE check is neither a pass nor a failure, and calling it either is
+* a lie. It is counted separately and named in the summary, so a check that
+* stops running cannot quietly disappear into a green total.
+capture program drop vskip
+program define vskip
+    syntax , msg(string) why(string)
+    global dtlb_v_skip = ${dtlb_v_skip} + 1
+    global dtlb_v_skipped_list `"${dtlb_v_skipped_list}|`msg'"'
+    display as text `"SKIP: `msg'"'
+    display as text `"      `why'"'
 end
 
 display _newline as text "{hline 78}"
@@ -234,8 +270,35 @@ display as text "  datalib resolved to: `whereis'"
 * the 8.3 short form (C:/Users/JPAZEV~1/...) while -which- returns the long
 * form (C:/Users/jpazevedo/...), so a whole-path comparison fails on Windows
 * even when the file is exactly where we put it.
-vcheck, cond(strpos(lower(`"`whereis'"'), "datalib_verify_ado") > 0) ///
-    msg("V4 datalib resolves from the scratch install, not the repo or the real PLUS")
+* WHEN THIS CHECK CANNOT BE RUN AT ALL.
+*
+* -sysdir set PLUS- redirects where an install is written and read, but it
+* cannot outrank a directory the session has already put on the adopath with
+* -adopath ++-. A session holding the repo source there resolves -datalib- from
+* src/ no matter what is installed, so the question V4 asks -- did the INSTALL
+* provide this command? -- has no answer in that session.
+*
+* The gate is on the ENVIRONMENT and is evaluated before the assertion, never
+* on the assertion's outcome: "skip when it would fail" is not a gate, it is a
+* way of never failing. Here the adopath either holds the repo source or it
+* does not, and that is decided without reference to where datalib resolved.
+*
+* CI is unaffected. verify_install.ps1 launches its own Stata, which has no
+* repo on its adopath, so the check runs and asserts there -- which is the run
+* that decides. (Added 2026-08-15 after the check went red on a developer
+* machine whose Stata carries the repo on the adopath permanently.)
+local adop = subinstr(`"`c(adopath)'"', "\", "/", .)
+local reposrc = subinstr(`"`REPO'/stata/src"', "\", "/", .)
+local repo_on_path = (strpos(lower(`"`adop'"'), lower(`"`reposrc'"')) > 0)
+
+if (`repo_on_path') {
+    vskip, msg("V4 datalib resolves from the scratch install, not the repo or the real PLUS") ///
+        why("the repo source is on this session's adopath, which outranks sysdir PLUS -- nothing installed can be seen ahead of it, so the question cannot be asked here. CI runs a clean Stata and asserts it.")
+}
+else {
+    vcheck, cond(strpos(lower(`"`whereis'"'), "datalib_verify_ado") > 0) ///
+        msg("V4 datalib resolves from the scratch install, not the repo or the real PLUS")
+}
 
 foreach c in _dtlb_catalog _dtlb_idno _dtlb_load {
     capture which `c'
@@ -258,14 +321,35 @@ foreach c in _dtlb_catalog _dtlb_idno _dtlb_load {
 *
 * So the check inverts. It is no longer "yaml ships" but "yaml does NOT ship,
 * and the package works anyway" -- which is the claim a user depends on.
-capture which yaml_read
-vcheck, cond(_rc != 0) ///
-    msg("V5b yaml is NOT bundled (optional dependency; net install caps at 100 files)")
+* Scoped to the INSTALL TREE, not to the ado-path. -which yaml_read- asks
+* "can Stata see a yaml anywhere", and hermetic isolation only redirects PLUS
+* and PERSONAL -- SITE, OLDPLACE and BASE are still live. On a machine with
+* yaml installed site-wide the ado-path test would fail while the package was
+* behaving perfectly, which is a false alarm about someone else's install.
+*
+* The claim being tested is narrower and is entirely about us: THIS PACKAGE
+* did not ship yaml. So look in the tree net install just wrote. (Copilot, #107.)
+mata: st_local("ydir", strofreal(direxists(st_local("INST") + "/y")))
+vcheck, cond("`ydir'" != "1") ///
+    msg("V5b the install tree has no y/ directory -- yaml is not bundled")
 
-foreach h in _yaml_collapse _yaml_fastread _yaml_mataread _yaml_tokenize_line {
-    capture which `h'
-    vcheck, cond(_rc != 0) msg("V6b `h' is not bundled either (it belongs to yaml)")
+* THE PATTERN NAMES THE PACKAGE, NOT THE WORD. It was "*yaml*.ado", which
+* asks "does any filename contain yaml" -- a different and wider question
+* than the one this check exists to ask. datalib's own __dtlb_yamlver.ado,
+* which decides whether an installed yaml is NEW ENOUGH to trust, matched it
+* and failed the acceptance run for shipping correctly. The vendored package
+* is yaml.ado, yaml_*.ado and its two _yaml_* helpers, so those are what is
+* looked for; anything in this package that merely mentions yaml in its name
+* is ours and is meant to ship.
+local ystray ""
+foreach sub in y _ d {
+    foreach pat in "yaml.ado" "yaml_*.ado" "_yaml_*.ado" {
+        capture local yf : dir "`INST'/`sub'" files "`pat'"
+        if (_rc == 0) & (`"`yf'"' != "") local ystray `"`ystray' `sub': `yf'"'
+    }
 }
+vcheck, cond(`"`ystray'"' == "") ///
+    msg("V6b no yaml*.ado anywhere in the install tree`ystray'")
 
 * _foldernav must resolve from the install on its own. Until it was extracted
 * (_foldernav 1.1, shipped in datalib v1.1.0) it was defined inline at the
@@ -285,6 +369,22 @@ foreach c in datalib_root datalib_config getuserconfig datalib_makelib ///
     capture which `c'
     vcheck, cond(_rc == 0) msg("V6d config seam ships: `c'")
 }
+
+* The collection registry is READ AT RUN TIME (an undeclared HLT/IPUMS
+* adaptation joins on its keys), so it must arrive -- and V2 above inspects
+* only the lowercase f entries, while collections.yml ships with F. This is the
+* catalogs.yaml lesson: a registry that does not ship fails only on a clean
+* install, which is the one place nobody looks.
+local inst_l = lower(`"`INST'"')
+capture findfile collections.yml
+local rc_reg = _rc
+local reg_at = lower(subinstr(`"`r(fn)'"', "\", "/", .))
+display as text "  collections.yml found at: `reg_at'"
+vcheck, cond(`rc_reg' == 0 & strpos(`"`reg_at'"', `"`inst_l'"') > 0) ///
+    msg("V6e the collection registry (collections.yml) installs")
+capture _dtlb_modspec, collection(HLT)
+vcheck, cond(_rc == 0 & "`r(registered)'" == "1" & "`r(keys_hh)'" == "svy_id cluster_id household_id") ///
+    msg("V6f _dtlb_modspec reads the HLT registry keys after installation")
 
 *===============================================================================
 display _newline as text "SECTION 3 — the catalog, against the demo library"
@@ -413,15 +513,15 @@ foreach v in hhid region urban hh_size hh_weight {
 }
 vcheck, cond(`ok19' == 1) msg("V19 all 5 household-module variables present (hhid region urban hh_size hh_weight)")
 
-* NOTE — deliberately NOT asserting ctrycode/year provenance columns here.
-* Those belong to the datalib-unicef contract. In this generic codebase
-* _dtlb_load only generates them inside the merge branches
-* (if match("sort_household_hhmembers", ...)), so a single-module load does
-* not produce them. Asserting them would be importing another repo's contract
-* and would fail for a correct reason, which is worse than not testing it.
+* The ctrycode/year provenance columns. Until v1.14.0 _dtlb_load generated
+* them only on the legacy merge branches, so a single-module load did not carry
+* them and this line said so. Since v1.14.0 every module load adds them when
+* absent -- the contract the golden load cases pin, and what the R and Python
+* legs do -- and qa/test_conformance.do (CONF-L) is where that is asserted.
+* Reported here, not asserted, so the install suite keeps its own subject.
 capture confirm variable ctrycode
 local has_prov = (_rc == 0)
-display as text "  provenance columns on this single-module path: ctrycode present = `has_prov' (0 expected here)"
+display as text "  provenance columns on this single-module path: ctrycode present = `has_prov' (1 expected since v1.14.0)"
 
 * --- vintage normalisation: a documented inconsistency ------------------------
 * _dtlb_idno accepts 1 / 01 / v01 / V01 and normalises them to one vintage.
@@ -474,6 +574,7 @@ display as text "SUMMARY"
 display as text "{hline 78}"
 display as text "  passed : ${dtlb_v_pass}"
 display as text "  failed : ${dtlb_v_fail}"
+display as text "  skipped: ${dtlb_v_skip}"
 display as text "  install root: `INST'"
 
 if ${dtlb_v_fail} == 0 {

@@ -2,9 +2,11 @@
 ** _dl_isdemo: is this library the bundled demo?
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v1.1.0  2026-08-05
+*! v1.15.1  2026-09-07
 *******************************************************
-* Reads a library's .datalib marker and reports two independent facts:
+* Reads a library's marker -- .datalib/marker, or the .datalib FILE an
+* earlier release wrote; __dtlb_libdir finds either -- and reports two
+* independent facts:
 *
 *   demo: true    the data is synthetic. Advisory: it tells a caller not to
 *                 read a result off this library, nothing more.
@@ -54,9 +56,12 @@ program define _dl_isdemo, rclass
         local marker ""
         local probe `"`p'"'
         forvalues up = 1/8 {
-            capture confirm file `"`probe'/.datalib"'
-            if (_rc==0) {
-                local marker `"`probe'/.datalib"'
+            capture __dtlb_libdir, root(`"`probe'"')
+            if (_rc==0 & "`r(layout)'"!="none") {
+                * A library, whichever form its marker takes. The walk stops
+                * here even when the dot-directory holds no marker file: a
+                * library with no flags must not inherit a parent's.
+                local marker `"`r(marker)'"'
                 continue, break
             }
             local cut = strrpos(`"`probe'"', "/")

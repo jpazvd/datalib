@@ -77,20 +77,118 @@ dl_find_latest <- function(root, country, year, survey, collection = NULL) {
   best_dir
 }
 
+#' Load a survey: the datalib front door
+#'
+#' The R spelling of Stata's `datalib, country() year() survey() ...` load:
+#' the same option names and values, the same defaults, the same
+#' announcements. Provenance: the load branch of this repository's
+#' stata/src/d/datalib.ado, delegating to the engine ported from
+#' stata/src/_/_dtlb_load.ado (load_engine.R).
+#'
+#' * master first: with neither `master`, `adaptation` nor `collection`, the
+#'   latest master vintage loads; if the survey holds no master and exactly
+#'   one adaptation collection, that adaptation loads and the call says so;
+#' * `vm`/`va` default to the latest vintage (numeric maximum), and the
+#'   choice is announced ("Loading the latest master vintage: v02. Name one
+#'   with vm = NN to pin it.") so a log records which delivery produced the
+#'   numbers; `wrk = TRUE` asks for the working vintage `vWRK`;
+#' * modules are joined on their declared structure (datalib.yaml
+#'   `module_schema:`, the file's `datalib_*` characteristics), ancestors
+#'   onto the finest module; an HLT/IPUMS adaptation that declares nothing
+#'   joins on the collection registry's keys (outer); anything else falls
+#'   back to the legacy families. `nomerge = TRUE` loads one module alone;
+#' * a load option without a complete `country`/`year`/`survey` is an error
+#'   naming what is missing, never silently dropped.
+#'
+#' Messages are the Stata console output; silence them with
+#' `suppressMessages()`, the R spelling of `quietly`.
+#'
+#' @param country,year,survey The survey to load; all three are required.
+#' @param module Module suffix(es), a character vector or one
+#'   space-separated string.
+#' @param collection Adaptation collection (implies `adaptation`; `"HLT"`
+#'   when `adaptation = TRUE` and none is named).
+#' @param vm,va Master / adaptation vintage: `1`, `"01"`, `"v01"`, `"V01"`,
+#'   or `"WRK"`. `NULL` = latest, announced.
+#' @param latest Axis selector, as in Stata: with `year` given it changes
+#'   nothing (vintages already default to the latest).
+#' @param root Library root (Stata's `library()`); `NULL` resolves through
+#'   [datalib_root()].
+#' @param master,adaptation Ask for the master or a harmonized adaptation.
+#' @param wrk Load the working vintage (`..._vWRK_M`).
+#' @param filename Exact file under `Data/Stata`, read as-is.
+#' @param nomerge Load the finest module alone instead of joining.
+#' @param nowarning Suppress the joining table.
+#' @return A data.frame stamped as [datalib_load()] documents.
+#' @export
+datalib <- function(country = NULL, year = NULL, survey = NULL, module = NULL,
+                    collection = NULL, vm = NULL, va = NULL, latest = FALSE,
+                    root = NULL, master = FALSE, adaptation = FALSE, wrk = FALSE,
+                    filename = NULL, nomerge = FALSE, nowarning = FALSE) {
+  full <- nz_arg(country) && nz_arg(year) && nz_arg(survey)
+  if (!full) {
+    # THE CONSUMED-OPTIONS INVARIANT (subcommand_redesign_plan.md 3.12): a
+    # load option without a complete specification is a load request missing
+    # something, and answering it with anything else discards what was asked.
+    loadonly <- c(
+      if (nz_arg(vm)) "vm", if (nz_arg(va)) "va",
+      if (!is.null(module) && length(module) && any(nzchar(module))) "module",
+      if (nz_arg(filename)) "filename",
+      if (isTRUE(wrk)) "wrk", if (isTRUE(nomerge)) "nomerge")
+    missing <- c(if (!nz_arg(country)) "country", if (!nz_arg(year)) "year",
+                 if (!nz_arg(survey)) "survey")
+    isare <- if (length(missing) == 1L) "is" else "are"
+    if (length(loadonly)) {
+      err_input(dl_lines(
+        sprintf("%s only applies to a load, and this is not a complete specification.",
+                paste(loadonly, collapse = ", ")),
+        sprintf("Did you mean to load? %s %s missing.", paste(missing, collapse = ", "), isare),
+        sprintf("Or drop %s to see what is available.", paste(loadonly, collapse = ", "))))
+    }
+    # A partial specification is a question (Stata answers it with a search
+    # table, divergence_register.md row 2); the catalog search is not in the R
+    # leg yet, so point at the enumerators that answer it.
+    hint <- if (!nz_arg(country)) "datalib_countries()" else
+      if (!nz_arg(year) || !nz_arg(survey)) sprintf("datalib_surveys(\"%s\")", toupper(trimws(country)))
+    err_input(dl_lines(
+      sprintf("datalib() loads a survey and needs country, year and survey: %s %s missing.",
+              paste(missing, collapse = ", "), isare),
+      sprintf("To see what is available: %s.", hint)))
+  }
+  dl_load_engine(
+    country = country, year = year, survey = survey, module = module,
+    collection = collection, vm = vm, va = va, latest = latest,
+    master = master, adaptation = adaptation, wrk = wrk, filename = filename,
+    nomerge = nomerge, nowarning = nowarning, root = root, call = sys.call()
+  )
+}
+
+#' Load a dataset, in this package's original call shape
+#'
+#' A thin wrapper over [datalib()], kept so existing callers are unaffected:
+#' `vm`/`va` still default to 1 (pinned, so nothing is announced), `latest =
+#' TRUE` still means "the latest vintage", and `module = NULL` still reads the
+#' unsuffixed `<vintage>.dta` when the vintage has one. What it gains is the
+#' front door's resolution, declared-structure merge and provenance stamps.
+#' It returns a data.frame (haven-labelled columns preserved).
 dl_get <- function(country, year, survey, module = NULL, collection = NULL,
                    vm = 1, va = 1, latest = FALSE, root = NULL) {
-  root <- dl_root(root)
-  if (latest) {
-    vdir <- dl_find_latest(root, country, year, survey, collection)
-    if (is.null(vdir)) stop("no matching version found")
-    ver <- basename(vdir)
-    suffix <- if (!is.null(module) && nzchar(module)) paste0("_", module) else ""
-    path <- file.path(vdir, "Data", "Stata", paste0(ver, suffix, ".dta"))
-  } else {
-    path <- dl_data_file(root, country, year, survey, module, vm, collection, va)
+  has_clct <- !is.null(collection) && nzchar(collection)
+  filename <- NULL
+  if (is.null(module) || !nzchar(module)) {
+    r <- dl_root(root)
+    vdir <- if (latest) dl_find_latest(r, country, year, survey, collection)
+            else dl_version_dir(r, country, year, survey, vm, collection, va)
+    if (!is.null(vdir)) {
+      f <- file.path(vdir, "Data", "Stata", paste0(basename(vdir), ".dta"))
+      if (file.exists(f)) filename <- basename(f)
+    }
   }
-  if (!file.exists(path)) stop(sprintf("dataset not found: %s", path))
-  haven::read_dta(path)
+  datalib(country, year, survey, module = module,
+          collection = if (has_clct) collection else NULL,
+          vm = if (latest) NULL else vm,
+          va = if (latest || !has_clct) NULL else va,
+          root = root, filename = filename)
 }
 
 dl_put <- function(data, country, year, survey, module = NULL, collection = NULL,

@@ -1,8 +1,8 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.6.0}
+{help datalib}{right:Version 1.16.3}
 {cmd:help _foldernav}{right:Author: Joao Pedro Azevedo}
-{right:Date: 2026-08-04}
+{right:Date: 2026-12-11}
 {hline}
 
 {title:Title}
@@ -64,12 +64,22 @@ subfolder unchanged and is treated as a single level, and a count above 8 lists
 nothing.{p_end}
 
 {pstd}DATA, DOC and PROGRAMS are handled specially: they list the contents of the
-corresponding subfolder of a vintage and print clickable links back to {cmd:datalib}. They
-are {it:resume-only}. Each reads the folder left in {cmd:r(subfoldr)} by the previous call
+corresponding subfolder of a vintage ({cmd:Data/Stata}'s {cmd:.dta} files, {cmd:Doc},
+{cmd:Programs}) as {helpb datalib_api##files:datalib files} lists a section: the count,
+then each file as a link that opens it. A {cmd:.dta} is described on click
+({cmd:describe using}), not loaded; text opens in the Viewer; a PDF and the rest go to
+the operating system. Provenance sidecars ({it:file}{cmd:.provenance.json}) are not
+listed or counted; a file that has one is followed by a {cmd:[provenance]} link that
+opens it in the Viewer. They are {it:resume-only}. Each reads the folder left in {cmd:r(subfoldr)} by the previous call
 rather than taking one of its own, which is how the links {cmd:datalib} prints reach them.
-Called with no such folder available - in a fresh session, or after any intervening r-class
-command has cleared {cmd:r()} - they exit with error 198 and explain how to resume, rather
-than guessing a folder. They ignore {opt path()}.{p_end}
+They resume from the folder left in {cmd:r(subfoldr)} by the previous call, and
+fall back to the session memo {cmd:${dtlb_navfoldr}} when an intervening r-class
+command -- a file load, typically -- has wiped {cmd:r()}. The memo is used only
+when {cmd:${dtlb_navroot}} matches the current {cmd:${datalib}}, so a folder
+listed in one library is never used to build a path in another. With neither
+available -- a fresh session, or a memo from a different library -- they exit
+with error 198 and explain how to resume, rather than guessing a folder. They
+ignore {opt path()}.{p_end}
 
 {title:Examples}
 {p 6 16 2}Display all available countries in the datalib repository:{p_end}
@@ -83,10 +93,7 @@ than guessing a folder. They ignore {opt path()}.{p_end}
 {p 8 12}{stata "_foldernav, subfoldr(ZZA_2022_XHS)"}{p_end}
 
 {p 6 16 2}List the Stata datasets of the vintage most recently navigated. The DATA, DOC
-and PROGRAMS sections are not standalone: they resume from the folder left in
-{cmd:r(subfoldr)} by the previous call, which is how the links {cmd:datalib} prints reach
-them. Run on their own, with no prior navigation, they exit with error 198 rather than
-guess a folder:{p_end}
+and PROGRAMS sections are not standalone: "they resume from the folder left in {cmd:r(subfoldr)} by the previous call, or from the {cmd:${dtlb_navfoldr}} memo when an intervening r-class command has wiped {cmd:r()}. With no prior navigation in this session, they exit with error 198 rather than guess a folder":{p_end}
 {p 8 12}{stata "_foldernav, subfoldr(ZZA_2022_XHS_v01_M)"}{p_end}
 {p 8 12}{stata "_foldernav, subfoldr(DATA)"}{p_end}
 

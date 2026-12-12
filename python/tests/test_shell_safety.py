@@ -52,11 +52,15 @@ ROOT = Path(__file__).resolve().parents[2]
 #: ADDING one is not.
 DECLARED_SHELL_SITES: dict[str, tuple[int, str]] = {
     "_dl_fileaction.ado": (
-        2,
+        4,
         "Hands a FILENAME to the OS opener, so the one site here that takes "
         "outside input. Guarded per platform: Windows double-quotes and refuses "
         'a double quote; POSIX single-quotes and refuses a single quote. See '
-        "test_posix_branch_single_quotes_the_path below.",
+        "test_posix_branch_single_quotes_the_path below. FOUR sites, not two, "
+        "since `folder' arrived for `datalib config, open()': the folder branch "
+        "repeats the same two forms under the same two guards, because a "
+        "directory reaches the shell exactly as a file does and the extension "
+        "test that separates them says nothing about quoting.",
     ),
     "__dtlb_api_read.ado": (
         1,
@@ -143,12 +147,17 @@ def test_fileaction_quotes_the_path_per_platform(branch: str) -> None:
     """
     text = (ROOT / "stata" / "src" / "_" / "_dl_fileaction.ado").read_text(encoding="utf-8")
     actions = [ln for _, ln in _shell_lines(ROOT / "stata" / "src" / "_" / "_dl_fileaction.ado")]
-    assert len(actions) == 2, f"expected 2 shell actions in _dl_fileaction, got {actions}"
+    # FOUR, in two matched pairs: the file branch and the folder branch each
+    # carry a Windows form and a POSIX form. EVERY one of them is checked
+    # below rather than the first of each -- a branch that quoted correctly
+    # for files and wrongly for folders is exactly the defect this guards, and
+    # asserting on one representative would not see it.
+    assert len(actions) == 4, f"expected 4 shell actions in _dl_fileaction, got {actions}"
 
     if branch == "windows":
         win = [a for a in actions if "start" in a]
-        assert len(win) == 1, f"no Windows -start- action found: {actions}"
-        assert '"`fp\'"' in win[0], (
+        assert len(win) == 2, f"expected both Windows -start- actions: {actions}"
+        assert all('"`fp\'"' in w for w in win), (
             f"the Windows action must DOUBLE-quote the path -- cmd passes single "
             f"quotes through as part of the filename: {win[0]}"
         )
@@ -158,8 +167,8 @@ def test_fileaction_quotes_the_path_per_platform(branch: str) -> None:
         )
     else:
         posix = [a for a in actions if "start" not in a]
-        assert len(posix) == 1, f"no POSIX opener action found: {actions}"
-        assert "'`fp''" in posix[0], (
+        assert len(posix) == 2, f"expected both POSIX opener actions: {actions}"
+        assert all("'`fp''" in p for p in posix), (
             f"the POSIX action must SINGLE-quote the path. Double quotes do not "
             f"stop POSIX sh expanding $ or backticks, so a file named "
             f"$(id).csv would execute on click: {posix[0]}"
@@ -167,4 +176,28 @@ def test_fileaction_quotes_the_path_per_platform(branch: str) -> None:
         assert "char(39)" in text, (
             "the POSIX branch single-quotes the path, so it must refuse a single "
             "quote -- that is the only character that breaks out of it"
+        )
+
+
+def test_fileaction_refusal_is_final() -> None:
+    """A refused link must stay refused: every ``kind "none"`` ends the program.
+
+    The guards above were right and still did nothing until 1.16.2. Each refusal
+    set ``kind "none"`` and an empty action and then fell through to the lines
+    below it, which overwrote both with the OS opener -- so on POSIX a name
+    holding a single quote came back as ``shell xdg-open '...'`` anyway. The
+    POSIX branch cannot run on this Windows runner (see the module docstring),
+    so the guard is structural: the ``exit`` must follow each refusal before any
+    other statement can set the action again.
+    """
+    lines = (ROOT / "stata" / "src" / "_" / "_dl_fileaction.ado").read_text(
+        encoding="utf-8"
+    ).splitlines()
+    refusals = [i for i, ln in enumerate(lines) if re.search(r'return local kind\s+"none"', ln)]
+    assert len(refusals) == 4, f"expected 4 refusals (file and folder, two platforms): {refusals}"
+    for i in refusals:
+        nxt = [ln.strip() for ln in lines[i + 1 : i + 4] if ln.strip() and not ln.strip().startswith("*")]
+        assert nxt[:2] == ['return local action ""', "exit"], (
+            f"line {i + 1}: a refusal must be followed by the empty action and -exit-, "
+            f"or the opener below overwrites it: {nxt[:2]}"
         )

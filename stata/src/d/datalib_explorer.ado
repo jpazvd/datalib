@@ -1,7 +1,7 @@
 *******************************************************
 ** datalib_explorer
 * Joao Pedro Azevedo and Minh Cong Nguyen
-*! v0.9.26
+*! v1.12.3
 *******************************************************
 * Navigate an ARBITRARY folder tree, and return everything about the current node
 * so a caller can do something with it.

@@ -1,6 +1,6 @@
 *******************************************************************************
 * _dtlb_catalog
-*! v1.8.0  08Aug2026                by Joao Pedro Azevedo (UNICEF)
+*! v1.16.2  10Dec2026               by Joao Pedro Azevedo (UNICEF)
 *!                                  and Minh Cong Nguyen (World Bank)
 * Build and query a frame of all surveys/versions in a datalib tree — from
 * the local filesystem, or from a remote NADA catalog (api:// read story).
@@ -41,9 +41,16 @@ program define _dtlb_catalog, rclass
 
     syntax [,                       ///
                 SCAN                ///
+                LOAD                ///
                 LIST                ///
                 FILES               ///
+                RESources           ///
+                STUdy               ///
+                VARiables           ///
+                VARDetail           ///
                 CLEAR               ///
+                REGistry            ///
+                CLEARCache          ///
                 path(string)        ///
                 country(string)     ///
                 year(integer 0)     ///
@@ -52,40 +59,128 @@ program define _dtlb_catalog, rclass
                 sk(string)          ///
                 ALL                 ///
                 max_rows(integer 5000) ///
+                ps(integer 100)     ///
+                startpage(integer 1) ///
                 version(string)     ///
                 adaptation(string)  ///
                 aversion(string)    ///
                 idno(string)        ///
+                fid(string)         ///
+                vid(string)         ///
+                saving(string)      ///
+                metaformat(string)  ///
+                replace             ///
                 registryhome(string) ///
                 NOFETch             ///
             ]
 
     // Exactly-one subcommand validation
+    * ONE LIST, USED THREE TIMES. Both messages below named a subset frozen
+    * at the time they were written -- "scan, load, list, files, clear" while
+    * the command had grown resources, study, variables, vardetail, registry
+    * and clearcache -- so a caller who passed a real subcommand pair was told
+    * about options that were not the ones they gave. Naming the set from the
+    * same local the loop counts means the message cannot fall behind the code
+    * again. (Copilot, PR #145.)
+    local _subcmds scan load list files resources study variables vardetail ///
+                   clear registry clearcache
     local n_subcmds = 0
-    foreach c in scan list files clear {
+    foreach c of local _subcmds {
         if "``c''" != "" local ++n_subcmds
     }
+    local _named : subinstr local _subcmds " " ", ", all
     if `n_subcmds' == 0 {
-        display as error "specify one of: scan, list, files, clear"
+        display as error "specify one of: `_named'"
         exit 198
     }
     if `n_subcmds' > 1 {
-        display as error "options scan, list, files, clear are mutually exclusive"
+        display as error "these options are mutually exclusive: `_named'"
         exit 198
     }
 
     if "`scan'" != "" {
+        * Wall clock around the walk, recorded in the scan log so the cost of a
+        * rescan on this share is a measured number rather than a memory. Read
+        * from c(current_time) rather than -timer- because -timer- slots are
+        * global and clearing one would silently destroy a timer the caller set.
+        local _t0 = clock("`c(current_time)'", "hms")
         _dtlb_catalog_scan, path("`path'")
-        return scalar n_versions    = r(n_versions)
-        return scalar n_masters     = r(n_masters)
-        return scalar n_adaptations = r(n_adaptations)
-        return local  path          = r(path)
+        local _sec = (clock("`c(current_time)'", "hms") - `_t0')/1000
+        if (`_sec'<0) local _sec = `_sec' + 86400
+        local _sec : display %9.1f `_sec'
+        local _sec = trim("`_sec'")
+        local _nv = r(n_versions)
+        local _nm = r(n_masters)
+        local _na = r(n_adaptations)
+        local _pt = r(path)
+        local _yf = r(yaml_fastread)
+        * PERSIST HERE, and only here. The clock the display shows is "when was
+        * this library last read", so it must reset exactly when the library
+        * was actually walked -- not when a cached copy was loaded.
+        capture _dtlb_catalog_save, root("`_pt'") n_versions(`_nv') seconds(`_sec')
+
+        * SAID HERE, NOT IN THE WRITER. -capture- suppresses output from the
+        * command it captures -- a -noisily- display inside that command
+        * included -- so the note the writer used to print reached nobody, and
+        * a scan that could not write the shared catalogue was silent about
+        * the only thing the operator could act on. Measured in Stata 17: a
+        * program whose body is -noi di- prints nothing when invoked under
+        * -capture-, and prints under -capture noisily-.
+        *
+        * Reported from here rather than un-capturing the call, because the
+        * capture is load-bearing: a library nobody can write to must not stop
+        * a scan. r() survives -capture-, so the writer records the fact in
+        * r(marker_file) and the caller is the one that speaks. Same defect,
+        * same remedy, as the unreachable-volume note in datalib_root.ado.
+        if (_rc==0 & r(marker_file)==1) {
+            display as text "{p}Note: " as result `"`_pt'"' as text ///
+                " keeps its marker as a FILE named {bf:.datalib}, so the shared" ///
+                " catalogue cannot be written beside it. Your own copy is still" ///
+                " cached. To share one, convert the marker to a folder:" ///
+                " move its contents into {bf:.datalib/marker} and remove the file.{p_end}"
+        }
+        else if (_rc==0 & r(not_a_library)==1) {
+            display as text "{p}Note: " as result `"`_pt'"' as text ///
+                " does not look like a datalib library -- it is not named" ///
+                " {bf:datalib}, carries no {bf:.datalib} marker, and holds no" ///
+                " {bf:<CCC>/<CCC>_*} folders. Nothing was written into it: a" ///
+                " scan records what an archive holds and never makes one." ///
+                " Your own copy is cached, so the result is still readable." ///
+                " If this is the wrong path, that is what the message is for.{p_end}"
+        }
+
+        return scalar n_versions    = `_nv'
+        return scalar n_masters     = `_nm'
+        return scalar n_adaptations = `_na'
+        return scalar yaml_fastread = `_yf'
+        return local  path          = "`_pt'"
+    }
+    else if "`load'" != "" {
+        _dtlb_catalog_load, root("`path'")
+        return scalar loaded   = r(loaded)
+        return scalar age_days = r(age_days)
+        * Compound quotes, not = r(source). Kept alongside stamp so the
+        * two are read the same way.
+        return local  source   `"`r(source)'"'
+        return local  stamp    `"`r(stamp)'"'
+    }
+    else if "`registry'" != "" {
+        _dtlb_catalog_registry
+        return scalar n_libs = r(n_libs)
+        return local  dir    `"`r(dir)'"'
+        return scalar n_files = r(n_files)
+    }
+    else if "`clearcache'" != "" {
+        _dtlb_catalog_clearcache
+        return scalar n_erased = r(n_erased)
+        return local  dir      `"`r(dir)'"'
     }
     else if "`list'" != "" {
         if "`catalog'" != "" {
             _dtlb_catalog_list_api, catalog(`catalog') country("`country'") ///
                 year(`year') survey("`survey'") sk(`"`sk'"') `all'          ///
-                max_rows(`max_rows') registryhome(`"`registryhome'"') `nofetch'
+                max_rows(`max_rows') ps(`ps') startpage(`startpage')        ///
+                registryhome(`"`registryhome'"') `nofetch'
             return scalar rows_found           = r(rows_found)
             return scalar rows_returned        = r(rows_returned)
             return scalar pages_fetched        = r(pages_fetched)
@@ -110,9 +205,228 @@ program define _dtlb_catalog, rclass
             idno(`"`idno'"') registryhome(`"`registryhome'"') `nofetch'
         return add
     }
+    else if "`resources'" != "" {
+        if "`catalog'" == "" {
+            display as error "resources requires catalog(<short>) — it queries a remote NADA catalog"
+            exit 198
+        }
+        _dtlb_catalog_resources, catalog(`catalog') country("`country'")  ///
+            year(`year') survey("`survey'") version("`version'")          ///
+            adaptation("`adaptation'") aversion("`aversion'")             ///
+            idno(`"`idno'"') registryhome(`"`registryhome'"') `nofetch'
+        return add
+    }
+    else if "`study'" != "" {
+        if "`catalog'" == "" {
+            display as error "study requires catalog(<short>) — it queries a remote NADA catalog"
+            exit 198
+        }
+        _dtlb_catalog_study, catalog(`catalog') country("`country'")      ///
+            year(`year') survey("`survey'") version("`version'")          ///
+            adaptation("`adaptation'") aversion("`aversion'")             ///
+            idno(`"`idno'"') saving(`"`saving'"')                         ///
+            metaformat(`"`metaformat'"') `replace'                        ///
+            registryhome(`"`registryhome'"') `nofetch'
+        return add
+    }
+    else if "`variables'" != "" {
+        if "`catalog'" == "" {
+            display as error "variables requires catalog(<short>)"
+            exit 198
+        }
+        _dtlb_catalog_variables, catalog(`catalog') country("`country'")  ///
+            year(`year') survey("`survey'") version("`version'")          ///
+            adaptation("`adaptation'") aversion("`aversion'")             ///
+            idno(`"`idno'"') fid(`"`fid'"')                               ///
+            registryhome(`"`registryhome'"') `nofetch'
+        return add
+    }
+    else if "`vardetail'" != "" {
+        if "`catalog'" == "" {
+            display as error "vardetail requires catalog(<short>)"
+            exit 198
+        }
+        _dtlb_catalog_variable, catalog(`catalog') idno(`"`idno'"')       ///
+            vid(`"`vid'"') registryhome(`"`registryhome'"') `nofetch'
+        return add
+    }
     else if "`clear'" != "" {
         capture frame drop dtlb_catalog
+        capture frame drop dtlb_apicatalog
         capture frame drop dtlb_files
+        capture frame drop dtlb_docs
+        capture frame drop dtlb_study
+        capture frame drop dtlb_vars
+        capture frame drop dtlb_var
+    }
+end
+
+
+*===============================================================================
+* _dtlb_catalog_resources : NADA resources endpoint for one survey
+*
+* THIS IS THE ONLY ENDPOINT IN THE WHOLE API THAT SERVES A WORKING DOWNLOAD.
+* data_files carries no url, no size and no MIME type; resources carries all
+* three, absolute and unauthenticated. Verified 2026-08-16 against
+* catalog.ihsn.org: BRA_2025_WBES_v01_M resource 110464 returns HTTP 200,
+* content-disposition attachment, content-type application/octet-stream, and
+* exactly the 1,083,638 bytes it declares -- fetched by plain Stata -copy-,
+* magic bytes %PDF. So the URLs in this frame are live download links, not
+* record-page links.
+*
+* Envelope: {"status":..,"total":N,"resources":[ {...}, ... ]} -- a real ARRAY
+* here, unlike data_files, which is a map keyed by file id.
+*===============================================================================
+program define _dtlb_catalog_resources, rclass
+    version 16
+    syntax , catalog(string) [country(string) year(integer 0) survey(string) ///
+        version(string) adaptation(string) aversion(string) idno(string) ///
+        registryhome(string) NOFETch]
+
+    // Same tolerant identifier handling as -files-: parse when the grammar
+    // recognises it, otherwise take the caller's string. Most real catalogue
+    // identifiers do not satisfy datalib's grammar.
+    if `"`idno'"' != "" {
+        capture _dtlb_idno, parse(`"`idno'"')
+        if _rc == 0  local IDNO "`r(idno)'"
+        else         local IDNO `"`idno'"'
+    }
+    else {
+        if "`country'" == "" | `year' == 0 | "`survey'" == "" {
+            display as error "resources needs idno() or the country() year() survey() triple"
+            exit 198
+        }
+        if "`version'" == "" local version "v01"
+        _dtlb_idno, country(`country') year(`year') survey(`survey') ///
+            version(`version') adaptation(`adaptation') aversion(`aversion')
+        local IDNO "`r(idno)'"
+    }
+
+    _dtlb_catalogregistry, get(`catalog') registryhome(`"`registryhome'"') `nofetch'
+    local base  `"`r(base_url)'"'
+    local auth  "`r(auth_type)'"
+    local short "`r(short)'"
+
+    __dtlb_api_read using `"`base'/catalog/`IDNO'/resources"', auth_type(`auth') ///
+        query(format=json)
+    local status = r(status_code)
+    local body   `"`r(body_path)'"'
+    local apiurl `"`r(url)'"'
+
+    if `status' == 0 {
+        display as error `"cannot reach catalog '`short'' at `base' (transport failure, rc=`r(rc)')"'
+        exit 677
+    }
+    // 400 IS THIS API'S NOT-FOUND, not 404. Measured: an unknown identifier
+    // returns HTTP 400 with {"status":"failed","message":"IDNO-NOT-FOUND"},
+    // so mapping only 404 sent every mistyped idno to transport_failed (677)
+    // -- an error that says the network broke when the record simply is not
+    // there.
+    if `status' == 404 | `status' == 400 {
+        display as error `"survey `IDNO' not found in catalog '`short''"'
+        exit 601
+    }
+    if `status' >= 400 {
+        display as error `"catalog '`short'' returned HTTP `status' for resources/`IDNO'"'
+        exit 677
+    }
+
+    tempfile objlist
+    __dtlb_json split, file(`"`body'"') array(resources) saving(`"`objlist'"')
+    local n_res = r(n)
+    capture erase `"`body'"'
+
+    capture frame drop dtlb_docs
+    frame create dtlb_docs                                            ///
+        double resource_id  str60 dctype     str100 dcformat          ///
+        double filesize     str244 title     str244 filename          ///
+        str244 url
+
+    local total_bytes = 0
+    local i = 0
+
+    if `n_res' > 0 {
+        tempname fh
+        file open `fh' using `"`objlist'"', read text
+        file read `fh' line
+        local eof = r(eof)
+        while `eof' == 0 {
+            local obj `"`macval(line)'"'
+            if strtrim(`"`obj'"') != "" {
+                local ++i
+                local _rid  = .
+                local _typ  ""
+                local _fmt  ""
+                local _size = .
+                local _ttl  ""
+                local _fn   ""
+                local _url  ""
+                if ustrregexm(`"`obj'"', `""resource_id"[ ]*:[ ]*"?([0-9]+)"')  local _rid  = real(ustrregexs(1))
+                if ustrregexm(`"`obj'"', `""dctype"[ ]*:[ ]*"([^"]*)""')        local _typ  = ustrregexs(1)
+                if ustrregexm(`"`obj'"', `""dcformat"[ ]*:[ ]*"([^"]*)""')      local _fmt  = ustrregexs(1)
+                if ustrregexm(`"`obj'"', `""filesize"[ ]*:[ ]*"?([0-9]+)"')     local _size = real(ustrregexs(1))
+                if ustrregexm(`"`obj'"', `""title"[ ]*:[ ]*"([^"]*)""')         local _ttl  = ustrregexs(1)
+                if ustrregexm(`"`obj'"', `""filename"[ ]*:[ ]*"([^"]*)""')      local _fn   = ustrregexs(1)
+                if ustrregexm(`"`obj'"', `""url"[ ]*:[ ]*"([^"]*)""')           local _url  = ustrregexs(1)
+
+                // JSON escapes forward slashes, and NADA does it EVERYWHERE,
+                // not only in urls: dctype arrives as "Document, Questionnaire
+                // [doc\/qst]" and printed as `doc\/qst' until this covered
+                // every field rather than just the url.
+                local _url = subinstr(`"`_url'"', "\/", "/", .)
+                local _typ = subinstr(`"`_typ'"', "\/", "/", .)
+                local _fmt = subinstr(`"`_fmt'"', "\/", "/", .)
+                local _ttl = subinstr(`"`_ttl'"', "\/", "/", .)
+                local _fn  = subinstr(`"`_fn'"',  "\/", "/", .)
+
+                local _typ = substr(`"`_typ'"', 1, 60)
+                local _fmt = substr(`"`_fmt'"', 1, 100)
+                local _ttl = substr(`"`_ttl'"', 1, 244)
+                local _fn  = substr(`"`_fn'"',  1, 244)
+                local _url = substr(`"`_url'"', 1, 244)
+
+                frame post dtlb_docs (`_rid') (`"`_typ'"') (`"`_fmt'"')  ///
+                    (`_size') (`"`_ttl'"') (`"`_fn'"') (`"`_url'"')
+
+                if `_size' < . local total_bytes = `total_bytes' + `_size'
+
+                // EVERY resource is mirrored into r(), not just the first five.
+                // The D-4 cap exists because a file list can run to hundreds;
+                // a documentation list is a handful (3 for BRA_2025_WBES), and
+                // the caller asked to be able to script over all of them.
+                if `i' <= 50 {
+                    local r`i'_title `"`_ttl'"'
+                    local r`i'_type  `"`_typ'"'
+                    local r`i'_fmt   `"`_fmt'"'
+                    local r`i'_file  `"`_fn'"'
+                    local r`i'_url   `"`_url'"'
+                    local r`i'_size  = `_size'
+                    local allnames `"`allnames' "`_fn'""'
+                }
+            }
+            file read `fh' line
+            local eof = r(eof)
+        }
+        file close `fh'
+    }
+
+    display as text "`IDNO': " as result `i' as text " resource(s) in frame dtlb_docs"
+
+    return local  web_base     `"`=subinstr(`"`base'"', "/api", "", .)'"'
+    return local  frame        "dtlb_docs"
+    return local  idno         "`IDNO'"
+    return scalar n_resources  = `i'
+    return scalar total_bytes  = `total_bytes'
+    return scalar status_code  = `status'
+    return local  api_url      `"`apiurl'"'
+    return local  filenames    `"`allnames'"'
+    forvalues k = 1/`=min(`i', 50)' {
+        return local res_`k'_title    `"`r`k'_title'"'
+        return local res_`k'_type     `"`r`k'_type'"'
+        return local res_`k'_format   `"`r`k'_fmt'"'
+        return local res_`k'_filename `"`r`k'_file'"'
+        return local res_`k'_url      `"`r`k'_url'"'
+        return scalar res_`k'_size    = `r`k'_size'
     }
 end
 
@@ -141,9 +455,48 @@ program define _dtlb_catalog_scan, rclass
         exit 601
     }
 
-    // Probe for YAML library availability (graceful degradation)
-    capture which yaml_read
-    local has_yaml_lib = (_rc == 0)
+    * YAML CAPABILITY, WITH A VERSION FLOOR. -capture which yaml_read- asks
+    * whether a file exists, and answers "yes, works" for a yaml too old to
+    * mean what this code says. Measured: against 1.9.2 the 2.x frame() calls
+    * return rc 0, leave producer and license empty, and put every value in
+    * the file into the modules column. That reached the shared catalogue.
+    * A plausible wrong value is worse than an absent one, so the degradation
+    * path -- which already existed and already said the right thing -- is now
+    * actually reachable. See __dtlb_yamlver.
+    * Read into locals by MACRO EXPANSION, not inline evaluation. An
+    * -= cond(...)- assignment is an expression, and an expression is
+    * terminated by the first closing quote it meets -- which is how the
+    * version came out empty here while the floor beside it came out right.
+    * The same trap is recorded at _dtlb_catalog_readstamp.
+    capture __dtlb_yamlver
+    local _yrc = _rc
+    local has_yaml_lib = 0
+    local _yamlfound   = 0
+    local _yamlver     ""
+    local _yamlfloor   "2.0.0"
+    if (`_yrc' == 0) {
+        local _yamlfound = r(found)
+        local _yamlver  `"`r(version)'"'
+        local _yamlfloor `"`r(floor)'"'
+        local has_yaml_lib = (r(usable) == 1)
+    }
+    * FASTREAD FROM yaml 3.0.0. From 3.0.0, -yaml read, fastread- is the
+    * default parser written in Mata: the same variables, keys and rows, so
+    * -yaml get- and -yaml list- read its frame as they read the default
+    * one, and no line is expanded as a Stata macro. Before 3.0.0 fastread had
+    * its own layout, which -yaml get- and -yaml list- do not read: under
+    * the -capture- below they would return empty values, not an error. So
+    * fastread is used only from 3.0.0; an older yaml (>= 2.0.0) keeps the
+    * default parser.
+    local yaml_fast = 0
+    if (`has_yaml_lib') {
+        capture __dtlb_yamlver, floor("3.0.0")
+        if (_rc == 0) local yaml_fast = (r(usable) == 1)
+    }
+    * $dtlb_test_yaml_nofast (tests only): use the default parser even with
+    * yaml >= 3.0.0, so QA can compare the two readings of the same tree.
+    if ("$dtlb_test_yaml_nofast" != "") local yaml_fast = 0
+    local _fastopt = cond(`yaml_fast', "fast", "")
 
     // (Re-)create frame
     capture frame drop dtlb_catalog
@@ -169,7 +522,10 @@ program define _dtlb_catalog_scan, rclass
     local n_adaptations = 0
 
     // ----- walk: country -> survey -> version ----------------------
-    local countries : dir "`path'" dirs "*"
+    // -respectcase- (#159): the names as stored, so the path column holds the
+    // folders' real spelling rather than Windows' lowercased one. Safe with
+    // "*"; every test below uppercases before matching.
+    local countries : dir "`path'" dirs "*", respectcase
     foreach c of local countries {
         // ISO3 must be three letters. Match case-INSENSITIVELY: Stata's
         // -: dir- extended macro function lowercases directory names on
@@ -187,7 +543,7 @@ program define _dtlb_catalog_scan, rclass
         if !regexm("`cup'", "^[A-Z][A-Z][A-Z]$") continue
 
         local cdir "`path'/`c'"
-        local surveys : dir "`cdir'" dirs "*"
+        local surveys : dir "`cdir'" dirs "*", respectcase
         foreach s of local surveys {
             // survey folder: CCC_YYYY_SSSS. The CANONICAL case is uppercase
             // (see internal/demo_test_fixture_protocol.md section 6), but the
@@ -208,7 +564,7 @@ program define _dtlb_catalog_scan, rclass
             if !regexm("`sup'", "^[A-Z][A-Z][A-Z]_[0-9][0-9][0-9][0-9]_[A-Z0-9]+$") continue
 
             local sdir "`cdir'/`s'"
-            local versions : dir "`sdir'" dirs "*"
+            local versions : dir "`sdir'" dirs "*", respectcase
             foreach v of local versions {
                 _dtlb_catalog_parse_version, name("`v'") country("`cup'")
                 if `r(parsed)' == 0 continue
@@ -232,7 +588,7 @@ program define _dtlb_catalog_scan, rclass
                     if _rc == 0 {
                         local has_yaml = 1
                         if `has_yaml_lib' {
-                            capture _dtlb_catalog_read_yaml, file("`vdir'/datalib.yaml")
+                            capture _dtlb_catalog_read_yaml, file("`vdir'/datalib.yaml") `_fastopt'
                             if _rc == 0 {
                                 local _producer "`r(producer)'"
                                 local _license  "`r(license)'"
@@ -275,12 +631,35 @@ program define _dtlb_catalog_scan, rclass
         as result `n_masters' as text " master, " ///
         as result `n_adaptations' as text " adaptation)"
     if `has_yaml_lib' == 0 {
-        display as text "  note: yaml_read not on ado-path; YAML metadata not parsed"
+        * THREE reasons, three fixes, three sentences. "Not installed" is a
+        * missing optional dependency. "No readable stamp" is one that may be
+        * fine and cannot be shown to be, so it is not trusted. "Too old" is
+        * one that would have answered, and answered wrongly, and there the
+        * number is what the reader needs in order to act. Collapsing any two
+        * of them produces a note with a hole in it, which is how this block
+        * came to print "yaml  is older than 2.0.0" in the first place.
+        if (`_yamlfound' == 0) {
+            display as text "  note: yaml is not on the ado-path; YAML metadata not parsed."
+            display as text "        net install yaml, from(https://raw.githubusercontent.com/jpazvd/yaml/main/src/)"
+        }
+        else if (`"`_yamlver'"'=="unknown" | `"`_yamlver'"'=="") {
+            display as text "  note: a yaml is installed but carries no version stamp this can read,"
+            display as text "        so it is not trusted to parse metadata. datalib needs `_yamlfloor' or"
+            display as text "        newer. Reinstall a known copy with:"
+            display as text "        net install yaml, from(https://raw.githubusercontent.com/jpazvd/yaml/main/src/) replace"
+        }
+        else {
+            display as text "  note: yaml `_yamlver' is older than `_yamlfloor'; YAML metadata not parsed."
+            display as text "        It would answer, and answer wrongly -- producer, license and"
+            display as text "        modules would be recorded blank or garbled. Upgrade with:"
+            display as text "        net install yaml, from(https://raw.githubusercontent.com/jpazvd/yaml/main/src/) replace"
+        }
     }
 
     return scalar n_versions    = `n_versions'
     return scalar n_masters     = `n_masters'
     return scalar n_adaptations = `n_adaptations'
+    return scalar yaml_fastread = `yaml_fast'
     return local  path          = "`path'"
 end
 
@@ -348,15 +727,18 @@ end
 *===============================================================================
 program define _dtlb_catalog_read_yaml, rclass
     version 16
-    syntax , file(string)
+    syntax , file(string) [FAST]
 
     // yaml_read prefixes frame names with `yaml_` if not already present;
     // we pass the raw stem and address the prefixed name when dropping.
     local frame_stem "dtlb_tmp"
     local frame_actual "yaml_`frame_stem'"
 
+    // -fast- (set by the caller only for yaml >= 3.0.0): the Mata parser,
+    // whose frame is the default parser's, row for row.
+    local _fr = cond("`fast'" != "", "fastread", "")
     capture frame drop `frame_actual'
-    capture quietly yaml read using "`file'", frame(`frame_stem') replace
+    capture quietly yaml read using "`file'", frame(`frame_stem') replace `_fr'
     if _rc {
         return local producer = ""
         return local license  = ""
@@ -457,7 +839,8 @@ program define _dtlb_catalog_list_api, rclass
     // _dtlb_idno with "cannot parse study identifier", so -files idno()-
     // never worked at all.
     syntax , catalog(string) [country(string) year(integer 0) survey(string) ///
-        sk(string) ALL max_rows(integer 5000) registryhome(string) NOFETch]
+        sk(string) ALL max_rows(integer 5000) ps(integer 100)              ///
+        startpage(integer 1) registryhome(string) NOFETch]
 
     // ----- resolve the catalog --------------------------------------------
     _dtlb_catalogregistry, get(`catalog') registryhome(`"`registryhome'"') `nofetch'
@@ -489,7 +872,23 @@ program define _dtlb_catalog_list_api, rclass
     // or a quote is far more likely to be probing than to be naming a survey,
     // and failing loudly beats silently transforming their input. Space is
     // the one legitimate exception and is encoded.
-    local q "ps=100"
+    // format=json is NOT optional decoration. NADA content-negotiates on the
+    // Accept header, and Stata's -copy- transport sends Accept: text/html, so
+    // the API answered with its HTML <table> view and HTTP 200. The JSON parser
+    // then found no `found' key and no `rows' array, and every live search
+    // returned rc 0 with ZERO rows -- silently, because 200 plus a body reads
+    // as success. Measured 2026-08-16 against catalog.ihsn.org:
+    //     Accept: */*        -> JSON      (what curl sends, so curl worked)
+    //     Accept: text/html  -> HTML      (what -copy- sends, so Stata did not)
+    //     Accept: text/html + format=json -> JSON
+    // Forcing it in the query fixes every transport at once and keeps the pure
+    // Stata -copy- path, which sending an Accept header would have cost (headers
+    // require the curl fallback).
+    // ps IS A PARAMETER, and the old comment claiming NADA caps it at 100 was
+    // WRONG. Measured 2026-08-16 against catalog.ihsn.org: ps=200 returned 200
+    // rows and ps=500 returned 500. The 100 was our own ceiling, and it was the
+    // reason a 179-record search could only ever surface 100 of them.
+    local q "format=json&ps=`ps'"
     if "`country'" != "" {
         local ctry = upper(strtrim("`country'"))
         // Same ISO3 rule the scan path already enforces; the REST path
@@ -517,17 +916,41 @@ program define _dtlb_catalog_list_api, rclass
     }
 
     // ----- (re)create the frame: rebuild, not append -----------------------
-    capture frame drop dtlb_catalog
-    frame create dtlb_catalog                                       ///
+    //
+    // A SEPARATE FRAME FROM THE LOCAL SCAN, AND THE NAME SAYS SO.
+    //
+    // Both halves of this command build a catalogue, but not the same one, and
+    // not with the same shape: the scan at :380 creates 14 columns describing
+    // directories that exist on disk, and this creates 19 -- the same 14 plus
+    // idno, title, source, library and url -- describing records on a remote
+    // deployment, with `path' empty because there is no local file.
+    //
+    // They used to share the name `dtlb_catalog'. Two things followed, both
+    // silent. datalib_browse reuses whatever frame it finds
+    // (datalib_browse.ado:48-52 rescans only when the frame is MISSING, or
+    // rescan/library() was given), so one `nada list' left it rendering cloud
+    // records as the user's archive, offering DATA/CODE/DOC links the local
+    // loader must refuse. And the drop below runs BEFORE the first request, so
+    // a failed fetch destroyed a completed local scan.
+    //
+    // Separate names close both by construction rather than by guard: browse
+    // cannot see this frame, and a failed fetch can only cost the previous
+    // remote result.
+    capture frame drop dtlb_apicatalog
+    frame create dtlb_apicatalog                                       ///
         str3 country     int year      str10 survey                 ///
         str3 version     str10 kind    str10 adaptation             ///
         str3 aversion    str244 path   byte has_yaml                ///
         str80 producer   str10 license str120 modules               ///
         str120 idno      str244 title  str12 source                 ///
-        str32 library
+        str32 library    str244 url
 
     // ----- page loop --------------------------------------------------------
-    local page          = 1
+    // START AT THE REQUESTED PAGE. Without startpage() the loop always began at
+    // page 1, so there was no way to ask the catalogue for page 2 -- display
+    // paging could only ever move around inside whatever the first fetch
+    // happened to bring back.
+    local page          = `startpage'
     local rows_returned = 0
     local pages_fetched = 0
     local rows_found    = .
@@ -557,12 +980,26 @@ program define _dtlb_catalog_list_api, rclass
             exit 677
         }
 
-        // total on the first page
-        if `page' == 1 {
-            capture __dtlb_json scalar, file(`"`body'"') key(found) number
-            if _rc == 0 & r(found) == 1 local rows_found = real("`r(value)'")
+        // total on the FIRST FETCH, not on page 1. With startpage() the loop may
+        // legitimately begin at page 3, and keying this on `page'==1 meant
+        // rows_found stayed missing for every page but the first -- which is
+        // what made "Page 3/4" impossible to compute.
+        if `pages_fetched' == 0 {
+            // READ found AS A STRING, NOT AS A NUMBER. Deployments disagree
+            // about whether their counts are quoted:
+            //     ihsn   "found":13027     bare number
+            //     erf    "found":"209"     quoted string
+            //     fao, india               quoted too
+            // -number- mode requires a digit straight after the colon, so on
+            // three of the four registered catalogues it matched nothing,
+            // rows_found stayed 0, and the pager computed one page for a
+            // 1,748-record result. Reading as a string and converting handles
+            // both, and is the same fix the study envelope already needed for
+            // varcount.
+            capture __dtlb_json scalar, file(`"`body'"') key(found)
+            if _rc == 0 & r(found) == 1 local rows_found = real(`"`r(value)'"')
             if `rows_found' >= . local rows_found = 0
-            local pages_total = max(1, ceil(`rows_found' / 100))
+            local pages_total = max(1, ceil(`rows_found' / `ps'))
         }
 
         // split this page's rows and stream them into the frame
@@ -586,12 +1023,27 @@ program define _dtlb_catalog_list_api, rclass
                     if ustrregexm(`"`obj'"', `""idno"[ ]*:[ ]*"([^"]*)""') {
                         local _idno = ustrregexs(1)
                     }
+                    // Titles can carry quotes and backticks; the backtick
+                    // guard in __dtlb_json_body neutralises the fatal one before
+                    // the response ever becomes a macro, so the simple pattern
+                    // is safe again here.
                     if ustrregexm(`"`obj'"', `""title"[ ]*:[ ]*"([^"]*)""') {
                         local _title = ustrregexs(1)
                     }
                     if ustrregexm(`"`obj'"', `""year_start"[ ]*:[ ]*"?([0-9]+)"') {
                         local _ystart = real(ustrregexs(1))
                     }
+                    // The catalogue's own web page for this record. Carried so
+                    // the search display can link a row straight to it: the
+                    // record page is where a user reaches the documentation and
+                    // the data-access route, neither of which the REST API
+                    // exposes.
+                    local _url ""
+                    if ustrregexm(`"`obj'"', `""url"[ ]*:[ ]*"([^"]*)""') {
+                        local _url = ustrregexs(1)
+                        local _url = subinstr(`"`_url'"', "\/", "/", .)
+                    }
+                    local _url = substr(`"`_url'"', 1, 244)
 
                     // structural fields via the single case-translation funnel
                     local _c ""
@@ -612,8 +1064,22 @@ program define _dtlb_catalog_list_api, rclass
                         local _av "`r(aversion)'"
                         local _idno "`r(idno)'"
                     }
-                    else if `_ystart' < . {
-                        local _y = `_ystart'
+                    else {
+                        // The full grammar did not match -- which is the COMMON
+                        // case in a real catalogue, not the exception. But the
+                        // leading CCC_YYYY is near-universal even when the tail
+                        // is not (IRL_1971_PHC_v01_M_v7.5_A_IPUMS), so recover
+                        // what is legible rather than showing an empty row and
+                        // letting it read as a broken result.
+                        if ustrregexm(`"`_idno'"', "^([A-Za-z][A-Za-z][A-Za-z])_([0-9][0-9][0-9][0-9])") {
+                            local _c = upper(ustrregexs(1))
+                            local _y = real(ustrregexs(2))
+                        }
+                        // third token, when there is one, is the survey code
+                        if ustrregexm(`"`_idno'"', "^[A-Za-z]{3}_[0-9]{4}[^_]*_([A-Za-z0-9-]+)_") {
+                            local _s = upper(ustrregexs(1))
+                        }
+                        if (`_y' >= . & `_ystart' < .) local _y = `_ystart'
                     }
 
                     // clamp to the frame's column widths (real catalog
@@ -622,11 +1088,11 @@ program define _dtlb_catalog_list_api, rclass
                     local _title = substr(`"`_title'"', 1, 244)
                     local _s     = substr("`_s'", 1, 10)
 
-                    frame post dtlb_catalog ("`_c'") (`_y') ("`_s'")       ///
+                    frame post dtlb_apicatalog ("`_c'") (`_y') ("`_s'")       ///
                         ("`_v'") ("`_k'") ("`_a'") ("`_av'")               ///
                         ("") (0) ("") ("") ("")                            ///
                         (`"`_idno'"') (`"`_title'"') ("`src_label'") ///
-                        ("`src_label'")
+                        ("`src_label'") (`"`_url'"')
                     local ++rows_returned
                 }
                 file read `fh' line
@@ -648,7 +1114,7 @@ program define _dtlb_catalog_list_api, rclass
         }
     }
 
-    frame dtlb_catalog: sort country year survey version kind aversion
+    frame dtlb_apicatalog: sort country year survey version kind aversion
 
     local more = (`pages_fetched' < `pages_total')
     if `more' & "`all'" == "" {
@@ -657,7 +1123,7 @@ program define _dtlb_catalog_list_api, rclass
     if `more' & "`all'" != "" {
         display as text "note: stopped at max_rows(`max_rows') of `rows_found' matching rows"
     }
-    display as text "Catalog '`short'': " as result `rows_returned' as text " rows in frame dtlb_catalog"
+    display as text "Catalog '`short'': " as result `rows_returned' as text " rows in frame dtlb_apicatalog"
 
     return scalar rows_found           = `rows_found'
     return scalar rows_returned        = `rows_returned'
@@ -684,8 +1150,22 @@ program define _dtlb_catalog_files, rclass
 
     // ----- resolve the identifier through the case funnel (R-E) ------------
     if `"`idno'"' != "" {
-        _dtlb_idno, parse(`"`idno'"')
-        local IDNO "`r(idno)'"
+        // PARSE IF POSSIBLE, DO NOT REQUIRE IT. Most identifiers in a real NADA
+        // catalogue do not follow datalib's grammar --
+        // IRL_1971_PHC_v01_M_v7.5_A_IPUMS, BRA_2003_ICS_v01_M_WB and
+        // WLD_2016-2018_FBS-PUF_v01_M are all live records -- and _dtlb_idno
+        // rejects every one of them. Requiring the parse made -files- fail with
+        // "cannot parse study identifier" on the majority of the catalogue,
+        // which also broke the idno link the search display emits.
+        //
+        // The parse buys the CASE FUNNEL and nothing else here: this endpoint
+        // takes the identifier as a path segment. So use the canonical form when
+        // the grammar recognises it, and the caller's own string when it does
+        // not. An identifier the catalogue served back to us is by construction
+        // one the catalogue accepts.
+        capture _dtlb_idno, parse(`"`idno'"')
+        if _rc == 0  local IDNO "`r(idno)'"
+        else         local IDNO `"`idno'"'
     }
     else {
         if "`country'" == "" | `year' == 0 | "`survey'" == "" {
@@ -707,7 +1187,10 @@ program define _dtlb_catalog_files, rclass
     local auth  "`r(auth_type)'"
     local short "`r(short)'"
 
-    __dtlb_api_read using `"`base'/catalog/data_files/`IDNO'"', auth_type(`auth')
+    // format=json for the same reason as the search path above: without it the
+    // Accept: text/html that -copy- sends gets NADA's HTML view, not JSON.
+    __dtlb_api_read using `"`base'/catalog/data_files/`IDNO'"', auth_type(`auth') ///
+        query(format=json)
     local status = r(status_code)
     local body   `"`r(body_path)'"'
     local apiurl `"`r(url)'"'
@@ -716,7 +1199,12 @@ program define _dtlb_catalog_files, rclass
         display as error `"cannot reach catalog '`short'' at `base' (transport failure, rc=`r(rc)')"'
         exit 677
     }
-    if `status' == 404 {
+    // 400 IS THIS API'S NOT-FOUND, not 404. Measured: an unknown identifier
+    // returns HTTP 400 with {"status":"failed","message":"IDNO-NOT-FOUND"},
+    // so mapping only 404 sent every mistyped idno to transport_failed (677)
+    // -- an error that says the network broke when the record simply is not
+    // there.
+    if `status' == 404 | `status' == 400 {
         display as error `"survey `IDNO' not found in catalog '`short''"'
         exit 601
     }
@@ -731,10 +1219,28 @@ program define _dtlb_catalog_files, rclass
     local n_files = r(n)
     capture erase `"`body'"'
 
+    // FRAME SHAPE FOLLOWS THE REAL ENDPOINT, not the fixture that used to
+    // define it. Measured 2026-08-16 against catalog.ihsn.org and
+    // microdata.worldbank.org: a data_files member carries id, sid, file_id,
+    // file_name, description, case_count, var_count -- and does NOT carry
+    // file_format, file_size or download_url. The hand-authored fixture had
+    // invented all three, so the suite certified a contract no server serves.
+    //
+    // file_id is a STRING ("F1"), not a number: it is NADA's within-record
+    // handle. The numeric surrogate is `id', kept beside it.
+    //
+    // file_format / file_size / download_url are KEPT rather than removed:
+    // they are absent from the two deployments probed, not forbidden by the
+    // API, so a catalogue that does serve them still populates them. They are
+    // empty otherwise, and the help says so -- an empty column that is
+    // documented as conditional is honest; one documented as always-present
+    // is not.
     capture frame drop dtlb_files
     frame create dtlb_files                                          ///
-        double file_id   str244 file_name  str60 file_format         ///
-        double file_size str244 description str244 download_url
+        str20 file_id    double id          double sid               ///
+        str244 file_name str60 file_format  double file_size         ///
+        str244 description str244 download_url                       ///
+        double case_count double var_count
 
     local total_bytes = 0
     local has_stata   = 0
@@ -749,27 +1255,42 @@ program define _dtlb_catalog_files, rclass
             local obj `"`macval(line)'"'
             if strtrim(`"`obj'"') != "" {
                 local ++i
+                local _fid  ""
                 local _id   = .
+                local _sid  = .
                 local _name ""
                 local _fmt  ""
                 local _size = .
                 local _desc ""
                 local _url  ""
-                if ustrregexm(`"`obj'"', `""file_id"[ ]*:[ ]*"?([0-9]+)"')      local _id   = real(ustrregexs(1))
+                local _cc   = .
+                local _vc   = .
+                // file_id is quoted text ("F1"); the old numeric-only pattern
+                // matched nothing on a real record.
+                if ustrregexm(`"`obj'"', `""file_id"[ ]*:[ ]*"([^"]*)""')       local _fid  = ustrregexs(1)
+                if ustrregexm(`"`obj'"', `""id"[ ]*:[ ]*"?([0-9]+)"')           local _id   = real(ustrregexs(1))
+                // sid is the STUDY id, and it is what the catalogue's own
+                // data-dictionary page is keyed on -- so a file row can link to
+                // the variables it contains without a second request.
+                if ustrregexm(`"`obj'"', `""sid"[ ]*:[ ]*"?([0-9]+)"')          local _sid  = real(ustrregexs(1))
                 if ustrregexm(`"`obj'"', `""file_name"[ ]*:[ ]*"([^"]*)""')     local _name = ustrregexs(1)
                 if ustrregexm(`"`obj'"', `""file_format"[ ]*:[ ]*"([^"]*)""')   local _fmt  = ustrregexs(1)
                 if ustrregexm(`"`obj'"', `""file_size"[ ]*:[ ]*"?([0-9]+)"')    local _size = real(ustrregexs(1))
                 if ustrregexm(`"`obj'"', `""description"[ ]*:[ ]*"([^"]*)""')   local _desc = ustrregexs(1)
                 if ustrregexm(`"`obj'"', `""download_url"[ ]*:[ ]*"([^"]*)""')  local _url  = ustrregexs(1)
+                if ustrregexm(`"`obj'"', `""case_count"[ ]*:[ ]*"?([0-9]+)"')   local _cc   = real(ustrregexs(1))
+                if ustrregexm(`"`obj'"', `""var_count"[ ]*:[ ]*"?([0-9]+)"')    local _vc   = real(ustrregexs(1))
 
                 // clamp to the frame's column widths
+                local _fid  = substr(`"`_fid'"', 1, 20)
                 local _name = substr(`"`_name'"', 1, 244)
                 local _fmt  = substr(`"`_fmt'"', 1, 60)
                 local _desc = substr(`"`_desc'"', 1, 244)
                 local _url  = substr(`"`_url'"', 1, 244)
 
-                frame post dtlb_files (`_id') (`"`_name'"') (`"`_fmt'"') ///
-                    (`_size') (`"`_desc'"') (`"`_url'"')
+                frame post dtlb_files (`"`_fid'"') (`_id') (`_sid')        ///
+                    (`"`_name'"') (`"`_fmt'"') (`_size') (`"`_desc'"')     ///
+                    (`"`_url'"') (`_cc') (`_vc')
 
                 if `_size' < . local total_bytes = `total_bytes' + `_size'
                 if strpos(lower(`"`_fmt'"'), "stata") > 0 local has_stata = 1
@@ -793,6 +1314,9 @@ program define _dtlb_catalog_files, rclass
     display as text "`IDNO': " as result `i' as text " file(s) in frame dtlb_files"
 
     // ----- both return shapes (D-4) -----------------------------------------
+    // The web base, so a caller can build a record/dictionary link. The API
+    // base ends in /api; the web routes do not use it.
+    return local  web_base    `"`=subinstr(`"`base'"', "/api", "", .)'"'
     return local  frame       "dtlb_files"
     return local  idno        "`IDNO'"
     return scalar n_files     = `i'
@@ -805,4 +1329,1449 @@ program define _dtlb_catalog_files, rclass
         return local file_`k'_format `"`f`k'_fmt'"'
         return scalar file_`k'_size  = `f`k'_size'
     }
+end
+
+
+*===============================================================================
+* _dtlb_catalog_study : the study record -- one survey's descriptive metadata
+*
+* GET /catalog/<idno>?format=json returns a single `dataset' object, not an
+* array, so this reads scalars out of the body rather than splitting rows.
+*
+* FIRST-OCCURRENCE EXTRACTION IS SAFE HERE, and that is worth stating because
+* it would not be in general: the response carries a nested `metadata' block
+* that repeats several key names (title among them), but it is the LAST member
+* of the object, and every field read below appears before it. Verified
+* 2026-08-16 against catalog.ihsn.org.
+*
+* data_access_type is the field that matters most and the reason this verb
+* exists: it is what says whether the microdata can be reached at all, or
+* whether a licence stands between the user and the files that `files' lists.
+*===============================================================================
+program define _dtlb_catalog_study, rclass
+    version 16
+    syntax , catalog(string) [country(string) year(integer 0) survey(string) ///
+        version(string) adaptation(string) aversion(string) idno(string) ///
+        saving(string) metaformat(string) replace                        ///
+        registryhome(string) NOFETch]
+
+    if `"`idno'"' != "" {
+        capture _dtlb_idno, parse(`"`idno'"')
+        if _rc == 0  local IDNO "`r(idno)'"
+        else         local IDNO `"`idno'"'
+    }
+    else {
+        if "`country'" == "" | `year' == 0 | "`survey'" == "" {
+            display as error "study needs idno(), or all three of country() year() survey()"
+            exit 198
+        }
+        if "`version'" == "" local version "v01"
+        _dtlb_idno, country(`country') year(`year') survey(`survey') ///
+            version(`version') adaptation(`adaptation') aversion(`aversion')
+        local IDNO "`r(idno)'"
+    }
+
+    _dtlb_catalogregistry, get(`catalog') registryhome(`"`registryhome'"') `nofetch'
+    local base  `"`r(base_url)'"'
+    local auth  "`r(auth_type)'"
+    local short "`r(short)'"
+
+    * ---- saving(): the survey's FULL metadata, as the archive standard -------
+    *
+    * Three export endpoints, all verified 2026-08-17 against catalog.ihsn.org
+    * and all reachable by plain Stata -copy- (they answer the same under
+    * Accept: text/html, which is what -copy- sends):
+    *
+    *   ddi   catalog/ddi/<idno>    114,796 bytes of DDI 2.5 <codeBook> XML --
+    *                               the whole study description, every variable,
+    *                               every value label. The archive standard NADA
+    *                               is built on.
+    *   json  catalog/json/<idno>   the same content as JSON
+    *   rdf   catalog/rdf/<idno>    1,949 bytes of RDF/XML, for a catalogue
+    *                               harvester rather than a reader
+    *
+    * This is METADATA, not data. It downloads freely even where
+    * data_access_type says the microdata does not -- BRA_2025_WBES_v01_M is
+    * "remote" and its DDI still comes down unauthenticated.
+    if `"`saving'"' != "" {
+        local mf = lower(strtrim(`"`metaformat'"'))
+        if ("`mf'" == "") local mf "ddi"
+        if !inlist("`mf'", "ddi", "json", "rdf") {
+            display as error "metaformat() must be ddi, json or rdf; got '`mf''"
+            exit 198
+        }
+        local dst `"`saving'"'
+        * EACH FORMAT GETS ITS OWN NAME. ddi and rdf are both XML, so giving
+        * both ".xml" meant the second download silently destroyed the first:
+        * a 114,796-byte DDI replaced by a 1,949-byte RDF under one filename,
+        * with nothing to say it had happened. The format goes in the name.
+        if !regexm(`"`dst'"', "\.[A-Za-z0-9]+$") {
+            if ("`mf'" == "json")     local dst `"`dst'.ddi.json"'
+            else if ("`mf'" == "rdf") local dst `"`dst'.rdf.xml"'
+            else                      local dst `"`dst'.ddi.xml"'
+        }
+        * ASK BEFORE OVERWRITING, and make saying yes one click.
+        *
+        * Stata's convention is to refuse and name -replace-, which is right;
+        * what was wrong is that the fact sheet's own links carried -replace-
+        * already, so a second click destroyed the first download without a
+        * word. The links no longer do, which means this branch is now what a
+        * repeat click reaches -- so it has to offer the way forward rather
+        * than just the refusal.
+        capture confirm file `"`dst'"'
+        if (_rc == 0 & "`replace'" == "") {
+            local again `"nada study, catalog(`catalog') idno(`IDNO') saving(`saving') metaformat(`mf') replace"'
+            * BOTH LINES ON THE ERROR STREAM. -display in smcl as text- after a
+            * -display as error- did not survive the failing path in batch: the
+            * refusal printed and the way out did not, which is the half of the
+            * message that matters. Errors render SMCL, so the link still works
+            * in the console.
+            display as error `"`dst' already exists -- not overwritten."'
+            display as error `"  {stata "`again'":[Overwrite it]}   or give saving() another name."'
+            exit 602
+        }
+        __dtlb_api_read using `"`base'/catalog/`mf'/`IDNO'"', auth_type(`auth') ///
+            saving(`"`dst'"')
+        local mstatus = r(status_code)
+        if (`mstatus' == 404 | `mstatus' == 400) {
+            display as error `"`mf' metadata not available for `IDNO' in '`short''"'
+            exit 601
+        }
+        if (`mstatus' >= 400 | `mstatus' == 0) {
+            display as error `"catalog '`short'' returned HTTP `mstatus' for `mf'/`IDNO'"'
+            exit 677
+        }
+        * CONFIRM IT ARRIVED, and say how big it is. A 200 is not proof of a
+        * file: the transport can report success and leave nothing, or leave an
+        * empty shell, and a silent export is indistinguishable from a failed
+        * one until someone runs -dir- and counts bytes.
+        local nbytes = 0
+        capture confirm file `"`dst'"'
+        if (_rc != 0) {
+            display as error `"`mf' export reported HTTP `mstatus' but wrote no file at `dst'"'
+            exit 603
+        }
+        tempname mfh
+        file open `mfh' using `"`dst'"', read binary
+        file seek `mfh' eof
+        file seek `mfh' query
+        local nbytes = r(loc)
+        file close `mfh'
+        if (`nbytes' == 0) {
+            display as error `"`mf' export wrote an EMPTY file at `dst'"'
+            exit 603
+        }
+        return local  saved        `"`dst'"'
+        return local  metaformat   "`mf'"
+        return scalar saved_bytes  = `nbytes'
+    }
+
+    __dtlb_api_read using `"`base'/catalog/`IDNO'"', auth_type(`auth') ///
+        query(format=json)
+    local status = r(status_code)
+    local body   `"`r(body_path)'"'
+    local apiurl `"`r(url)'"'
+
+    if `status' == 0 {
+        display as error `"cannot reach catalog '`short'' at `base' (transport failure, rc=`r(rc)')"'
+        exit 677
+    }
+    // 400 IS THIS API'S NOT-FOUND, not 404. Measured: an unknown identifier
+    // returns HTTP 400 with {"status":"failed","message":"IDNO-NOT-FOUND"},
+    // so mapping only 404 sent every mistyped idno to transport_failed (677)
+    // -- an error that says the network broke when the record simply is not
+    // there.
+    if `status' == 404 | `status' == 400 {
+        display as error `"survey `IDNO' not found in catalog '`short''"'
+        exit 601
+    }
+    if `status' >= 400 {
+        display as error `"catalog '`short'' returned HTTP `status' for `IDNO'"'
+        exit 677
+    }
+
+    // data_kind / analysis_unit / universe / geog_coverage live in the nested
+    // metadata.study_desc.study_info block and appear NOWHERE ELSE in the
+    // envelope, so first-occurrence extraction reaches them safely. They are
+    // the DDI fields that say what the data IS -- sample survey vs census, and
+    // what a row represents -- which is the first thing a user needs and the
+    // catalogue page shows prominently.
+    foreach k in title nation authoring_entity data_access_type ///
+                 remote_data_url doi url type data_class_title abstract ///
+                 data_kind analysis_unit universe geog_coverage {
+        capture __dtlb_json scalar, file(`"`body'"') key(`k')
+        local s_`k' `"`r(value)'"'
+        // JSON null arrives as the four-letter word, and printing "DOI null"
+        // is worse than printing nothing.
+        if (`"`s_`k''"' == "null") local s_`k' ""
+        // NADA escapes every forward slash, so an unfixed remote_data_url
+        // renders as https:\/\/www.example.org\/data
+        local s_`k' = subinstr(`"`s_`k''"', "\/", "/", .)
+        // ...and escapes newlines and tabs, which arrive as the LITERAL two
+        // characters, printing mid-sentence as an escaped newline followed by
+        // the next word ("agency." then "In the case of").
+        // A study field is displayed as flowing text, so they become spaces.
+        local s_`k' = subinstr(`"`s_`k''"', "\n", " ", .)
+        local s_`k' = subinstr(`"`s_`k''"', "\t", " ", .)
+        local s_`k' = subinstr(`"`s_`k''"', "\r", " ", .)
+        * A DOUBLE QUOTE IN FREE TEXT IS FATAL TO THE DISPLAY, not to the parse.
+        * BRA_2025_WBES_v01_M's universe carries two of them, and a compound-
+        * quoted -display `"...`s_universe'..."'- closes early on the first, so
+        * everything after it is read as a command: the sheet died with
+        * "command In is unrecognized" -- In being the next word in the sentence.
+        * Substituting an apostrophe is lossy and deliberate; a slightly altered
+        * field beats an aborted fact sheet.
+        local s_`k' = subinstr(`"`s_`k''"', char(34), "'", .)
+        local s_`k' = subinstr(`"`s_`k''"', char(96), "'", .)
+    }
+    // Numeric fields are QUOTED in this envelope ("varcount":"339"), so the
+    // -number- mode -- which requires a digit straight after the colon -- found
+    // none of them and every count came back missing. Read them as strings and
+    // convert.
+    foreach k in year_start year_end varcount total_views total_downloads id {
+        capture __dtlb_json scalar, file(`"`body'"') key(`k')
+        local n_`k' = real(`"`r(value)'"')
+    }
+    capture erase `"`body'"'
+
+    // The study envelope carries no `url', unlike a search row. Build the
+    // record page from the numeric id so the fact sheet can still link to it;
+    // the API base ends in /api, which the web route does not use.
+    if (`"`s_url'"' == "" & `n_id' < .) {
+        local webbase = subinstr(`"`base'"', "/api", "", .)
+        local s_url `"`webbase'/catalog/`=string(`n_id', "%12.0f")'"'
+        local s_url = subinstr(`"`s_url'"', " ", "", .)
+    }
+
+    // A macro must not end in a backslash; the next expansion eats the closing
+    // delimiter. Cheap insurance on free text we did not author.
+    foreach v in title nation authoring_entity abstract analysis_unit universe {
+        while (substr(`"`s_`v''"', -1, 1) == "\") {
+            local s_`v' = substr(`"`s_`v''"', 1, length(`"`s_`v''"') - 1)
+        }
+    }
+
+    capture frame drop dtlb_study
+    frame create dtlb_study                                          ///
+        str120 idno       str244 title      str80 nation             ///
+        str244 producer   int year_start    int year_end             ///
+        double varcount   str60 access_type str244 remote_url        ///
+        str120 doi        str244 url        double n_views           ///
+        double n_downloads str2045 abstract                              ///
+        str80 data_kind   str2045 analysis_unit str2045 universe        ///
+        str120 geog_coverage
+    frame post dtlb_study (`"`IDNO'"') (`"`s_title'"') (`"`s_nation'"')     ///
+        (`"`s_authoring_entity'"') (`n_year_start') (`n_year_end')          ///
+        (`n_varcount') (`"`s_data_access_type'"') (`"`s_remote_data_url'"') ///
+        (`"`s_doi'"') (`"`s_url'"') (`n_total_views') (`n_total_downloads') ///
+        (`"`s_abstract'"') (`"`s_data_kind'"') (`"`s_analysis_unit'"')      ///
+        (`"`s_universe'"') (`"`s_geog_coverage'"')
+
+    return local  frame            "dtlb_study"
+    return local  idno             `"`IDNO'"'
+    return local  title            `"`s_title'"'
+    return local  nation           `"`s_nation'"'
+    return local  authoring_entity `"`s_authoring_entity'"'
+    return local  data_access_type `"`s_data_access_type'"'
+    return local  remote_data_url  `"`s_remote_data_url'"'
+    return local  doi              `"`s_doi'"'
+    return local  url              `"`s_url'"'
+    return local  abstract         `"`s_abstract'"'
+    return local  data_kind        `"`s_data_kind'"'
+    return local  analysis_unit    `"`s_analysis_unit'"'
+    return local  universe         `"`s_universe'"'
+    return local  geog_coverage    `"`s_geog_coverage'"'
+    return local  web_base         `"`=subinstr(`"`base'"', "/api", "", .)'"'
+    return scalar year_start       = `n_year_start'
+    return scalar year_end         = `n_year_end'
+    return scalar varcount         = `n_varcount'
+    return scalar total_views      = `n_total_views'
+    return scalar total_downloads  = `n_total_downloads'
+    return scalar status_code      = `status'
+    return local  api_url          `"`apiurl'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_variables : the data dictionary -- one row per variable
+*
+* GET /catalog/<idno>/variables?format=json
+*   {"found":N,"total":N,"variables":[{uid,sid,fid,vid,name,labl}, ...]}
+*
+* fid IS FILTERED HERE, NOT AT THE SERVER, and that is measured rather than
+* assumed. On 2026-08-16 every server-side form was tried against
+* catalog.ihsn.org and the public API IGNORES them: ?fid=F1, ?file_id=F1 and
+* ?fid=1 each returned the identical 3,310 rows spanning F1-F4, and the path
+* form /variables/F1 returned HTTP 400. Server-side filtering exists only on
+* the key-gated datasets/variables/<idno>/<file_id> route, which answers
+* ACCESS-DENIED without a credential -- so PyNADA's list_variables_by_file
+* cannot simply be copied.
+*
+* The cost of pulling the whole record is bounded and known: 3,310 variables
+* is 413 KB against the ~600 KB a Stata macro holds, so about 4,800 variables
+* is the practical ceiling. __dtlb_json_body already fails with a clear
+* message beyond it.
+*
+* The catalogue disagrees with itself about counts, so trust this index rather
+* than data_files: AZE_2004_HBS_v01_M reports var_count 2,700 for file F3
+* while its whole variable index holds 500.
+*===============================================================================
+program define _dtlb_catalog_variables, rclass
+    version 16
+    syntax , catalog(string) [country(string) year(integer 0) survey(string) ///
+        version(string) adaptation(string) aversion(string) idno(string) ///
+        fid(string) registryhome(string) NOFETch]
+
+    if `"`idno'"' != "" {
+        capture _dtlb_idno, parse(`"`idno'"')
+        if _rc == 0  local IDNO "`r(idno)'"
+        else         local IDNO `"`idno'"'
+    }
+    else {
+        if "`country'" == "" | `year' == 0 | "`survey'" == "" {
+            display as error "variables needs idno(), or all three of country() year() survey()"
+            exit 198
+        }
+        if "`version'" == "" local version "v01"
+        _dtlb_idno, country(`country') year(`year') survey(`survey') ///
+            version(`version') adaptation(`adaptation') aversion(`aversion')
+        local IDNO "`r(idno)'"
+    }
+
+    _dtlb_catalogregistry, get(`catalog') registryhome(`"`registryhome'"') `nofetch'
+    local base  `"`r(base_url)'"'
+    local auth  "`r(auth_type)'"
+    local short "`r(short)'"
+
+    __dtlb_api_read using `"`base'/catalog/`IDNO'/variables"', auth_type(`auth') ///
+        query(format=json)
+    local status = r(status_code)
+    local body   `"`r(body_path)'"'
+    local apiurl `"`r(url)'"'
+
+    if `status' == 0 {
+        display as error `"cannot reach catalog '`short'' at `base'"'
+        exit 677
+    }
+    if `status' == 404 | `status' == 400 {
+        display as error `"survey `IDNO' not found in catalog '`short''"'
+        exit 601
+    }
+    if `status' >= 400 {
+        display as error `"catalog '`short'' returned HTTP `status' for variables/`IDNO'"'
+        exit 677
+    }
+
+    // As a string, for the reason given at the search envelope above: erf,
+    // fao and india quote their counts and -number- mode cannot match a
+    // quoted value. real() handles both spellings.
+    capture __dtlb_json scalar, file(`"`body'"') key(found)
+    local n_found = real(`"`r(value)'"')
+    if (`n_found' >= .) local n_found = 0
+
+    tempfile objlist
+    __dtlb_json split, file(`"`body'"') array(variables) saving(`"`objlist'"')
+    local n_obj = r(n)
+    capture erase `"`body'"'
+
+    local FID = upper(strtrim(`"`fid'"'))
+
+    capture frame drop dtlb_vars
+    frame create dtlb_vars                                            ///
+        str20 vid   str20 fid   double uid   double sid               ///
+        str120 name str244 labl
+
+    local i = 0
+    local kept = 0
+    if `n_obj' > 0 {
+        tempname fh
+        file open `fh' using `"`objlist'"', read text
+        file read `fh' line
+        local eof = r(eof)
+        while `eof' == 0 {
+            local obj `"`macval(line)'"'
+            if strtrim(`"`obj'"') != "" {
+                local ++i
+                local _vid ""
+                local _fid ""
+                local _uid = .
+                local _sid = .
+                local _nm  ""
+                local _lb  ""
+                if ustrregexm(`"`obj'"', `""vid"[ ]*:[ ]*"([^"]*)""')   local _vid = ustrregexs(1)
+                if ustrregexm(`"`obj'"', `""fid"[ ]*:[ ]*"([^"]*)""')   local _fid = ustrregexs(1)
+                if ustrregexm(`"`obj'"', `""uid"[ ]*:[ ]*"?([0-9]+)"')  local _uid = real(ustrregexs(1))
+                if ustrregexm(`"`obj'"', `""sid"[ ]*:[ ]*"?([0-9]+)"')  local _sid = real(ustrregexs(1))
+                if ustrregexm(`"`obj'"', `""name"[ ]*:[ ]*"([^"]*)""')  local _nm  = ustrregexs(1)
+                if ustrregexm(`"`obj'"', `""labl"[ ]*:[ ]*"([^"]*)""')  local _lb  = ustrregexs(1)
+
+                if (`"`_lb'"' == "null") local _lb ""
+                * Variable labels carry escaped slashes like every other NADA
+                * string: "% Owned By Government\/State" printed with the
+                * backslash until this ran.
+                local _lb = subinstr(`"`_lb'"', "\/", "/", .)
+                local _lb = subinstr(`"`_lb'"', char(34), "'", .)
+                local _lb = subinstr(`"`_lb'"', char(96), "'", .)
+                local _nm = subinstr(`"`_nm'"', "\/", "/", .)
+                local _nm = substr(`"`_nm'"', 1, 120)
+                local _lb = substr(`"`_lb'"', 1, 244)
+
+                * The client-side fid filter the server refuses to do.
+                if (`"`FID'"' == "" | upper(`"`_fid'"') == `"`FID'"') {
+                    frame post dtlb_vars (`"`_vid'"') (`"`_fid'"') (`_uid') ///
+                        (`_sid') (`"`_nm'"') (`"`_lb'"')
+                    local ++kept
+                }
+            }
+            file read `fh' line
+            local eof = r(eof)
+        }
+        file close `fh'
+    }
+
+    * ---- the codes, returned ------------------------------------------------
+    * vid is the seed -nada var- takes, so a script must be able to reach it
+    * without re-reading a printed table -- rule 2 of the r() contract in
+    * internal/nada_interactive_navigation_plan.md.
+    *
+    * Capped at 100. A filtered call is short (one file is tens of variables)
+    * but an unfiltered one can be 3,310, and packing that many names into
+    * macros is the pressure this parser already had to move to Mata to escape.
+    * The FRAME always holds every row; the cap is on the convenience copy, and
+    * r(n_returned) says how many made it so a caller can tell the difference.
+    local ncap = min(`kept', 100)
+    local vidlist ""
+    local namelist ""
+    if (`kept' > 0) {
+        frame dtlb_vars {
+            forvalues k = 1/`ncap' {
+                local vidlist  `"`vidlist' `=vid[`k']'"'
+                local namelist `"`namelist' `=name[`k']'"'
+            }
+        }
+    }
+
+    return local  frame        "dtlb_vars"
+    return local  idno         `"`IDNO'"'
+    return local  fid          `"`FID'"'
+    return local  web_base     `"`=subinstr(`"`base'"', "/api", "", .)'"'
+    return scalar n_vars       = `kept'
+    return scalar n_total      = `i'
+    return scalar found        = `n_found'
+    return scalar n_returned   = `ncap'
+    return local  vids         `"`=strtrim(`"`vidlist'"')'"'
+    return local  names        `"`=strtrim(`"`namelist'"')'"'
+    return scalar status_code  = `status'
+    return local  api_url      `"`apiurl'"'
+    if (`kept' > 0) {
+        frame dtlb_vars {
+            forvalues k = 1/`ncap' {
+                return local var_`k'_vid   `"`=vid[`k']'"'
+                return local var_`k'_name  `"`=name[`k']'"'
+                return local var_`k'_label `"`=labl[`k']'"'
+            }
+        }
+    }
+end
+
+
+*===============================================================================
+* _dtlb_catalog_variable : one variable, in full -- the DDI detail
+*
+* Reached as -_dtlb_catalog, VARDETAIL-, not -variable-: declaring both
+* VARiables and VARiable gives BOTH the minimum abbreviation `var', which makes
+* the full word `variable' a legal abbreviation of `variables' as well. Stata
+* resolved it to the wrong branch and the caller's vid() never arrived --
+* "option vid() required" on a call that plainly supplied one.
+*
+* GET /catalog/<idno>/variable/<vid>?format=json  -- PUBLIC, no credential,
+* about 635 bytes for a typical variable. This is what the list cannot carry:
+* the question as it was asked, the value labels, the range, the summary
+* statistics and the column position.
+*
+*   {"variable":{uid,sid,fid,vid,name,labl,qstn,catgry,
+*                metadata:{var_intrvl,var_format,var_val_range,var_sumstat,
+*                          loc_start_pos,loc_width,...},keywords}}
+*
+* Read as scalars, not split: it is a single object and the nested metadata
+* block is addressed by key. var_sumstat is a list of {value,type} pairs, so
+* each statistic is pulled by its type rather than by parsing the whole block.
+*===============================================================================
+program define _dtlb_catalog_variable, rclass
+    version 16
+    syntax , catalog(string) idno(string) vid(string) ///
+        [registryhome(string) NOFETch]
+
+    capture _dtlb_idno, parse(`"`idno'"')
+    if _rc == 0  local IDNO "`r(idno)'"
+    else         local IDNO `"`idno'"'
+    local VID = upper(strtrim(`"`vid'"'))
+
+    _dtlb_catalogregistry, get(`catalog') registryhome(`"`registryhome'"') `nofetch'
+    local base  `"`r(base_url)'"'
+    local auth  "`r(auth_type)'"
+    local short "`r(short)'"
+
+    __dtlb_api_read using `"`base'/catalog/`IDNO'/variable/`VID'"', ///
+        auth_type(`auth') query(format=json)
+    local status = r(status_code)
+    local body   `"`r(body_path)'"'
+    local apiurl `"`r(url)'"'
+
+    if `status' == 0 {
+        display as error `"cannot reach catalog '`short'' at `base'"'
+        exit 677
+    }
+    if `status' == 404 | `status' == 400 {
+        display as error `"variable `VID' not found on `IDNO' in catalog '`short''"'
+        exit 601
+    }
+    if `status' >= 400 {
+        display as error `"catalog '`short'' returned HTTP `status' for variable/`VID'"'
+        exit 677
+    }
+
+    foreach k in name labl qstn fid var_intrvl var_format var_dcml {
+        capture __dtlb_json scalar, file(`"`body'"') key(`k')
+        local v_`k' `"`r(value)'"'
+        if (`"`v_`k''"' == "null") local v_`k' ""
+        local v_`k' = subinstr(`"`v_`k''"', "\/", "/", .)
+        local v_`k' = subinstr(`"`v_`k''"', "\n", " ", .)
+        local v_`k' = subinstr(`"`v_`k''"', "\t", " ", .)
+        * Same hazard as the study free text: a question wording containing a
+        * quote would close the display's compound quote.
+        local v_`k' = subinstr(`"`v_`k''"', char(34), "'", .)
+        local v_`k' = subinstr(`"`v_`k''"', char(96), "'", .)
+    }
+
+    * Summary statistics: a list of {"value":..,"type":..} pairs. Pull the ones
+    * a reader wants by type rather than parsing the block.
+    * Read the payload directly rather than through __dtlb_json_body: that is a
+    * SUBPROGRAM of __dtlb_json.ado, and Stata autoloads only by filename, so it
+    * does not exist until something has called __dtlb_json in this session --
+    * "command __dtlb_json_body is unrecognized" on a first call. Safe to hold
+    * in a macro here where it is not elsewhere: one variable is about 635
+    * bytes, against the ~600 KB a whole variables list would be.
+    local vbody = fileread(`"`body'"')
+    local vbody = subinstr(`"`macval(vbody)'"', char(96), "'", .)
+    foreach s in vald invd min max mean stdev {
+        local st_`s' ""
+        if ustrregexm(`"`vbody'"', `""value"[ ]*:[ ]*"([^"]*)"[ ]*,[ ]*"type"[ ]*:[ ]*"`s'""') {
+            local st_`s' = ustrregexs(1)
+        }
+    }
+    capture erase `"`body'"'
+
+    capture frame drop dtlb_var
+    frame create dtlb_var                                             ///
+        str20 vid   str20 fid   str120 name  str244 labl              ///
+        str2045 qstn str20 intrvl str60 format                        ///
+        str20 n_valid str20 n_invalid str20 vmin str20 vmax           ///
+        str20 vmean str20 vstdev
+    frame post dtlb_var (`"`VID'"') (`"`v_fid'"') (`"`v_name'"')       ///
+        (`"`v_labl'"') (`"`v_qstn'"') (`"`v_var_intrvl'"')            ///
+        (`"`v_var_format'"') (`"`st_vald'"') (`"`st_invd'"')          ///
+        (`"`st_min'"') (`"`st_max'"') (`"`st_mean'"') (`"`st_stdev'"')
+
+    return local  frame       "dtlb_var"
+    return local  idno        `"`IDNO'"'
+    return local  vid         `"`VID'"'
+    return local  fid         `"`v_fid'"'
+    return local  name        `"`v_name'"'
+    return local  label       `"`v_labl'"'
+    return local  question    `"`v_qstn'"'
+    return local  interval    `"`v_var_intrvl'"'
+    return local  format      `"`v_var_format'"'
+    return local  n_valid     `"`st_vald'"'
+    return local  n_invalid   `"`st_invd'"'
+    return local  min         `"`st_min'"'
+    return local  max         `"`st_max'"'
+    return local  mean        `"`st_mean'"'
+    return local  stdev       `"`st_stdev'"'
+    return local  web_base    `"`=subinstr(`"`base'"', "/api", "", .)'"'
+    return scalar status_code = `status'
+    return local  api_url     `"`apiurl'"'
+end
+
+*===============================================================================
+* _dtlb_catalog_cachedirs : where the two copies of a catalogue live
+*===============================================================================
+* TWO COPIES, ONE AUTHORITY.
+*
+* The catalogue describes a LIBRARY, not a user, so the canonical copy belongs
+* beside the library and every reader of that archive inherits one scan. The
+* local copy is a mirror: it exists because reading the canonical one back over
+* SMB costs 3.8 seconds on a 220 KB file -- measured on a Tailscale-mounted NAS
+* -- and a command you run repeatedly should not pay that each time.
+*
+* The library copy is authoritative. The local copy records WHICH library scan
+* it mirrors, so the two cannot silently disagree: a mismatch means re-read,
+* never merge.
+*
+* The local file is named from the root, not hashed opaquely, so an operator
+* can tell which cache belongs to which library by looking. The path column
+* inside the catalogue is what actually decides identity, so a name collision
+* is caught rather than believed.
+*
+* WHY CSV AND NOT .dta OR YAML
+*
+* The catalogue is read by Stata today and is meant to be read by R and Python
+* next, so the format has to be one all three open without a bridge. Measured
+* on the real 749-vintage catalogue:
+*
+*     CSV      79,125 bytes   read natively by all three
+*     YAML    187,849 bytes   2.4x larger, ~9,737 keys, and yaml.ado is a
+*                             line parser -- a rectangle is not what it is for
+*     .dta    404,347 bytes   5.1x larger, and needs haven or read_stata
+*
+* CSV is both the smallest and the only one with no reader story to tell. A
+* catalogue is a rectangle; YAML earns its cost on nested policy, not on rows.
+*
+* Files written per library, in <root>/.datalib/ -- the library's own
+* dot-directory, beside its marker; __dtlb_libdir owns that layout:
+*
+*     catalog.csv   the rectangle, a header plus one row per vintage
+*     scans.csv     the provenance log, described at _dtlb_catalog_save
+*
+* ONE DOT-DIRECTORY PER LIBRARY. 1.15.0 kept the cache in a sibling
+* <root>/.datalib_cache/, because .datalib was then a marker FILE and a
+* directory could not take its name. That named the shared copy after the
+* per-user mirror -- the only thing that is a cache -- and the two were
+* being confused, so the marker moved inside the directory instead (1.15.1)
+* and everything datalib keeps about a library now lives in one place.
+*
+* The file-form marker is still recognised everywhere. It is converted only
+* by datalib_makelib, which owns the library it is building; this command
+* does not restructure an archive it did not create, so on such a library it
+* writes the local mirror, says why the shared copy is missing, and stops
+* there (see _dtlb_catalog_save).
+*
+* Earlier layouts are not read any more, and are not deleted either --
+* erasing files from an archive somebody else curates is not this command's
+* business: catalog.dta and catalog.info (before 1.15.0), the root dot-files
+* .datalib_catalog.csv and .datalib_scans.csv, and .datalib_cache/ (1.15.0).
+* They are inert and can be removed by hand.
+*===============================================================================
+program define _dtlb_catalog_cachedirs, rclass
+    version 16
+    syntax , root(string)
+
+    * ABSOLUTE, ALWAYS. A relative root is not a library -- it is a library
+    * plus a working directory, and the second half is written down nowhere.
+    * Two different folders both named "mydemo" derive the same cache name and
+    * overwrite each other, and the registry then lists an entry that names
+    * neither. Observed on a live machine: three rows reading "mydemo",
+    * "dlxbrowse" and "dlxshow", none of which existed from where the report
+    * was run.
+    *
+    * Separators are folded here as well, so a Windows-style path and a
+    * forward-slash one are one library rather than two -- the same
+    * normalisation the load-time identity check already applies.
+    local root = subinstr(`"`root'"', "\", "/", .)
+    if !regexm(`"`root'"', "^([A-Za-z]:|//)") {
+        local _pwd = subinstr(`"`c(pwd)'"', "\", "/", .)
+        local root `"`_pwd'/`root'"'
+    }
+    return local root `"`root'"'
+
+    * The library side: the library's own dot-directory. Spelled here rather
+    * than asked of __dtlb_libdir because this routine must not touch the
+    * disk -- the loader calls it on every read -- and the two are held to
+    * agree by the test that scans through one and reads through the other.
+    return local libdir  `"`root'/.datalib"'
+    return local libcsv  `"`root'/.datalib/catalog.csv"'
+    return local libinfo `"`root'/.datalib/scans.csv"'
+
+    * The local side, resolved the same way getuserconfig resolves its own
+    * directory -- same override, same fallback -- so an operator who has moved
+    * one has moved both.
+    local dir : environment DATALIB_CONFIG_DIR
+    if (`"`dir'"'=="") {
+        local home : environment USERPROFILE
+        if (`"`home'"'=="") local home : environment HOME
+        local dir `"`home'/.config"'
+    }
+
+    * A filename made from the root: lowercased, every character that is not a
+    * letter or a digit folded to an underscore, then the length appended so two
+    * roots that differ only in punctuation do not collide.
+    local safe = lower(`"`root'"')
+    local safe = ustrregexra(`"`safe'"', "[^a-z0-9]", "_")
+    if (length("`safe'") > 60) local safe = substr("`safe'", -60, .)
+    local safe "`safe'_`=length(`"`root'"')'"
+
+    return local locdir  `"`dir'/datalib_cache"'
+    return local loccsv  `"`dir'/datalib_cache/`safe'.csv"'
+    return local locinfo `"`dir'/datalib_cache/`safe'.scans.csv"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_logrow : prepend one row to a cumulative CSV log
+*===============================================================================
+* Newest first, so the row describing the cache in force is the first data line
+* of the file -- readable by eye without scrolling, and cheap to read back over
+* SMB because the answer arrives in the first two lines rather than after
+* seeking to the end.
+*
+* The cost of newest-first is that a prepend rewrites the file, so two people
+* rescanning the same library in the same second can lose one entry. The log is
+* a record, not a ledger -- the catalogue it describes is written the same way
+* and carries the same race -- so that is accepted rather than locked against.
+*
+* The history is capped. An uncapped log on a shared archive grows without
+* anyone owning it; keep() rows is a few thousand bytes, and several years of
+* rescans at any plausible rate.
+*
+* OLD ROWS ARE CARRIED DOWN BY COLUMN NAME, NOT BY POSITION (#161). Up to
+* 1.16.1 the old header was discarded and the old rows copied as they were.
+* When the log had been written in an earlier layout, its rows then sat under
+* a header with other columns: a format-1 row (9 fields, with "stata" where
+* "platform" is now and no "root") read under the format-2 header put the
+* vintage count in root and left seconds empty. Seen on a shared library
+* after a rescan on 10 Dec 2026.
+*
+* So each old row is read under the old header when it has that header's
+* number of fields, and under the format-1 layout when it has nine fields and
+* says format 1 -- which also repairs a log that an earlier build already
+* damaged, where format-1 rows sit under the format-2 header. Its values then
+* go to the new columns of the same name; "stata" becomes "platform" as
+* "Stata <n>", and a column the old layout did not have is left empty. A row
+* that fits neither is dropped: a misaligned row is worse than a missing one,
+* because every reader of the log takes its values at their word.
+*===============================================================================
+program define _dtlb_catalog_logrow
+    version 16
+    syntax , file(string) row(string) header(string) [keep(integer 200)]
+
+    * The one earlier layout. Its rows identify themselves: format is 1.
+    local fmt1 "scanned_at,user,host,os,stata,datalib,format,n_vintages,seconds"
+
+    _dtlb_catalog_logsplit, line(`"`header'"')
+    local nh = r(n)
+    forvalues j = 1/`nh' {
+        local h`j' `"`r(f`j')'"'
+    }
+    _dtlb_catalog_logsplit, line(`"`fmt1'"')
+    local na = r(n)
+    local afmt 0
+    forvalues i = 1/`na' {
+        local a`i' `"`r(f`i')'"'
+        if (`"`a`i''"'=="format") local afmt `i'
+    }
+
+    tempfile newlog
+    tempname wh rh
+
+    capture file open `wh' using `"`newlog'"', write text replace
+    if (_rc) exit
+
+    file write `wh' `"`header'"' _n
+    file write `wh' `"`row'"' _n
+
+    local cr = char(13)
+    capture confirm file `"`file'"'
+    if (_rc==0) {
+        capture file open `rh' using `"`file'"', read text
+        if (_rc==0) {
+            local cap = `keep' - 1
+            local k = 0
+            file read `rh' line
+            local eof = r(eof)
+            * The old header, kept this time: it names the old rows' columns.
+            local line : subinstr local line "`cr'" "", all
+            local same = (`"`macval(line)'"' == `"`header'"')
+            _dtlb_catalog_logsplit, line(`"`macval(line)'"')
+            local no = r(n)
+            forvalues i = 1/`no' {
+                local o`i' `"`r(f`i')'"'
+            }
+            if (`eof'==0) {
+                file read `rh' line
+                local eof = r(eof)
+            }
+            while (`eof'==0 & `k' < `cap') {
+                local line : subinstr local line "`cr'" "", all
+                if (trim(`"`macval(line)'"')!="") {
+                    _dtlb_catalog_logsplit, line(`"`macval(line)'"')
+                    local nf = r(n)
+                    forvalues i = 1/`nf' {
+                        local f`i' `"`r(f`i')'"'
+                    }
+                    local how ""
+                    if (`nf'==`no') local how "o"
+                    else if (`nf'==`na' & `afmt'>0) {
+                        if (`"`f`afmt''"'=="1") local how "a"
+                    }
+                    if ("`how'"=="o" & `same') {
+                        file write `wh' `"`macval(line)'"' _n
+                        local k = `k' + 1
+                    }
+                    else if ("`how'"!="") {
+                        local out ""
+                        forvalues j = 1/`nh' {
+                            local v ""
+                            local fromstata ""
+                            forvalues i = 1/`nf' {
+                                if (`"``how'`i''"'==`"`h`j''"') local v `"`macval(f`i')'"'
+                                if (`"``how'`i''"'=="stata") local fromstata `"`macval(f`i')'"'
+                            }
+                            if (`"`h`j''"'=="platform" & `"`v'"'=="" & `"`fromstata'"'!="") {
+                                local v `"Stata `macval(fromstata)'"'
+                            }
+                            if (`j'==1) local out `"`macval(v)'"'
+                            else        local out `"`macval(out)',`macval(v)'"'
+                        }
+                        file write `wh' `"`macval(out)'"' _n
+                        local k = `k' + 1
+                    }
+                }
+                file read `rh' line
+                local eof = r(eof)
+            }
+            file close `rh'
+        }
+    }
+    file close `wh'
+    capture copy `"`newlog'"' `"`file'"', replace
+end
+
+
+*===============================================================================
+* _dtlb_catalog_logsplit : split one line of a scan log into its fields
+*===============================================================================
+* The log is written unquoted, so a split on every comma is exact; empty fields
+* are kept ("a,,b" is three fields, and "a," two). r(n) is the field count,
+* r(f1) ... r(f<n>) the fields.
+*===============================================================================
+program define _dtlb_catalog_logsplit, rclass
+    version 16
+    syntax , [line(string)]
+
+    local rest `"`macval(line)'"'
+    local n 0
+    local more 1
+    while (`more') {
+        local n = `n' + 1
+        local p = strpos(`"`macval(rest)'"', ",")
+        if (`p'==0) {
+            return local f`n' `"`macval(rest)'"'
+            local more 0
+        }
+        else {
+            return local f`n' = substr(`"`macval(rest)'"', 1, `p' - 1)
+            local rest = substr(`"`macval(rest)'"', `p' + 1, .)
+        }
+    }
+    return scalar n = `n'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_save : persist the catalogue beside the library and locally
+*===============================================================================
+* Called only from the scan, so the clock resets exactly when the library was
+* actually re-read. A save that fails is NOT an error: a curated archive is
+* often read-only for the people reading it, and refusing to list a library you
+* cannot write to would be a worse failure than not caching it.
+*
+* WHAT THE SIDECAR RECORDS, AND WHY IT IS NOT A NUMBER
+*
+* Through 1.14.x this file held one integer, a Stata day number. That is not
+* portable, and the failure is silent rather than loud: 24352 means 03 Sep 2026
+* to Stata, whose epoch is 1960-01-01, and 03 Sep 2036 to R and Python, whose
+* epoch is 1970-01-01. Ten years wrong, no error, and a cache-age check built
+* on it in either language would call every catalogue fresh forever. The 3,653
+* days between the two epochs are exactly the bug.
+*
+* It is now ISO 8601 local time, which all three read without being told an
+* epoch. These three are MEASURED, not assumed -- each was run against a file
+* this code wrote:
+*
+*     Stata   date(substr(scanned_at,1,10), "YMD")
+*     Python  datetime.fromisoformat(scanned_at)          -- stdlib, no args
+*     R       as.Date(substr(scanned_at, 1, 10))
+*             as.POSIXct(scanned_at, format="%Y-%m-%dT%H:%M:%S")   for the time
+*
+* NOT the obvious R spelling. A bare as.POSIXct(scanned_at) LOOKS right and is
+* wrong twice over: R does not parse the T separator, so it silently drops the
+* time and keeps midnight, and as.Date() on a POSIXct then converts through
+* UTC, moving a CEST morning back to the PREVIOUS DAY. Measured: a stamp
+* written at 11:05 on 03 Sep read back as 02 Sep, with no warning. That is the
+* same off-by-one-day class of error, and the same silence, that made the
+* Stata day number unusable -- so it is written down rather than rediscovered.
+*
+* The rest of the row answers "who last scanned this, from where, and how big
+* was the result" -- the question anyone sharing an archive asks first when a
+* catalogue looks wrong. All of it comes from c() and costs nothing to collect.
+*===============================================================================
+program define _dtlb_catalog_save, rclass
+    version 16
+    syntax , root(string) [n_versions(integer 0) seconds(string)]
+
+    return scalar saved_lib   = 0
+    return scalar saved_local = 0
+
+    capture frame dtlb_catalog: describe, short
+    if (_rc) exit
+
+    _dtlb_catalog_cachedirs, root(`"`root'"')
+    local root    `"`r(root)'"'
+    local libdir  `"`r(libdir)'"'
+    local libcsv  `"`r(libcsv)'"'
+    local libinfo `"`r(libinfo)'"'
+    local locdir  `"`r(locdir)'"'
+    local loccsv  `"`r(loccsv)'"'
+    local locinfo `"`r(locinfo)'"'
+
+    * ISO 8601, seconds precision, local time. No timezone suffix: the clock is
+    * only ever differenced against today on the machine reading it, and a wrong
+    * offset would be worse than an absent one.
+    local _d = string(date("`c(current_date)'", "DMY"), "%tdCCYY-NN-DD")
+    local _t = substr("`c(current_time)'", 1, 8)
+    local stamp "`_d'T`_t'"
+
+    local n = `n_versions'
+    if (`n'==0) {
+        capture frame dtlb_catalog: quietly count
+        if (_rc==0) local n = r(N)
+    }
+
+    * FORMAT is the catalogue schema version, not the package version. A reader
+    * needs to know whether it can parse the file; the package version is here
+    * for the audit trail, and is the version of THIS file.
+    *
+    * READ, NOT TYPED (#161). This was the constant "1.15.1", and it stayed
+    * there while the file moved on: a rescan with 1.16.1 logged 1.15.1. It is
+    * now read from the stamp of the _dtlb_catalog.ado that is running, the
+    * way _dtlb_load reads datalib.ado's. "unknown" if the stamp cannot be read.
+    local fmt 2
+    local pkg "unknown"
+    capture findfile _dtlb_catalog.ado
+    if (_rc==0) {
+        tempname vh
+        capture file open `vh' using `"`r(fn)'"', read text
+        if (_rc==0) {
+            file read `vh' vline
+            local nread 0
+            while (r(eof)==0 & `nread' < 20) {
+                if (regexm(`"`macval(vline)'"', "^\*! *v?([0-9]+\.[0-9]+\.[0-9]+)")) {
+                    local pkg = regexs(1)
+                    continue, break
+                }
+                file read `vh' vline
+                local nread = `nread' + 1
+            }
+            file close `vh'
+        }
+    }
+
+    * PLATFORM, not "stata". This file is a contract, not a Stata artefact:
+    * an R or Python client that rescans a library writes the same log, and a
+    * column named stata forces it to either lie or leave the field blank.
+    * Name and version together, because "which R" matters as much as "R".
+    *
+    * ROOT is carried so the log identifies the library it describes without
+    * being opened alongside the catalogue. That is what lets datalib config
+    * enumerate every library this installation has ever scanned by reading
+    * two lines per cache file, rather than parsing filenames that were
+    * lowercased and punctuation-folded on the way in and cannot be reversed.
+    local platform "Stata `c(stata_version)'"
+    local header "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds"
+    local row "`stamp',`c(username)',`c(hostname)',`c(os)',`platform',`pkg',`fmt',`root',`n',`seconds'"
+
+    * Create it if it is not there. A library that has never been scanned has
+    * no .datalib yet, and one whose folder was removed by hand should get it
+    * back on the next scan rather than silently stop recording.
+    *
+    * THE ONE CASE THAT CANNOT WORK, and must therefore be said out loud: on a
+    * library whose .datalib is still the legacy marker FILE, a directory of
+    * that name cannot be created. mkdir fails, every write below fails with
+    * it, and the only sign would be a library that never grows a catalogue.
+    * So it is detected, recorded in r(marker_file), and the local mirror
+    * still gets written -- the reader keeps a working cache.
+    *
+    * RECORDED HERE, SAID BY THE CALLER. This routine runs under -capture-,
+    * which suppresses its output entirely, so a display here is written for
+    * nobody; _dtlb_catalog reads the flag back and prints the note. See the
+    * comment at that call.
+    * WRITING A CATALOGUE MUST NOT CREATE A LIBRARY. Creating <root>/.datalib
+    * is precisely what makes _dl_islib call a directory a library, so doing
+    * it unconditionally meant a scan PROMOTED whatever it was pointed at --
+    * permanently, and silently. Measured on a folder holding one text file:
+    * r(islib) was 0 before the scan and 1 after it, and the mirror the scan
+    * also leaves kept the directory in -datalib config, list- as a library
+    * from then on. A mistyped path did not merely fail; it changed what the
+    * directory WAS. (Found on a live machine: C:/Users/<user>/.config was
+    * listed as a library, state "ok", because something had once scanned it.)
+    *
+    * So the folder is created only for a root that is ALREADY a library by
+    * some other test -- named datalib, carrying a marker, or holding the
+    * <CCC>/<CCC>_* structure. A scan records what an archive contains; it
+    * never decides that a directory is one.
+    *
+    * Three shapes, three answers. A dot-DIRECTORY is already there and needs
+    * nothing. A marker FILE cannot become a directory, and that case is
+    * reported rather than converted, because a library this command did not
+    * create is not its to restructure. Anything else is checked before a
+    * folder is written into it.
+    return scalar marker_file   = 0
+    return scalar not_a_library = 0
+    capture __dtlb_libdir, root(`"`root'"')
+    local _layout = cond(_rc, "none", `"`r(layout)'"')
+    if ("`_layout'"=="file") {
+        return scalar marker_file = 1
+    }
+    else if ("`_layout'"!="dir") {
+        capture _dl_islib `"`root'"'
+        if (_rc | r(islib)!=1) return scalar not_a_library = 1
+        else capture mkdir `"`libdir'"'
+    }
+    capture frame dtlb_catalog: export delimited using `"`libcsv'"', replace
+    if (_rc==0) {
+        _dtlb_catalog_logrow, file(`"`libinfo'"') row(`"`row'"') header(`"`header'"')
+        capture confirm file `"`libinfo'"'
+        if (_rc==0) return scalar saved_lib = 1
+    }
+
+    capture mkdir `"`locdir'"'
+    capture frame dtlb_catalog: export delimited using `"`loccsv'"', replace
+    if (_rc==0) {
+        _dtlb_catalog_logrow, file(`"`locinfo'"') row(`"`row'"') header(`"`header'"')
+        capture confirm file `"`locinfo'"'
+        if (_rc==0) return scalar saved_local = 1
+    }
+
+    return local stamp `"`stamp'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_readstamp : first data row of a scan log, or missing
+*===============================================================================
+* Reads two lines and stops. On a network share that is the difference between
+* one round trip and reading the whole log back.
+*===============================================================================
+program define _dtlb_catalog_readstamp, rclass
+    version 16
+    syntax , file(string)
+
+    return local  stamp ""
+    return scalar day = .
+
+    capture confirm file `"`file'"'
+    if (_rc) exit
+
+    tempname fh
+    capture file open `fh' using `"`file'"', read text
+    if (_rc) exit
+    file read `fh' line
+    local eof = r(eof)
+    if (`eof'==0) {
+        file read `fh' line
+        local eof = r(eof)
+    }
+    file close `fh'
+    if (`eof') exit
+
+    * First field, up to the first comma. Plain assignment, never an inline
+    * evaluation -- inline evaluation is terminated by the first closing quote
+    * it meets and returns the leftover text at rc 0, which is how a name
+    * containing an apostrophe cost a day earlier in this package.
+    local _c = strpos(`"`macval(line)'"', ",")
+    if (`_c'>0) local _first = substr(`"`macval(line)'"', 1, `_c'-1)
+    else        local _first `"`macval(line)'"'
+    local _first = trim(`"`_first'"')
+    if (`"`_first'"'=="") exit
+
+    local _day = date(substr(`"`_first'"', 1, 10), "YMD")
+    if (`_day'>=.) exit
+
+    return local  stamp `"`_first'"'
+    return scalar day = `_day'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_load : serve a persisted catalogue, newest authority first
+*===============================================================================
+* ORDER OF TRUST
+*
+*   1. the library copy is authoritative -- it describes the archive and every
+*      reader of that archive shares it
+*   2. the local copy is a mirror, used only when it mirrors the SAME scan
+*   3. neither: the caller scans
+*
+* Only the library LOG is read to decide, never the library catalogue. That is
+* the whole point of the two tiers: the answer arrives in two lines, on a share
+* where reading the catalogue back costs 3.8 seconds, measured.
+*
+* Mirror freshness is compared on the FULL ISO timestamp rather than on a day
+* number, so two scans on the same day are distinguishable. Under 1.14.x they
+* were not, and a mirror written in the morning would be served against an
+* afternoon rescan of the library.
+*
+* THE MIRROR IS VERIFIED, NOT TRUSTED. Its filename is derived from the root,
+* and a derived name can collide. So after loading it, the path column is
+* checked against the root it claims to describe -- the catalogue carries fully
+* qualified paths for every vintage, so it can prove its own identity. A
+* mismatch is discarded rather than shown.
+*===============================================================================
+program define _dtlb_catalog_load, rclass
+    version 16
+    syntax , root(string)
+
+    return scalar loaded   = 0
+    return scalar age_days = .
+    return local  source   ""
+    return local  stamp    ""
+
+    _dtlb_catalog_cachedirs, root(`"`root'"')
+    local libcsv  `"`r(libcsv)'"'
+    local libinfo `"`r(libinfo)'"'
+    local loccsv  `"`r(loccsv)'"'
+    local locinfo `"`r(locinfo)'"'
+
+    _dtlb_catalog_readstamp, file(`"`libinfo'"')
+    local lib_stamp `"`r(stamp)'"'
+    local lib_day = r(day)
+
+    _dtlb_catalog_readstamp, file(`"`locinfo'"')
+    local loc_stamp `"`r(stamp)'"'
+    local loc_day = r(day)
+
+    local want ""
+    local from ""
+    local stamp ""
+    local day = .
+    if (`"`lib_stamp'"'!="" & `"`loc_stamp'"'!="" & `"`loc_stamp'"'==`"`lib_stamp'"') {
+        local want `"`loccsv'"'
+        local from "local mirror"
+        local stamp `"`loc_stamp'"'
+        local day = `loc_day'
+    }
+    else if (`"`lib_stamp'"'!="") {
+        local want `"`libcsv'"'
+        local from "library"
+        local stamp `"`lib_stamp'"'
+        local day = `lib_day'
+    }
+    else if (`"`loc_stamp'"'!="") {
+        * A mirror exists but the library carries no log. Serve it and let the
+        * caller say how old it is: a stated age is honest, a silent stale
+        * answer is not.
+        *
+        * WHY THE TWO CASES ARE SEPARATED. They read identically from here --
+        * no log either way -- but they mean opposite things to the reader. An
+        * unreachable library means the answer describes an archive nobody can
+        * currently see. A reachable library with no log just means nobody who
+        * scanned it could write to it, and the answer is about an archive that
+        * is right there. Reporting the second as the first is a false alarm,
+        * and it fired on every cold scan of a healthy library.
+        local want `"`loccsv'"'
+        mata: st_local("_rootok", strofreal(direxists(st_local("root"))))
+        if ("`_rootok'"=="1") local from "local mirror (library holds no catalogue)"
+        else                  local from "local mirror (library not reachable)"
+        local stamp `"`loc_stamp'"'
+        local day = `loc_day'
+    }
+    if (`"`want'"'=="") exit
+
+    capture confirm file `"`want'"'
+    if (_rc) exit
+
+    capture frame drop dtlb_catalog
+    capture frame create dtlb_catalog
+    * Every column as text, then the two genuinely numeric ones converted back.
+    * Letting import guess would strip a leading zero from a version or a
+    * country code, and encoding() is explicit because this package has already
+    * shipped mojibake once by inheriting the Windows code page.
+    capture frame dtlb_catalog: import delimited using `"`want'"', ///
+        clear varnames(1) stringcols(_all) bindquote(strict)       ///
+        encoding("utf-8") case(preserve)
+    if (_rc) {
+        capture frame drop dtlb_catalog
+        exit
+    }
+    capture frame dtlb_catalog: destring year has_yaml, replace
+
+    * THE CATALOGUE IS A KNOWN RECTANGLE. Keep its own columns and nothing
+    * else, so a CSV carrying an extra one cannot put it into the frame.
+    *
+    * This is not hypothetical. Every frame downstream is copied from this one,
+    * and the country table builds _tagsvy and _one BY FIXED NAME -- so a
+    * catalogue carrying either stops it with rc 110, "variable already
+    * defined", which datalib_countries catches and answers with a tally where
+    * the table should be. Measured: planting a _tagsvy column in the cached
+    * CSV reproduces it exactly.
+    *
+    * A missing column is a different failure and is treated as one: the
+    * catalogue is discarded rather than half-used, and the caller rescans.
+    local _cols country year survey version kind adaptation aversion path ///
+               has_yaml producer license modules library
+    capture frame dtlb_catalog: keep `_cols'
+    if (_rc) {
+        capture frame drop dtlb_catalog
+        exit
+    }
+
+    * ---- prove it describes the library it claims to ----------------------
+    local ok = 0
+    capture frame dtlb_catalog {
+        quietly count
+        if (r(N)>0) {
+            capture confirm variable path
+            if (_rc==0) {
+                * COMPARE NORMALISED, NOT RAW. c(pwd) hands back
+                * C:\GitHub\... while the scan stores c:/GitHub/... , so a
+                * raw strpos fails on a separator and a capital letter that
+                * mean nothing to Windows. Left raw, this rejected every
+                * valid cache reached by a backslash path and rescanned the
+                * library instead -- silently, and at the exact 155-second
+                * cost the cache exists to avoid. Caught by the QA suite,
+                * which reaches the fixture through c(pwd); the hand probe
+                * passed because it had forward slashes typed into it.
+                local p1 = path[1]
+                local _pn = lower(subinstr(`"`p1'"', "\", "/", .))
+                local _rn = lower(subinstr(`"`root'"', "\", "/", .))
+                if (strpos(`"`_pn'"', `"`_rn'"')==1) local ok = 1
+            }
+        }
+        else local ok = 1
+    }
+    if (!`ok') {
+        capture frame drop dtlb_catalog
+        exit
+    }
+
+    return scalar loaded   = 1
+    * Plainly, not as an inline expression. Stata has no C-style ternary, so
+    * the first attempt at this parsed as something else and reported an age of
+    * 1 day for a catalogue written seconds earlier.
+    local _today = date("`c(current_date)'", "DMY")
+    return scalar age_days = `_today' - `day'
+    return local  source   "`from'"
+    return local  stamp    `"`stamp'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_registry : every library this installation has ever scanned
+*===============================================================================
+* THE CACHE DIRECTORY IS ALREADY THE REGISTRY. Every library scanned from this
+* machine leaves a mirror there, so the set of files IS the set of libraries --
+* no second list to write, and none to fall out of step with reality.
+*
+* Read from the LOCAL mirror, never from the libraries themselves. A status
+* command that probes six network shares to tell you what it knows would hang
+* on the first dead one, which is the failure _dtlb_config_state already exists
+* to avoid. Everything here is a local read of two lines per library.
+*
+* The root cannot come from the FILENAME: names are lowercased and
+* punctuation-folded on the way in, and that does not reverse. It comes from
+* the root column inside the log, which is why format 2 records it. A mirror
+* written by format 1 has no root column and is skipped rather than guessed at.
+*
+* Builds a frame rather than returning parallel r() macros: the caller wants to
+* sort and count these, which is what a frame is for.
+*===============================================================================
+program define _dtlb_catalog_registry, rclass
+    version 16
+
+    _dtlb_catalog_cachedirs, root("x")
+    local locdir `"`r(locdir)'"'
+    return local dir `"`locdir'"'
+    return scalar n_libs  = 0
+    return scalar n_files = 0
+
+    capture frame drop dtlb_registry
+    frame create dtlb_registry str244 root str19 scanned_at long n_vintages ///
+        str64 user str64 host str32 platform str16 dlversion
+
+    capture local logs : dir `"`locdir'"' files "*.scans.csv"
+    if (_rc) exit
+    capture local allf : dir `"`locdir'"' files "*"
+    local nf : list sizeof allf
+    return scalar n_files = `nf'
+
+    local n 0
+    foreach f of local logs {
+        tempname fh
+        capture file open `fh' using `"`locdir'/`f'"', read text
+        if (_rc) continue
+        file read `fh' hdr
+        local eof = r(eof)
+        if (`eof'==0) {
+            file read `fh' row
+            local eof = r(eof)
+        }
+        file close `fh'
+        if (`eof') continue
+
+        * Locate columns BY NAME. A reader that counts commas breaks the moment
+        * a column is added, and this format has already gained two.
+        local iroot 0
+        local istamp 0
+        local invin 0
+        local iuser 0
+        local ihost 0
+        local iplat 0
+        local iver 0
+        local k 0
+        local rest `"`macval(hdr)'"'
+        while (`"`rest'"'!="") {
+            local ++k
+            local c = strpos(`"`rest'"', ",")
+            if (`c'>0) {
+                local nm = substr(`"`rest'"', 1, `c'-1)
+                local rest = substr(`"`rest'"', `c'+1, .)
+            }
+            else {
+                local nm `"`rest'"'
+                local rest ""
+            }
+            local nm = trim(`"`nm'"')
+            if ("`nm'"=="root")       local iroot  = `k'
+            if ("`nm'"=="scanned_at") local istamp = `k'
+            if ("`nm'"=="n_vintages") local invin  = `k'
+            if ("`nm'"=="user")       local iuser  = `k'
+            if ("`nm'"=="host")       local ihost  = `k'
+            if ("`nm'"=="platform")   local iplat  = `k'
+            if ("`nm'"=="datalib")    local iver   = `k'
+        }
+        * NO ROOT COLUMN MEANS A FORMAT-1 MIRROR, written before the library
+        * was recorded. It is still identifiable: the catalogue beside it
+        * carries fully qualified paths, and every one sits exactly three
+        * segments below the root -- <root>/<ccc>/<ccc>_<year>_<survey>/
+        * <vintage> -- so the root is that path with three segments removed.
+        *
+        * Recovered rather than skipped, because a library silently ABSENT from
+        * the report is worse than one shown as stale: Z:/datalib vanished with
+        * nothing to say why, and the reason was a format change made hours
+        * earlier on this branch.
+        local recovered 0
+        if (`iroot'==0) {
+            local _cat = subinstr(`"`locdir'/`f'"', ".scans.csv", ".csv", 1)
+            capture confirm file `"`_cat'"'
+            if (_rc) continue
+            tempname ch
+            capture file open `ch' using `"`_cat'"', read text
+            if (_rc) continue
+            file read `ch' chdr
+            local ceof = r(eof)
+            if (`ceof'==0) {
+                file read `ch' crow
+                local ceof = r(eof)
+            }
+            file close `ch'
+            if (`ceof') continue
+            * path is the eighth column, and the only field that can hold a
+            * separator, so it is taken by position rather than by search.
+            local _p ""
+            local k 0
+            local rest `"`macval(crow)'"'
+            while (`"`rest'"'!="" & `k' < 8) {
+                local ++k
+                local c = strpos(`"`rest'"', ",")
+                if (`c'>0) {
+                    local _p = substr(`"`rest'"', 1, `c'-1)
+                    local rest = substr(`"`rest'"', `c'+1, .)
+                }
+                else {
+                    local _p `"`rest'"'
+                    local rest ""
+                }
+            }
+            if (`k' < 8) continue
+            if (`"`_p'"'=="") continue
+            forvalues _s = 1/3 {
+                local _sl = strrpos(`"`_p'"', "/")
+                if (`_sl' > 0) local _p = substr(`"`_p'"', 1, `_sl'-1)
+            }
+            if (`"`_p'"'=="") continue
+            local recovered 1
+            local rroot `"`_p'"'
+        }
+
+        local vroot ""
+        local vstamp ""
+        local vnvin ""
+        local vuser ""
+        local vhost ""
+        local vplat ""
+        local vver ""
+        local k 0
+        local rest `"`macval(row)'"'
+        while (`"`rest'"'!="") {
+            local ++k
+            local c = strpos(`"`rest'"', ",")
+            if (`c'>0) {
+                local val = substr(`"`rest'"', 1, `c'-1)
+                local rest = substr(`"`rest'"', `c'+1, .)
+            }
+            else {
+                local val `"`rest'"'
+                local rest ""
+            }
+            if (`k'==`iroot')  local vroot  `"`val'"'
+            if (`k'==`istamp') local vstamp `"`val'"'
+            if (`k'==`invin')  local vnvin  `"`val'"'
+            if (`k'==`iuser')  local vuser  `"`val'"'
+            if (`k'==`ihost')  local vhost  `"`val'"'
+            if (`k'==`iplat')  local vplat  `"`val'"'
+            if (`k'==`iver')   local vver   `"`val'"'
+        }
+        if (`"`vroot'"'=="" & `recovered') local vroot `"`rroot'"'
+        if (`"`vroot'"'=="") continue
+
+        local ++n
+        frame dtlb_registry {
+            local N = _N + 1
+            set obs `N'
+            replace root       = `"`vroot'"'  in `N'
+            replace scanned_at = `"`vstamp'"' in `N'
+            replace n_vintages = real(`"`vnvin'"') in `N'
+            replace user       = `"`vuser'"'  in `N'
+            replace host       = `"`vhost'"'  in `N'
+            replace platform   = `"`vplat'"'  in `N'
+            replace dlversion  = `"`vver'"'   in `N'
+        }
+    }
+    frame dtlb_registry: sort root
+    return scalar n_libs = `n'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_clearcache : erase the local mirrors, and only those
+*===============================================================================
+* SCOPED DELIBERATELY NARROW. It removes files from the datalib cache directory
+* and nothing else: not the catalogues beside the libraries, which are shared
+* and are not this machine to discard, and not anything outside that one
+* directory. Every file it removes is regenerable by one rescan, which is what
+* makes erasing them a safe thing for a command to offer at all.
+*===============================================================================
+program define _dtlb_catalog_clearcache, rclass
+    version 16
+
+    _dtlb_catalog_cachedirs, root("x")
+    local locdir `"`r(locdir)'"'
+    return local  dir      `"`locdir'"'
+    return scalar n_erased = 0
+
+    capture local allf : dir `"`locdir'"' files "*"
+    if (_rc) exit
+
+    local n 0
+    foreach f of local allf {
+        capture erase `"`locdir'/`f'"'
+        if (_rc==0) local ++n
+    }
+    * The in-memory catalogue described one of the files just erased, so leaving
+    * it loaded would answer from a cache the user asked to be rid of.
+    capture frame drop dtlb_catalog
+    global dtlb_list_root  ""
+    global dtlb_list_stamp ""
+    global dtlb_list_src   ""
+    return scalar n_erased = `n'
 end

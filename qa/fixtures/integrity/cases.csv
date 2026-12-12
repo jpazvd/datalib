@@ -1,0 +1,31 @@
+case_id,command,setup,expected
+INT-01,verify,a library file and its sidecar match the row,ok
+INT-02,verify,one byte of a file changed; size unchanged,changed (full mode); not detected in quick mode
+INT-03,verify,a file whose size differs from its row,changed
+INT-04,verify,a row whose file is gone,missing
+INT-05,verify,a file with no row,not-in-manifest
+INT-06,verify,a file with no sidecar,no-sidecar
+INT-07,verify,a file and its sidecar both rewritten to a new hash; the row unchanged,manifest-mismatch
+INT-08,verify,a file starting with the robocopy /Z header 9b 7a 38 00,changed (robocopy header)
+INT-09,verify,a file whose last 64 KB are zeros,flagged (tail zero)
+INT-10,verify,a library root named in the call does not exist,root-missing
+INT-11,deposit,a new file with the right expected hash,deposited; sidecar and row written; no .part left
+INT-12,deposit,a source whose hash differs from the expected hash,refused; nothing written
+INT-13,deposit,the destination already exists,refused; the existing file untouched
+INT-14,deposit,a source carrying the robocopy header,refused
+INT-15,deposit,the copy is changed between write and re-read,refused; the .part removed
+INT-16,deposit,a run with no apply option,dry run: nothing written
+INT-17,retire,a staged file that matches its row (size and SHA-256 at the start and just before deletion) and whose library copy matches its row and sidecar,removed under apply; listed in the record
+INT-18,retire,a staged file whose library copy differs from its row,kept; reported
+INT-19,retire,a staged file with no manifest row,kept as a process file
+INT-20,retire,a staged file changed after the check and before deletion,kept; reported
+INT-21,retire,a run with no apply option,dry run: nothing deleted
+INT-22,mirror,a file copied to a second store,copied; hash matched on an uncached read; copies entry added
+INT-23,mirror,the copy in the second store differs after copying,refused; the .part removed; the sidecar unchanged
+INT-24,mirror,the file already in the second store with the right hash,kept; not copied again
+INT-25,repair,a damaged file and a source whose hash is independently known,replaced; old file moved out of the library; status verified
+INT-26,repair,a source with no independent hash that passes the structural checks and has the expected size,replaced; old file moved out of the library; status baseline; the source named in verified_against (copy_check) and origin
+INT-27,verify,a file shorter than its copy in another store; no robocopy header; last 64 KB not zero,flagged (size differs from the other store's copy); status damaged once confirmed
+INT-28,verify,a PDF without %%EOF or a zip without its end-of-central-directory record,flagged (format end marker missing)
+INT-29,repair,a source that fails a structural check (robocopy header; zero tail; missing end marker),refused; nothing moved
+INT-30,retire,a staged file whose size or SHA-256 differs from its row (the library copy matches) or changes before deletion,kept; reported
