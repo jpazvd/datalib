@@ -372,8 +372,9 @@ working draft) gives the full rationale.
 ## License
 
 **MIT.** Copyright (c) 2024-2026 João Pedro Azevedo and Minh Cong Nguyen, as
-individuals. The full licence text and the notices below ship with the package
-— see the header of [`datalib.pkg`](datalib.pkg).
+individuals. The full licence text is in [`LICENSE`](LICENSE) and the notices
+below are in [`NOTICE`](NOTICE); a summary of both ships with the package, in
+the header of [`datalib.pkg`](datalib.pkg).
 
 Three things the licence text itself does not say:
 
