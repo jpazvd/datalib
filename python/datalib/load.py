@@ -372,10 +372,13 @@ def _resolve(
     if vaauto and len(avlist) > 1:
         _say(f"Adaptation vintages available: {' '.join(avlist)} -- loaded {va}.")
     elif not adaptation and len(adapts) > 1:
+        # Each adaptation named with its collection and master, in folder
+        # order (master, adaptation, collection): the same words in Stata
+        # and R.
         _say(
             "Adaptation vintages available: "
-            + " ".join(sorted({f"{c}:{format_vintage(m)}:{format_vintage(a)}"
-                               for m, a, c in adapts}))
+            + ", ".join(f"{c} {format_vintage(a)} (master {format_vintage(m)})"
+                        for m, a, c in sorted(adapts))
             + "."
         )
 

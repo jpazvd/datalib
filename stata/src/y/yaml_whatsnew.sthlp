@@ -1,7 +1,8 @@
 {smcl}
-{* *! version 3.0.1  09Dec2026}{...}
+{* *! version 3.0.2  09Dec2026}{...}
 {vieweralsosee "yaml" "help yaml"}{...}
 {vieweralsosee "yaml examples" "help yaml_examples"}{...}
+{viewerjumpto "v3.0.2" "yaml_whatsnew##v302"}{...}
 {viewerjumpto "v3.0.1" "yaml_whatsnew##v301"}{...}
 {viewerjumpto "v3.0.0" "yaml_whatsnew##v300"}{...}
 {viewerjumpto "v2.1.0" "yaml_whatsnew##v210"}{...}
@@ -17,7 +18,7 @@
 {viewerjumpto "v1.4.0" "yaml_whatsnew##v140"}{...}
 {viewerjumpto "v1.3.1" "yaml_whatsnew##v131"}{...}
 {hline}
-{cmd:help yaml what's new}{right:{bf:version 3.0.1}}
+{cmd:help yaml what's new}{right:{bf:version 3.0.2}}
 {hline}
 
 {title:What's New in yaml}
@@ -25,6 +26,24 @@
 {pstd}
 {it:Return to {help yaml:main help file}}
 {p_end}
+
+
+{marker v302}{...}
+{title:Version 3.0.2 (09Dec2026)}
+
+{pstd}
+{bf:A quoted value reads the same wrapped or not} {hline 2} two shapes that
+YAML writers produce were still misread in 3.0.1 (#64). The default parser
+cut a value whose first line ends in an escaped quote ({cmd:''} or
+{cmd:\"}): it took the line for a closed value and read the next line as a
+key, where {opt fastread} and {opt bulk} read on. And in a double-quoted
+value a backslash that ends a line escapes the line break, which is how
+PyYAML wraps such values; all three readers kept the backslashes and added a
+space. Now the two lines join with nothing between them, and an escaped
+space that opens the next line is that space. Every other backslash sequence
+is still kept as written. In a list of mappings a quoted value runs on only
+over lines deeper than its own key, so a value that ends in an escaped quote
+is never joined to the next key of the same item.
 
 
 {marker v301}{...}

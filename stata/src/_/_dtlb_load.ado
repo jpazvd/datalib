@@ -2,7 +2,7 @@
 * _dtlb_load: Data Loading and Processing Utility (formerly _dlw)
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version: 1.17.1      Date: 2026-12-11
+*! Version: 2.0.1       Date: 2026-12-12
 * Description: 
 * This program is designed to facilitate the loading, processing, and 
 * merging of survey data modules across different countries and years. 
@@ -297,8 +297,12 @@ program define _dtlb_load, rclass
                 capture _dtlb_svycheck, path("${datalib}/`ctry'/`ctry'_`year'_`svy'/")
                 local mvlist "`r(mastervintages)'"
                 local avlist "`r(adaptationvintages)'"
+                * The adaptation FOLDERS, kept so the menu can be narrowed to
+                * one master and one collection below without a second scan.
+                local mafiles "`r(masteradaptfiles)'"
                 if (`"`mvlist'"'==".") local mvlist ""
                 if (`"`avlist'"'==".") local avlist ""
+                if (`"`mafiles'"'==".") local mafiles ""
                 * _dtlb_svycheck DOES enumerate the working vintage -- it walks
                 * the folder names, and Windows -dir- lowercases, so it comes
                 * back as "vwrk". Appending unconditionally listed it twice
@@ -487,6 +491,35 @@ program define _dtlb_load, rclass
             local vaauto 0
             local vasrc  ""
             if ("`adaptation'"!="") {
+                * Narrow the menu to THIS master and THIS collection before
+                * taking a default from it. r(adaptationvintages) from
+                * _dtlb_svycheck has one entry per adaptation folder, across
+                * every master and collection, in folder order: a survey with
+                * an HLT v01 and an IPUMS v01 read "v01 v01", and its last word
+                * could be a vintage of another collection -- a folder that
+                * does not exist for this one, so the load failed rc 601 with a
+                * loadable vintage on disk. R and Python always narrowed
+                * (divergence register R2, closed in 2.0.1).
+                if (`"`mafiles'"'!="") {
+                    local _vmU = upper("`vm'")
+                    local _clU = upper("`clct'")
+                    local _avn ""
+                    foreach _d of local mafiles {
+                        local _t = subinstr(upper("`_d'"),"_"," ",.)
+                        if (wordcount("`_t'")==8) & (word("`_t'",4)=="`_vmU'") ///
+                            & (word("`_t'",8)=="`_clU'") {
+                            local _n = real(substr(word("`_t'",6),2,.))
+                            if (`_n'<.) local _avn "`_avn' `_n'"
+                        }
+                    }
+                    local avlist ""
+                    if (trim("`_avn'")!="") {
+                        mata: st_local("_avn", invtokens(strofreal(uniqrows(strtoreal(tokens(st_local("_avn"))')))'))
+                        foreach _n of local _avn {
+                            local avlist = trim("`avlist' v" + string(`_n', "%02.0f"))
+                        }
+                    }
+                }
                 if ("`va'"!="") local vasrc "explicit"
                 if ("`va'"=="") & (`"`avlist'"'!="") {
                     local va = word("`avlist'", -1)
@@ -496,7 +529,7 @@ program define _dtlb_load, rclass
                 if ("`va'"=="") {
                     di as err `"{p}No adaptation vintage found for {bf:`ctry' `year' `svy'}.{p_end}"'
                     di as err `"{p}Looked in: {bf:${datalib}/`ctry'/`ctry'_`year'_`svy'/}{p_end}"'
-                    di as err `"{p}The survey folder holds no adaptation vintage (no {bf:..._vNN_M_vNN_A_}{it:collection}). Load the master instead by dropping {bf:adaptation}, or name a vintage with {bf:va(}{it:NN}{bf:)}.{p_end}"'
+                    di as err `"{p}The survey folder holds no {bf:`clct'} adaptation of master {bf:`vm'} (no {bf:..._`vm'_M_vNN_A_`clct'}). Load the master instead by dropping {bf:adaptation}, name another master with {bf:vm(}{it:NN}{bf:)}, or name a vintage with {bf:va(}{it:NN}{bf:)}.{p_end}"'
                     exit 601
                 }
 
@@ -550,10 +583,39 @@ program define _dtlb_load, rclass
             if (`vaauto') & (wordcount(`"`avlist'"') > 1) {
                 noi di as text `"{p}Adaptation vintages available: {bf:`avlist'} — loaded {bf:`va'}.{p_end}"'
             }
-            else if ("`adaptation'"=="") & (wordcount(`"`avlist'"') > 1) {
+            else if ("`adaptation'"=="") & (wordcount(`"`mafiles'"') > 1) {
                 * Not an adaptation load, so nothing was chosen -- but saying
-                * that adaptations exist is still worth a line.
-                noi di as text `"{p}Adaptation vintages available: {bf:`avlist'}.{p_end}"'
+                * that adaptations exist is still worth a line. Each one named
+                * with its collection and master: a bare list of numbers read
+                * "v01 v01" for an HLT and an IPUMS adaptation, which says
+                * nothing. Same words in R and Python.
+                local _have ""
+                foreach _d of local mafiles {
+                    local _t = subinstr(upper("`_d'"),"_"," ",.)
+                    if (wordcount("`_t'")==8) {
+                        local _one = word("`_t'",8) + " " + lower(word("`_t'",6)) ///
+                            + " (master " + lower(word("`_t'",4)) + ")"
+                        local _have = cond("`_have'"=="", "`_one'", "`_have', `_one'")
+                    }
+                }
+                noi di as text `"{p}Adaptation vintages available: {bf:`_have'}.{p_end}"'
+                * The return carries the distinct vintage numbers, sorted, as
+                * Python's does on a master load.
+                local _avn ""
+                foreach _d of local mafiles {
+                    local _t = subinstr(upper("`_d'"),"_"," ",.)
+                    if (wordcount("`_t'")==8) {
+                        local _n = real(substr(word("`_t'",6),2,.))
+                        if (`_n'<.) local _avn "`_avn' `_n'"
+                    }
+                }
+                local avlist ""
+                if (trim("`_avn'")!="") {
+                    mata: st_local("_avn", invtokens(strofreal(uniqrows(strtoreal(tokens(st_local("_avn"))')))'))
+                    foreach _n of local _avn {
+                        local avlist = trim("`avlist' v" + string(`_n', "%02.0f"))
+                    }
+                }
             }
             return local mastervintages     "`mvlist'"
             return local adaptationvintages "`avlist'"

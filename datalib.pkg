@@ -1,6 +1,6 @@
 v 3
 d datalib. Survey microdata as a versioned asset (IHSN-organized archive)
-d Version 2.0.0
+d Version 2.0.1
 d
 d Commands to read (datalib), deposit (_dtlb_put) and validate (_dtlb_check)
 d survey microdata organized in the datalib / IHSN folder taxonomy, plus the

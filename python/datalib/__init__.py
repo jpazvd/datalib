@@ -69,4 +69,4 @@ __all__ = [
     "FileNotFoundInLibrary", "MergeKeyError", "IntegrityError",
     "ConfigFileNotFound", "UserBlockNotFound", "DatalibRootNotSet",
 ]
-__version__ = "2.0.0"
+__version__ = "2.0.1"

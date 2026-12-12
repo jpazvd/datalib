@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.16.1  20Aug2026}{...}
+{* *! version 2.0.1  12Dec2026}{...}
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_study" "help datalib_study"}{...}
 {vieweralsosee "datalib_browse" "help datalib_browse"}{...}
@@ -12,7 +12,7 @@
 {viewerjumpto "The registry, and what it does not cover" "datalib_list##registry"}{...}
 {viewerjumpto "Examples" "datalib_list##examples"}{...}
 {viewerjumpto "Stored results" "datalib_list##results"}{...}
-{cmd:help datalib_list}{right:Version 1.16.1}
+{cmd:help datalib_list}{right:Version 2.0.1}
 {hline}
 
 {title:Title}
@@ -185,6 +185,11 @@ The bar under the table reports the window and offers the moves:
 {pstd}
 {cmd:[Prev]} and {cmd:[Next]} are links that re-run the command with
 {opt page()} moved and every filter preserved. {opt all} drops the window.
+
+{pstd}
+A {cmd:{c -(}stata{c )-}} link works only while the command it replays is at
+most 253 characters. A long library path and several filters can push one past
+that; such a link shows its label as plain text, rather than raw markup.
 
 {marker registry}{...}
 {title:The registry, and what it does not cover}

@@ -1,7 +1,7 @@
 *******************************************************
 * datalib_study: what one vintage is, and what can be done with it
 * Author: Joao Pedro Azevedo
-*! Version: 1.16.4      Date: <2026-12-10>
+*! Version: 2.0.1       Date: <2026-12-12>
 * The local mirror of -nada study-: same screen, different source. Reads the
 * folder grammar, datalib.yaml and the module declarations. Touches no data.
 *******************************************************
@@ -106,7 +106,8 @@ program define datalib_study, rclass
         if ("`vm'"=="") local vmnum = real("`mlatest'")
         if (`vmnum'>=.) {
             di as err "No master vintage found for `svyfld'."
-            di as err `"Run {stata "datalib vintages, country(`ctry') year(`yr') survey(`svy') root(`root')":datalib vintages} to see what is there."'
+            _dl_slink, cmd(`"datalib vintages, country(`ctry') year(`yr') survey(`svy') root(`root')"') label(datalib vintages)
+            di as err `"Run `s(link)' to see what is there."'
             exit 198
         }
         local vmlab = "v" + string(`vmnum', "%02.0f")
@@ -137,7 +138,8 @@ program define datalib_study, rclass
         if ("`_ok'"!="1") {
             di as err "Vintage not found: `vfld'"
             di as err "under `root'/`ctry'/`svyfld'."
-            di as err `"{stata "datalib vintages, country(`ctry') year(`yr') survey(`svy') root(`root')":See which vintages exist}"'
+            _dl_slink, cmd(`"datalib vintages, country(`ctry') year(`yr') survey(`svy') root(`root')"') label(See which vintages exist)
+            di as err `"`s(link)'"'
             exit 198
         }
 
@@ -500,7 +502,8 @@ program define datalib_study, rclass
             if (`_cnt' < 0) local _val "no `_lab' folder"
             else            local _val "`_cnt' file(s)"
             if (`_cnt' > 0) {
-                local _lnk `"{stata "datalib files, `fcoord' section(`_sec')":`_val'}"'
+                _dl_slink, cmd(`"datalib files, `fcoord' section(`_sec')"') label(`"`_val'"')
+                local _lnk `"`s(link)'"'
                 if (strlen(`"`_lnk'"') + 40 <= 780) local _val `"`_lnk'"'
             }
             noi di as text "      `_lab'" _col(26) as result `"`_val'"'
@@ -532,26 +535,31 @@ program define datalib_study, rclass
         local ex_n 0
         if (`d_Stata' > 0) {
             local ++ex_n
-            local ex`ex_n' `"{stata "datalib files, `fcoord' section(data)":[Data files]}"'
+            _dl_slink, cmd(`"datalib files, `fcoord' section(data)"') label([Data files])
+            local ex`ex_n' `"`s(link)'"'
             local exv`ex_n' "[Data files]"
         }
         if (`n_Doc' > 0) {
             local ++ex_n
-            local ex`ex_n' `"{stata "datalib, `coord' doc":[Documentation]}"'
+            _dl_slink, cmd(`"datalib, `coord' doc"') label([Documentation])
+            local ex`ex_n' `"`s(link)'"'
             local exv`ex_n' "[Documentation]"
         }
         if (`n_Programs' > 0) {
             local ++ex_n
-            local ex`ex_n' `"{stata "datalib, `coord' programs":[Programs]}"'
+            _dl_slink, cmd(`"datalib, `coord' programs"') label([Programs])
+            local ex`ex_n' `"`s(link)'"'
             local exv`ex_n' "[Programs]"
         }
         local ++ex_n
-        local ex`ex_n' `"{stata "datalib vintages, `vcoord'":[Other vintages]}"'
+        _dl_slink, cmd(`"datalib vintages, `vcoord'"') label([Other vintages])
+        local ex`ex_n' `"`s(link)'"'
         local exv`ex_n' "[Other vintages]"
         local ld_n 0
         foreach m of local mods {
             local ++ld_n
-            local ld`ld_n' `"{stata "datalib, `coord' module(`m') clear":[`m']}"'
+            _dl_slink, cmd(`"datalib, `coord' module(`m') clear"') label([`m'])
+            local ld`ld_n' `"`s(link)'"'
             local ldv`ld_n' "[`m']"
         }
         foreach grp in ex ld {
@@ -608,4 +616,38 @@ program define datalib_study, rclass
         return local n_programs "`n_Programs'"
     }
 
+end
+
+*******************************************************
+* _dl_slink (private to this file): a {stata} link, or its bare label where
+* the link cannot render. {stata "cmd":label} renders only while the quoted
+* command is at most 253 characters; at 254 the whole directive prints as raw
+* markup, whatever the label and however short the line (measured on Stata
+* 17 while writing VIEW-65). Every link datalib builds replays the library
+* root, so a long root reaches it. This returns the link when it can render
+* and the label alone when it cannot. It never shortens or rewrites the
+* command: a link that runs something other than what it says would be worse
+* than no link.
+*
+* Kept as a subprogram in datalib_study.ado and datalib_list.ado, identical
+* in both, rather than as its own .ado: -net install- accepts at most 100
+* files in a package and datalib.pkg is at that cap (2.0.1).
+*
+*   _dl_slink , cmd(<command>) label(<label>)
+*   s(link)   the SMCL to print: the link, or the bare label
+*   s(plain)  1 when the label came back bare, 0 when it is a link
+* (sclass, so the caller's r() survives)
+*******************************************************
+program define _dl_slink, sclass
+    version 15
+    syntax , cmd(string) label(string)
+    sreturn clear
+    if (strlen(`"`cmd'"') > 253) {
+        sreturn local link  `"`label'"'
+        sreturn local plain "1"
+    }
+    else {
+        sreturn local link  `"{stata "`cmd'":`label'}"'
+        sreturn local plain "0"
+    }
 end

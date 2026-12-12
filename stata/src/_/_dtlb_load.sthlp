@@ -1,20 +1,20 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.17.1}
-Replace every `_dlw` with `_dtlb_load` (lines 4, 10, 14, 59) and add a note under Description: "{cmd:_dlw} is a deprecated alias that forwards here with a one-time per-session notice; it will be removed in v2.0."
-{right:Date: 2024-08-18}
+{help datalib}{right:Version 2.0.1}
+{right:Date: 2026-12-12}
 {hline}
 
 {title:Title}
 {p2colset 9 24 22 2}{...}
-{p2col :_dlw}{hline 1} Data Loading and Processing Utility.{p_end}
+{p2col :_dtlb_load}{hline 1} Data Loading and Processing Utility.{p_end}
 {p2colreset}{...}
 
 {title:Syntax}
-{p 6 16 2}{cmd:_dlw} [varlist] {cmd:,} {cmd:country(string)} {cmd:year(string)} {cmd:survey(string)} [{cmd:MODule(string)} {cmd:filename(string)} {cmd:MASter} {cmd:adaptation} {cmd:LATest} {cmd:collection(string)} {cmd:harmonization(string)} {cmd:va(string)} {cmd:vm(string)} {cmd:WRK} {cmd:DEBUG} {cmd:data} {cmd:doc} {cmd:programs} {cmd:NOMerge} {cmd:cross(A B)} {cmd:NOWARNing} {cmd:clear}]{p_end}
+{p 6 16 2}{cmd:_dtlb_load} [varlist] {cmd:,} {cmd:country(string)} {cmd:year(string)} {cmd:survey(string)} [{cmd:MODule(string)} {cmd:filename(string)} {cmd:MASter} {cmd:adaptation} {cmd:LATest} {cmd:collection(string)} {cmd:harmonization(string)} {cmd:va(string)} {cmd:vm(string)} {cmd:WRK} {cmd:DEBUG} {cmd:data} {cmd:doc} {cmd:programs} {cmd:NOMerge} {cmd:cross(A B)} {cmd:NOWARNing} {cmd:clear}]{p_end}
 
 {title:Description}
-{pstd}{cmd:_dlw} is designed to facilitate the loading, processing, and merging of survey data modules across different countries and years. The utility provides options to select specific surveys, modules, and collections, with default settings for common use cases. It allows for the navigation of folder structures in the datalib repository and supports handling of master and adaptation files.{p_end}
+{pstd}{cmd:_dtlb_load} is designed to facilitate the loading, processing, and merging of survey data modules across different countries and years. The utility provides options to select specific surveys, modules, and collections, with default settings for common use cases. It allows for the navigation of folder structures in the datalib repository and supports handling of master and adaptation files.{p_end}
+{pstd}{cmd:_dlw} is a deprecated alias that forwards here with a one-time per-session notice.{p_end}
 
 {title:Options}
 {synoptset 27 tabbed}{...}
@@ -30,7 +30,7 @@ Replace every `_dlw` with `_dtlb_load` (lines 4, 10, 14, 59) and add a note unde
 {synopt:{opt LATest}}Indicates that the program should use the latest available survey if the year is not specified.{p_end}
 {synopt:{opt collection(string)}}Specifies the collection name. If not specified, a default collection is used based on the selected survey.{p_end}
 {synopt:{opt harmonization(string)}}Specifies the harmonization method to be applied. This option is optional.{p_end}
-{synopt:{opt va(string)}}Specifies the adaptation vintage. This option is optional and relevant only if {cmd:adaptation} is specified.{p_end}
+{synopt:{opt va(string)}}Specifies the adaptation vintage. This option is optional and relevant only if {cmd:adaptation} is specified. Omitted, the latest adaptation of the chosen master in the chosen collection loads; see {help _dtlb_load##vintres:Vintage resolution}.{p_end}
 {synopt:{opt vm(string)}}Specifies the master vintage. Optional on every load: omitted, the latest master present is chosen and announced. On an adaptation it names the master the adaptation hangs off. See {help _dtlb_load##vintage:Vintage resolution}.{p_end}
 {synopt:{opt DEBUG}}Enables noisy output for debugging purposes. This option is optional.{p_end}
 {synopt:{opt data}}Specifies that the data should be loaded from the specified file.{p_end}
@@ -54,7 +54,7 @@ Replace every `_dlw` with `_dtlb_load` (lines 4, 10, 14, 59) and add a note unde
 {p 8 12}{stata "_dtlb_load , country(XAA) year(2015) survey(XHS) DEBUG"}{p_end}
 
 {title:Saved Results}
-{pstd}{cmd:_dlw} saves the following in {cmd:r()}:{p_end}
+{pstd}{cmd:_dtlb_load} saves the following in {cmd:r()}:{p_end}
 {synoptset 20 tabbed}
 {synopthdr:Results}
 {synoptline}
@@ -124,6 +124,7 @@ load says so in one line:{p_end}
 
 {phang2}{cmd:note: serial is a record counter (each IPUMS file numbers its own rows), not an identifier: never join on it. IPUMS households are identified by sample cluster hhno.}{p_end}
 
+{marker vintres}{...}
 {title:Vintage resolution}
 
 {pstd}{opt vm()} and {opt va()} name the master and adaptation vintage. For {opt vm()},
@@ -136,13 +137,15 @@ records which delivery produced the numbers. A folder named {cmd:{it:..}_vWRK_M}
 never overrides an explicit {opt vm()}; pass {opt wrk} to override deliberately. See
 {helpb datalib##vintages:datalib}.{p_end}
 
+{pstd}With {opt va()} omitted the latest adaptation vintage {bf:of the chosen master in the chosen collection} loads. A survey folder can hold several collections (HLT and IPUMS, say), each numbering its own vintages, and adaptations of several masters; the vintages of the others are never considered. When no master is named, the survey folder holds adaptations of more than one master or collection, and a master loads, one line names each: {cmd:Adaptation vintages available: HLT v01 (master v02), IPUMS v01 (master v02).}{p_end}
+
 {title:Saved results (vintage)}
 
 {synoptset 26 tabbed}{...}
 {synopt:{cmd:r(vintage)}}the vintage actually loaded{p_end}
 {synopt:{cmd:r(vintage_source)}}how it was chosen: {cmd:explicit}, {cmd:latest}, {cmd:wrk-default} or {cmd:wrk-forced}{p_end}
 {synopt:{cmd:r(mastervintages)}}every master vintage in the survey folder, published and working{p_end}
-{synopt:{cmd:r(adaptationvintages)}}every adaptation vintage{p_end}
+{synopt:{cmd:r(adaptationvintages)}}the adaptation vintages of the chosen master in the chosen collection, sorted and without repeats; on a master load, every adaptation vintage in the survey folder{p_end}
 {synoptline}
 
 {pstd}The two lists are populated whenever the corresponding vintage was left to the
