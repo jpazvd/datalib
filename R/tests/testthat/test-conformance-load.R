@@ -246,3 +246,14 @@ test_that("IPUMS births with a person module are refused", {
   expect_match(conditionMessage(e), "bh is one row per birth", fixed = TRUE)
   expect_identical(e$stata_rc, 198L)
 })
+
+test_that("a master load names each adaptation with its collection and master", {
+  # ZWE 2019 MICS holds an HLT v01 and an IPUMS v01 on master v02; Stata used
+  # to print that menu as "v01 v01". Same words in all three legs (2.0.1).
+  msgs <- testthat::capture_messages(
+    datalib_load("ZWE", 2019, "MICS", kind = "master",
+                 root = datalib_test_fixture_root()))
+  expect_true(any(grepl(
+    "Adaptation vintages available: HLT v01 (master v02), IPUMS v01 (master v02).",
+    msgs, fixed = TRUE)))
+})

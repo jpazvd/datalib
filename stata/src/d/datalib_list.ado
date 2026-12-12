@@ -1,7 +1,7 @@
 *******************************************************
 * datalib_list: the library as a table -- four grains, countries by default
 * Author: Joao Pedro Azevedo
-*! Version: 1.16.1      Date: <2026-09-04>
+*! Version: 2.0.1       Date: <2026-12-12>
 * Four views over one scan, with nada's navigation vocabulary: limit(), page(),
 * all. Reads a frame; never touches the caller's data.
 *******************************************************
@@ -745,10 +745,15 @@ program define datalib_list, rclass
             * the earlier answer to an ambiguity that ordering removes at the
             * source.
             local ubtn ""
-            if ("`lastf'"!="") ///
-                local ubtn `"   {stata "`undobase'":[remove last filter]}"' 
+            if ("`lastf'"!="") {
+                _dl_slink, cmd(`"`undobase'"') label([remove last filter])
+                local ubtn `"   `s(link)'"'
+            }
             local cbtn ""
-            if (`nfilters' > 1) local cbtn `"  {stata "`vbase'":[clear all]}"'
+            if (`nfilters' > 1) {
+                _dl_slink, cmd(`"`vbase'"') label([clear all])
+                local cbtn `"  `s(link)'"'
+            }
             noi di as text "  Filtered by:" as result `"`said'"' as text `"`ubtn'`cbtn'"'
             * WHAT THE FILTERS LEFT, next to what they were applied to. The
             * footer carries the same pair, but the footer is where paging
@@ -822,10 +827,21 @@ program define datalib_list, rclass
                 local lrg "`rg'"
                 local lic "`ic'"
                 local lur "`ur'"
-                if ("`rg'"!="") local lrg `"{stata "`bx_region' region(`rg')":`rg'}"'
-                if ("`ic'"!="") local lic `"{stata "`bx_income' income(`ic')":`ic'}"'
-                if ("`ur'"!="") local lur `"{stata "`bx_unicefregion' unicefregion(`ur')":`ur'}"'
-                noi di as text "  " `"{stata "`bdrill' countrycode(`c')":`c'}"' ///
+                if ("`rg'"!="") {
+                    _dl_slink, cmd(`"`bx_region' region(`rg')"') label(`"`rg'"')
+                    local lrg `"`s(link)'"'
+                }
+                if ("`ic'"!="") {
+                    _dl_slink, cmd(`"`bx_income' income(`ic')"') label(`"`ic'"')
+                    local lic `"`s(link)'"'
+                }
+                if ("`ur'"!="") {
+                    _dl_slink, cmd(`"`bx_unicefregion' unicefregion(`ur')"') label(`"`ur'"')
+                    local lur `"`s(link)'"'
+                }
+                _dl_slink, cmd(`"`bdrill' countrycode(`c')"') label(`"`c'"')
+                local lcc `"`s(link)'"'
+                noi di as text "  " `"`lcc'"' ///
                     _col(9) as result `"`nmshort'"' ///
                     _col(41) as text `"`lrg'"' _col(50) `"`lic'"' _col(59) `"`lur'"' ///
                     _col(70) as result %7.0f `ns' _col(80) %8.0f `nv' _col(92) %6.0f `ly'
@@ -923,7 +939,8 @@ program define datalib_list, rclass
                 *      the two ACTIONS stay -- the version count and the study
                 *      identifier. Convenience gives way before function.
                 * ------------------------------------------------------------
-                local lc `"{stata "`bx_countrycode' countrycode(`c')":`c'}"'
+                _dl_slink, cmd(`"`bx_countrycode' countrycode(`c')"') label(`"`c'"')
+                local lc `"`s(link)'"'
                 if (`"`countrycode'"'=="`c'") local lc "`c'"
                 * THE NAME IS NOT A LINK; the code beside it already is. Two
                 * links one space apart, doing the same thing, is two ways to
@@ -937,20 +954,30 @@ program define datalib_list, rclass
                 * table, and this is the same column read a different way.
                 local cnm = substr(`"`cn'"', 1, 20)
                 local lrg "`rg'"
-                if ("`rg'"!="" & `"`region'"'!="`rg'") ///
-                    local lrg `"{stata "`bx_region' region(`rg')":`rg'}"'
+                if ("`rg'"!="" & `"`region'"'!="`rg'") {
+                    _dl_slink, cmd(`"`bx_region' region(`rg')"') label(`"`rg'"')
+                    local lrg `"`s(link)'"'
+                }
                 local lur "`ur'"
-                if ("`ur'"!="" & `"`unicefregion'"'!="`ur'") ///
-                    local lur `"{stata "`bx_unicefregion' unicefregion(`ur')":`ur'}"'
+                if ("`ur'"!="" & `"`unicefregion'"'!="`ur'") {
+                    _dl_slink, cmd(`"`bx_unicefregion' unicefregion(`ur')"') label(`"`ur'"')
+                    local lur `"`s(link)'"'
+                }
                 local lyr "`yr'"
-                if (`"`year'"'!="`yr'") ///
-                    local lyr `"{stata "`bx_year' year(`yr')":`yr'}"'
+                if (`"`year'"'!="`yr'") {
+                    _dl_slink, cmd(`"`bx_year' year(`yr')"') label(`"`yr'"')
+                    local lyr `"`s(link)'"'
+                }
                 local lsv "`sv'"
-                if (`"`surveycode'"'!="`sv'") ///
-                    local lsv `"{stata "`bx_surveycode' surveycode(`sv')":`sv'}"'
+                if (`"`surveycode'"'!="`sv'") {
+                    _dl_slink, cmd(`"`bx_surveycode' surveycode(`sv')"') label(`"`sv'"')
+                    local lsv `"`s(link)'"'
+                }
                 local lkd "`kd'"
-                if (lower(`"`kind'"')!="`kd'") ///
-                    local lkd `"{stata "`bx_kind' kind(`kd')":`kd'}"'
+                if (lower(`"`kind'"')!="`kd'") {
+                    _dl_slink, cmd(`"`bx_kind' kind(`kd')"') label(`"`kd'"')
+                    local lkd `"`s(link)'"'
+                }
                 * EVERY COUNT IS A DOOR TO THE LEVEL BELOW IT. The survey
                 * table's two counts open the product and vintage tables for
                 * that survey; the product table's version count opens the
@@ -966,13 +993,17 @@ program define datalib_list, rclass
                 local lvint ""
                 local lver  ""
                 if ("`survey'"!="") {
-                    local lprod `"{stata "`bprod' countrycode(`c') year(`yr') surveycode(`sv')":`nprod'}"'
-                    local lvint `"{stata "`bvint' countrycode(`c') year(`yr') surveycode(`sv')":`nvint'}"'
+                    _dl_slink, cmd(`"`bprod' countrycode(`c') year(`yr') surveycode(`sv')"') label(`"`nprod'"')
+                    local lprod `"`s(link)'"'
+                    _dl_slink, cmd(`"`bvint' countrycode(`c') year(`yr') surveycode(`sv')"') label(`"`nvint'"')
+                    local lvint `"`s(link)'"'
                 }
                 else if ("`products'"!="") {
-                    local lver `"{stata "`bvint' countrycode(`c') year(`yr') surveycode(`sv')":`nver'}"'
+                    _dl_slink, cmd(`"`bvint' countrycode(`c') year(`yr') surveycode(`sv')"') label(`"`nver'"')
+                    local lver `"`s(link)'"'
                 }
-                local lidno `"{stata "`scmd'":`idno'}"'
+                _dl_slink, cmd(`"`scmd'"') label(`"`idno'"')
+                local lidno `"`s(link)'"'
 
                 * THE BACKSTOP. Everything above is an estimate of what will
                 * fit; this measures it. 780 rather than 825 leaves room for
@@ -1071,10 +1102,16 @@ program define datalib_list, rclass
             if ("`master'"!="")     local base "`base' master"
             if ("`adaptation'"!="") local base "`base' adaptation"
 
-            if (`page' > 1) local prev_link `"{stata "`base' page(`prevpage')":[Prev]}"'
-            else            local prev_link "[Prev]"
-            if (`page' < `npages') local next_link `"{stata "`base' page(`nextpage')":[Next]}"'
-            else                   local next_link "[Next]"
+            local prev_link "[Prev]"
+            if (`page' > 1) {
+                _dl_slink, cmd(`"`base' page(`prevpage')"') label([Prev])
+                local prev_link `"`s(link)'"'
+            }
+            local next_link "[Next]"
+            if (`page' < `npages') {
+                _dl_slink, cmd(`"`base' page(`nextpage')"') label([Next])
+                local next_link `"`s(link)'"'
+            }
 
             * A WINDOW OF PAGE NUMBERS, not the whole range and not just the
             * current one. 38 pages cannot all be listed and printing only
@@ -1091,7 +1128,10 @@ program define datalib_list, rclass
                 else if (`pp' >= `lo' & `pp' <= `hi')   local show = 1
                 if (`show') {
                     if (`pp' == `page') local plist `"`plist' [`pp']"'
-                    else                local plist `"`plist' {stata "`base' page(`pp')":[`pp']}"'
+                    else {
+                        _dl_slink, cmd(`"`base' page(`pp')"') label([`pp'])
+                        local plist `"`plist' `s(link)'"'
+                    }
                 }
                 else if (`pp' == 3 & `lo' > 3)                    local plist `"`plist' .."'
                 else if (`pp' == `hi'+1 & `hi' < `npages'-2)      local plist `"`plist' .."'
@@ -1140,4 +1180,38 @@ program define datalib_list, rclass
         return local n_unregistered = `nreg_missing'
     }
 
+end
+
+*******************************************************
+* _dl_slink (private to this file): a {stata} link, or its bare label where
+* the link cannot render. {stata "cmd":label} renders only while the quoted
+* command is at most 253 characters; at 254 the whole directive prints as raw
+* markup, whatever the label and however short the line (measured on Stata
+* 17 while writing VIEW-65). Every link datalib builds replays the library
+* root, so a long root reaches it. This returns the link when it can render
+* and the label alone when it cannot. It never shortens or rewrites the
+* command: a link that runs something other than what it says would be worse
+* than no link.
+*
+* Kept as a subprogram in datalib_study.ado and datalib_list.ado, identical
+* in both, rather than as its own .ado: -net install- accepts at most 100
+* files in a package and datalib.pkg is at that cap (2.0.1).
+*
+*   _dl_slink , cmd(<command>) label(<label>)
+*   s(link)   the SMCL to print: the link, or the bare label
+*   s(plain)  1 when the label came back bare, 0 when it is a link
+* (sclass, so the caller's r() survives)
+*******************************************************
+program define _dl_slink, sclass
+    version 15
+    syntax , cmd(string) label(string)
+    sreturn clear
+    if (strlen(`"`cmd'"') > 253) {
+        sreturn local link  `"`label'"'
+        sreturn local plain "1"
+    }
+    else {
+        sreturn local link  `"{stata "`cmd'":`label'}"'
+        sreturn local plain "0"
+    }
 end

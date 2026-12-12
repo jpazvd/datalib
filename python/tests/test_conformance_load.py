@@ -212,3 +212,19 @@ def test_ipums_births_with_the_household(fixture_root) -> None:
 def test_ipums_births_with_a_person_module_are_refused(fixture_root) -> None:
     with pytest.raises(InvalidArgumentError, match=r"bh is one row per birth"):
         _ipums(fixture_root, modules=["wm", "bh"], verbose=False)
+
+
+# The adaptation menu on a master load (2.0.1). The fixture's ZWE 2019 MICS
+# holds an HLT v01 and an IPUMS v01 on master v02: Stata used to print that
+# menu as "v01 v01". Every leg now names each adaptation with its collection
+# and master, in the same words (qa/test_det.do DET-09k; R test below).
+MENU_ZWE = ("Adaptation vintages available: HLT v01 (master v02), "
+            "IPUMS v01 (master v02).")
+
+
+def test_master_load_names_each_adaptation(fixture_root, capsys) -> None:
+    df = dl.load(country="ZWE", year=2019, survey="MICS", kind="master",
+                 root=fixture_root)
+    err = [line.strip() for line in capsys.readouterr().err.splitlines()]
+    assert MENU_ZWE in err
+    assert df.attrs["datalib"]["adaptationvintages"] == "v01"

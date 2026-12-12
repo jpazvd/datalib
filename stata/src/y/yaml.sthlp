@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 3.0.1  09Dec2026}{...}
+{* *! version 3.0.2  09Dec2026}{...}
 {vieweralsosee "yaml examples" "help yaml_examples"}{...}
 {vieweralsosee "yaml what's new" "help yaml_whatsnew"}{...}
 {vieweralsosee "" "--"}{...}
@@ -14,7 +14,7 @@
 {viewerjumpto "References" "yaml##references"}{...}
 {viewerjumpto "Author" "yaml##author"}{...}
 {hline}
-{cmd:help yaml}{right:{bf:version 3.0.1}}
+{cmd:help yaml}{right:{bf:version 3.0.2}}
 {hline}
 
 {title:Title}
@@ -183,6 +183,11 @@ on its line runs on to the closing quote, as YAML writers wrap long values:
 every line up to the quote is text, even one with a colon, {cmd:- } or
 {cmd:#}; a line break is read as a space and each blank line as a line break
 (since 3.0.1; before, a continuation line with a colon started a new key).
+In a double-quoted value a backslash that ends a line joins the two lines
+with nothing between them, which is how PyYAML wraps such values, so a value
+reads the same wrapped or not (since 3.0.2). Two backslashes at the line end
+are an escaped backslash, not an escaped line break: both are kept and the
+line break is read as a space.
 
 {pstd}
 {bf:Keys:} by default the canonical parser folds spaces, hyphens and dots in
@@ -1268,8 +1273,19 @@ altered silently rather than refused.
 {bf:Quoted values over several lines} are read in all parse modes. A quote
 that never closes, or is cut off by a line no deeper than its key, is not
 valid YAML; the value is then kept as written, opening quote included, and
-the next lines are read as usual. In a double-quoted value a backslash at
-the end of a line is kept, not read as an escaped line break.
+the next lines are read as usual. A quoted value that opens on the line
+after its key is not read as the value of that key: the key is returned as a
+parent, and a continuation line with a colon is read as a key. If text
+follows the closing quote, such as a comment, the value keeps its quotes and
+that text. A tab next to the line break is kept. In a double-quoted value a
+backslash that ends a line is read as an escaped line break (since 3.0.2),
+also when blanks follow it on the line; every other backslash sequence is
+kept as written. A double-quoted value on one line that ends in a backslash
+({cmd:"data\in\"}) is not valid YAML either, because its last quote is
+escaped. It is read as written when the next line is no deeper than its key;
+if a deeper line with a double quote follows, that line is taken for the
+rest of the value. In a list of mappings the next key of the same item
+counts as no deeper, whatever the space after the dash.
 
 {pstd}
 {cmd:fastread} is the canonical parser written in Mata. It reads the same

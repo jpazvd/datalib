@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.16.4  10Dec2026}{...}
+{* *! version 2.0.1  12Dec2026}{...}
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_browse" "help datalib_browse"}{...}
 {vieweralsosee "datalib_whence" "help datalib_whence"}{...}
@@ -11,7 +11,7 @@
 {viewerjumpto "Empty fields" "datalib_study##empty"}{...}
 {viewerjumpto "Examples" "datalib_study##examples"}{...}
 {viewerjumpto "Stored results" "datalib_study##results"}{...}
-{cmd:help datalib_study}{right:Version 1.16.4}
+{cmd:help datalib_study}{right:Version 2.0.1}
 {hline}
 
 {title:Title}
@@ -153,6 +153,12 @@ holds files; {cmd:[Other vintages]} always.
 they need. Each replays the full command, and Stata stops reading SMCL once one
 line of output passes 825 characters, so a few links go on each line rather
 than all of them on one.
+
+{pstd}
+{bf:A link longer than Stata can run prints as its label.} A {cmd:{c -(}stata{c )-}}
+link works only while the command it replays is at most 253 characters, and a
+long library path can push one past that. Such a link shows its label as
+plain text, rather than raw markup, and the command can still be typed.
 
 {pstd}
 {bf:One field is exempt, and the exception is the rule stated precisely.} The

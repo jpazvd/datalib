@@ -445,6 +445,39 @@ foreach s in 1 01 v01 V01 {
 chk, cond("`spellfail'"=="") ///
     msg("DET-09f all four va() spellings resolve to v01 (failed:`spellfail')")
 
+* DET-09i: the default is taken from THIS collection's vintages only. Add two
+* empty IPUMS adaptation folders beside the HLT ones, on the same master:
+* v01 (the "v01 v01" collision) and v03 (newer than anything HLT has). Before
+* 2.0.1 the menu was one word per adaptation folder, across collections, so
+* it read "v01 v01 v02 v03", the HLT default was its last word, v03, and the
+* load failed rc 601 for a folder ..._v02_M_v03_A_HLT that never existed --
+* with v02 on disk. R and Python always narrowed (divergence register R2).
+local xhs "`lib'/ZZA/ZZA_2015_XHS"
+capture mkdir "`xhs'/ZZA_2015_XHS_v02_M_v01_A_IPUMS"
+capture mkdir "`xhs'/ZZA_2015_XHS_v02_M_v03_A_IPUMS"
+capture datalib, country(ZZA) year(2015) survey(XHS) module(household) ///
+    adaptation collection(hlt) vm(02) clear nomerge
+local rc09i = _rc
+local va09i  "`r(adaptationvintage)'"
+local avl09i "`r(adaptationvintages)'"
+quietly capture summarize hhsize
+local sum09i = cond(`rc09i'==0, r(sum), .)
+chk, cond(`rc09i'==0 & "`va09i'"=="v02" & `sum09i'==454) ///
+    msg("DET-09i HLT default ignores IPUMS vintages (rc `rc09i', va `va09i', hhsize sum `sum09i', 454=v02)")
+chk, cond("`avl09i'"=="v01 v02") ///
+    msg("DET-09j r(adaptationvintages) lists this collection's vintages once each (`avl09i')")
+* A master load lists every adaptation, each with its collection and master,
+* and returns the distinct vintage numbers, sorted -- as Python does.
+capture datalib, country(ZZA) year(2015) survey(XHS) module(household) ///
+    vm(02) clear nomerge
+local rc09k = _rc
+local avl09k "`r(adaptationvintages)'"
+chk, cond(`rc09k'==0 & "`avl09k'"=="v01 v02 v03") ///
+    msg("DET-09k a master load returns the distinct adaptation vintages (rc `rc09k', `avl09k')")
+* Remove the extra folders: DET-09g checks every adaptation folder's stems.
+capture rmdir "`xhs'/ZZA_2015_XHS_v02_M_v01_A_IPUMS"
+capture rmdir "`xhs'/ZZA_2015_XHS_v02_M_v03_A_IPUMS"
+
 * DET-09h: the vWRK/adaptation interaction, named rather than left as a bare
 * "file not found". DET-07d gave this survey a working vintage; vWRK wins the
 * MASTER default, but adaptations are built off published masters, so the folder

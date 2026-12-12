@@ -6,6 +6,77 @@ Commit hashes in the 2026-07-04 entry reference the mirror repo (jpazvd/datalib,
 
 Entries are version-headed from v1.1.0 onwards; the date-headed entries below it are kept as they were written.
 
+## v2.0.1 — 2026-12-12
+
+A patch release: two fixes in Stata, the same note on a master load in all three languages, the R licence field in the form CRAN expects, and the vendored `yaml` at 3.0.2.
+
+### Fixed
+
+- **An adaptation loads from the chosen master and collection (Stata).**
+  With `adaptation` and no `va()`, `_dtlb_load` took the last adaptation
+  vintage it found in the survey folder, across every master and collection.
+  On a survey folder holding two collections (HLT and IPUMS, say) that could
+  be a vintage the chosen collection does not have, and the load stopped with
+  r(601). It now takes the latest adaptation of the chosen master in the
+  chosen collection, as R and Python already did, and `r(adaptationvintages)`
+  lists those vintages, sorted and without repeats. When there are none, the
+  error names the collection and master it looked for. This closes divergence
+  register R2. `_dtlb_load` 2.0.1. QA: `test_det` DET-09i/j/k on a fixture
+  with a second collection's empty adaptation folders; on the code before the
+  change all three fail with r(601).
+- **A master load names each adaptation.** On a survey folder holding
+  adaptations of more than one master or collection, the note read
+  `Adaptation vintages available: v01 v01.` in Stata, and `HLT:v02:v01
+  IPUMS:v02:v01.` in Python. All three languages now print
+  `Adaptation vintages available: HLT v01 (master v02), IPUMS v01 (master v02).`,
+  ordered by master, adaptation and collection, and return the distinct
+  vintage numbers, sorted. QA: `test_conformance_load.py`
+  `test_master_load_names_each_adaptation` and its R twin in
+  `test-conformance-load.R`; DET-09k in Stata.
+- **A link too long to run prints as its label (Stata).** A `{stata}` link
+  runs only while its command is at most 253 characters; past that, Stata
+  prints the whole directive as raw markup. On a library with a long path,
+  `datalib study` (the counts, `[Data files]`, `[Documentation]`,
+  `[Programs]`, `[Other vintages]`, the Load buttons and the error-path
+  vintages link) and `datalib list` (the filter cells, the country drill, the
+  product and vintage links, `[remove last filter]`, `[clear all]` and the
+  page links) did that. Each now shows its label as plain text instead,
+  through a small private helper in each of the two commands (a separate
+  file would have taken the package past the 100 files `net install`
+  accepts). `datalib_study`,
+  `datalib_list` 2.0.1, with a note in each help file. QA: `test_views`
+  VIEW-67a/b at library paths of 100 and 165 characters; on the code before
+  the change both fail, with 6 and 5 lines of raw markup at 165.
+- **The `_dtlb_load` help page is under its own name.** It still documented
+  the command as `_dlw` and carried a stray editing note in its header. It
+  now names `_dtlb_load`, says that `_dlw` is a deprecated alias, and
+  explains how `va()` defaults (help `_dtlb_load` 2.0.1).
+
+### Changed
+
+- **R licence field.** `R/DESCRIPTION` now reads `License: MIT + file
+  LICENSE`, with the two-line `R/LICENSE` that form requires (year and
+  copyright holders). The licence itself is unchanged: MIT, as in the root
+  `LICENSE`.
+- **Vendored `yaml` 3.0.2** (yaml-dev tag `v3.0.2`, commit `3f72a89`). Six
+  files change (`_yaml_fastread`, `_yaml_mataread`, `yaml`, `yaml_read` and
+  the `yaml` and `yaml_whatsnew` help); a quoted value now reads the same
+  whether or not it is wrapped over lines. `qa/vendor_yaml.checksums`
+  regenerated; `test_integration` INT-01b pins 3.0.2.
+- **The package cannot pass 100 files unnoticed.** `net install` reads at
+  most 100 files from a package and installs nothing past that (r(640),
+  "package file too long"); the package is at 100. `scripts/gen_pkg.py` now
+  refuses to write a longer `datalib.pkg`, and `test_pkg_cap.py` checks the
+  committed one.
+
+### Not in the package
+
+- **MICS DDI codebooks (PR #174).** The development repository gains
+  `pipelines/mics/py/mics_ddi.py`, which builds DDI codebooks for MICS
+  surveys from a public NADA catalogue. It is a maintainer tool: neither
+  `net install` nor the public mirror ships it, and its test
+  (`python/tests/test_mics_ddi.py`) skips where `pipelines/` is absent.
+
 ## v2.0.0 — 2026-12-11
 
 A major version because the collection registry changed shape. `collections.yml` is now **contract 2**: it has a `birth` level with `keys_birth`, a line variable for each module, `default_modules` and `record_counters`. A reader written for contract 1 must be updated; datalib's own readers, in Stata, R and Python, accept contract 2 only. IPUMS adaptations also behave differently. They now join on keys that exist in the deposits (`sample cluster hhno` plus each module's line variable, never `serial`). With no `module()`, they load `hh hl` only.

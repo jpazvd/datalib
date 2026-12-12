@@ -25,6 +25,8 @@
 *            links, the latest marks, the 780 ceiling; study without Data/Stata
 *   VIEW-66  a file with a provenance sidecar is followed by a [provenance]
 *            link to it; names, counts and r() unchanged; orphans unlisted
+*   VIEW-67  datalib study and datalib list on long roots: a link whose
+*            command passes 253 characters becomes its bare label
 *
 * WHY A SUITE OF ITS OWN
 *
@@ -2414,6 +2416,62 @@ chk, cond("`i_r_100'"=="1110" & "`i_r_145'"=="1100" & "`i_r_150'"=="1000" & `i_o
     msg("VIEW-65j [programs] goes first, then [doc], then [files]; the name stays (v01_M at 100/145/150: `i_r_100' `i_r_145' `i_r_150'; order `i_ok')")
 chk, cond("`i_r_165'"=="1000" & "`i_a_165'"=="0" & "`i_a_150'"=="1" & `i_nm_165' & `i_raw_165'==0) ///
     msg("VIEW-65k a name whose study command passes 253 is printed plain, not as markup (master `i_r_165', IPUMS linked at 150/165: `i_a_150' `i_a_165', shown `i_nm_165')")
+
+*===============================================================================
+* VIEW-67 -- datalib study and datalib list on long roots (2.0.1)
+*
+* datalib vintages learned the 253-character ceiling in 2.0.0 (65i-k); study
+* and list did not, and printed {stata "...":[Data files]} as raw markup once
+* the root pushed a command past 253. Both now go through a private _dl_slink: a link
+* that cannot render becomes its bare label. At a 100-character root every
+* command fits and the links stay; at 165 a -datalib files- link (it carries
+* root(), master_version(), kind() and section()) and an adaptation's study
+* link from -datalib list- (vm(), va(), collection(), library()) pass 253.
+*===============================================================================
+local s_ok 1
+* The needles open with a brace, built with char(123): a literal { inside a
+* loop body is read as the start of a block, and the loop never closes.
+local n67a = char(123) + `"stata "datalib files,"'
+local n67b = char(123) + `"stata "datalib study, country(ZZV) year(2020) survey(XHS) vm(v01) va(v02) collection(IPUMS)"'
+foreach R in 100 165 {
+    local _n = `R' - strlen("`_vstem'_s`R'/")
+    local llib "`_vstem'_s`R'"
+    capture mkdir "`llib'"
+    local _pp = `_n' * "p"
+    local llib "`llib'/`_pp'"
+    mk65 "`llib'"
+    local s_raw_`R' 0
+    foreach k in "vm(v01)" "vm(v01) va(v01) collection(HLT)" {
+        cap56 datalib study, `vc' `k' library("`llib'")
+        if (strpos("`k'", "va(")==0) {
+            has54 `n67a'
+            local s_lnk_`R' = r(hit)
+        }
+        translate "${v_file54}" "${v_file}", translator(smcl2log) replace
+        raw60
+        local s_raw_`R' = `s_raw_`R'' + r(raw)
+        vhas [Other vintages]
+        if (!`r(hit)') local s_ok 0
+        vhas [Data files]
+        if (!`r(hit)') local s_ok 0
+    }
+    cap56 datalib list, vintages library("`llib'")
+    has54 `n67b'
+    local l_lnk_`R' = r(hit)
+    translate "${v_file54}" "${v_file}", translator(smcl2log) replace
+    raw60
+    local l_raw_`R' = r(raw)
+    vhas `P'_v01_M_v02_A_IPUMS
+    local l_id_`R' = r(hit)
+    mk65 "`llib'" clean
+    capture rmdir "`llib'/.datalib"
+    capture rmdir "`llib'"
+    capture rmdir "`_vstem'_s`R'"
+}
+chk, cond(`s_raw_100'==0 & `s_raw_165'==0 & `s_ok' & `s_lnk_100' & !`s_lnk_165') ///
+    msg("VIEW-67a study: no raw markup on long roots; [Data files] linked at 100, plain at 165 (raw `s_raw_100' `s_raw_165', linked `s_lnk_100' `s_lnk_165', labels `s_ok')")
+chk, cond(`l_raw_100'==0 & `l_raw_165'==0 & `l_id_100' & `l_id_165' & `l_lnk_100' & !`l_lnk_165') ///
+    msg("VIEW-67b list: an adaptation's identifier is linked at 100 and plain at 165, never markup (raw `l_raw_100' `l_raw_165', shown `l_id_100' `l_id_165', linked `l_lnk_100' `l_lnk_165')")
 capture erase "${v_file54}"
 
 mk65 "`vlib'" clean

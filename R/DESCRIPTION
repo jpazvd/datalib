@@ -1,6 +1,6 @@
 Package: datalib
 Title: Access the IHSN-Organized Survey Microdata Archive
-Version: 2.0.0
+Version: 2.0.1
 Authors@R:
     c(person("Joao Pedro", "Azevedo", email = "jpazevedo@unicef.org",
              role = c("aut", "cre"), comment = "UNICEF"),
@@ -11,7 +11,7 @@ Description: Read (dl_get), deposit (dl_put) and validate (dl_check) survey
     (datalib_clone / dl_clone). Mirrors the Stata
     and Python members of the datalib family; option names and values are shared
     across languages (see the taxonomy specification).
-License: MIT
+License: MIT + file LICENSE
 Encoding: UTF-8
 Imports:
     haven,

@@ -277,9 +277,18 @@ dl_load_engine <- function(country, year = NULL, survey = NULL, module = NULL,
   if (vaauto && length(avlist) > 1L) {
     say(sprintf("Adaptation vintages available: %s -- loaded %s.", paste(avlist, collapse = " "), va))
   } else if (!isTRUE(adaptation) && sum(is_a) > 0L) {
-    have <- vapply(parsed[is_a], function(p)
+    # Each adaptation named with its collection and master, in folder order
+    # (master, adaptation, collection): the same words in Stata and Python.
+    pa <- parsed[is_a]
+    ord <- order(vapply(pa, function(p) p$master_version, 0L),
+                 vapply(pa, function(p) p$adaptation_version, 0L),
+                 vapply(pa, function(p) p$collection, ""))
+    have <- vapply(pa[ord], function(p)
       sprintf("%s v%02d (master v%02d)", p$collection, p$adaptation_version, p$master_version), "")
     if (length(have) > 1L) say(sprintf("Adaptation vintages available: %s.", paste(have, collapse = ", ")))
+    # The return carries the distinct vintage numbers, sorted, as Python's
+    # and Stata's do on a master load.
+    avlist <- sprintf("v%02d", sort(unique(vapply(pa, function(p) p$adaptation_version, 0L))))
   }
 
   kind <- if (isTRUE(adaptation)) "adaptation" else "master"

@@ -10,12 +10,13 @@
 *
 * Three facts make this worth its own family, all from stata/src/y/VENDOR_NOTES.md:
 *
-*   1. The pin is to yaml v3.0.1, tag v3.0.1 (commit e11e594) of yaml-dev.
-*      It was v3.0.0 (ce24eaf) on 8 Dec 2026 and, before that, v2.0.0 at
-*      commit e52d59f on the unmerged branch `rr/sj-revision'. 3.0.0 is where
-*      -yaml read, fastread- returns the default parser's layout, which the
-*      catalogue relies on (see _dtlb_catalog); 3.0.1 reads a quoted value
-*      over several lines whole.
+*   1. The pin is to yaml v3.0.2, tag v3.0.2 (commit 3f72a89) of yaml-dev.
+*      It was v3.0.1 (e11e594) on 9 Dec 2026, v3.0.0 (ce24eaf) on 8 Dec and,
+*      before that, v2.0.0 at commit e52d59f on the unmerged branch
+*      `rr/sj-revision'. 3.0.0 is where -yaml read, fastread- returns the
+*      default parser's layout, which the catalogue relies on (see
+*      _dtlb_catalog); 3.0.1 reads a quoted value over several lines whole;
+*      3.0.2 reads it the same wrapped and unwrapped, in all three readers.
 *   2. The 14 vendored .ado files install into the PLUS tree and will COLLIDE
 *      with a user's own -yaml- installation. Whichever resolves first wins.
 *   3. The previous vendoring was taken from wbopendata-dev rather than from
@@ -92,7 +93,7 @@ display as text "{hline 78}"
 capture which yaml
 chk, cond(_rc==0) msg("INT-01a the vendored yaml command resolves")
 
-local pinned "3.0.1"
+local pinned "3.0.2"
 tempname yfh
 local yver ""
 file open `yfh' using "`repo'/stata/src/y/yaml.ado", read text

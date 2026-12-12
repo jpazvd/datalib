@@ -1,6 +1,9 @@
 *******************************************************************************
 *! _yaml_mataread
-*! v 3.0.1   09Dec2026               by Joao Pedro Azevedo (UNICEF)
+*! v 3.0.2   09Dec2026               by Joao Pedro Azevedo (UNICEF)
+*! v3.0.2: in double quotes a backslash that ends a line escapes the line
+*!   break, so a value reads the same wrapped or not; as the canonical
+*!   parser (#64).
 *! v3.0.1: a quoted value over several lines is read whole, as the
 *!   canonical parser reads it (#61).
 *! v2.1.0: parity with the canonical parser for what yaml write 2.1.0 emits:
@@ -70,6 +73,33 @@ real scalar _yaml_m_qopen(string scalar v)
     return(0)
 }
 
+// _yaml_m_qjoin: s + the next line t of a quoted scalar, with nb blank lines in
+// between: one space, or one line break for each blank line. In double
+// quotes a backslash that ends the line escapes the line break: the lines
+// join with nothing between them, and an escaped space that opens the next
+// line is that space. PyYAML wraps a double-quoted value this way, so the
+// value reads the same wrapped or not.
+string scalar _yaml_m_qjoin(string scalar s0, string scalar t0, real scalar nb)
+{
+    string scalar s, t
+    real scalar n, b, k
+
+    s = s0
+    t = t0
+    b = 0
+    if (substr(s, 1, 1) == char(34)) {
+        n = strlen(s)
+        while (b < n - 1 & substr(s, n - b, 1) == char(92)) b++
+    }
+    if (mod(b, 2)) {
+        s = substr(s, 1, strlen(s) - 1)
+        if (substr(t, 1, 2) == char(92) + " ") t = substr(t, 2, .)
+    }
+    else if (nb == 0) s = s + " "
+    for (k = 1; k <= nb; k++) s = s + char(10)
+    return(s + t)
+}
+
 // the quoted scalar v (on a line indented ind), run on over the next lines
 // of fh up to its closing quote and folded as YAML folds it: one space, or
 // one line break for each blank line in between (as the canonical parser,
@@ -80,7 +110,7 @@ real scalar _yaml_m_qopen(string scalar v)
 real scalar _yaml_m_qfold(real scalar fh, string scalar v, real scalar ind)
 {
     string scalar nl, nt, w
-    real scalar nb, k, pos, ni
+    real scalar nb, pos, ni
 
     pos = ftell(fh)
     w = v
@@ -93,9 +123,7 @@ real scalar _yaml_m_qfold(real scalar fh, string scalar v, real scalar ind)
             ni = 0
             while (substr(nl, ni + 1, 1) == " ") ni++
             if (ni <= ind) break
-            if (nb == 0) w = w + " "
-            for (k = 1; k <= nb; k++) w = w + char(10)
-            w = w + nt
+            w = _yaml_m_qjoin(w, nt, nb)
             nb = 0
             if (!_yaml_m_qopen(w)) {
                 v = w

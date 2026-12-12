@@ -1,7 +1,16 @@
 *******************************************************************************
 * yaml_read
-*! v 3.0.1   09Dec2026               by Joao Pedro Azevedo (UNICEF)
+*! v 3.0.2   09Dec2026               by Joao Pedro Azevedo (UNICEF)
 * Read YAML file into Stata (dataset by default, or frame)
+* v3.0.2: a quoted value reads the same wrapped over several lines as on
+*         one line (#64). The test for an open quote comes before the strip
+*         of outer quotes, so a first line that ends in an escaped quote
+*         ('' or \") is no longer taken for a closed value and cut. In
+*         double quotes a backslash that ends a line escapes the line
+*         break: the lines join with nothing between them, as PyYAML wraps
+*         such values. In a list of mappings a quoted value runs on only
+*         over lines deeper than its own key, whatever the space after
+*         the dash.
 * v3.0.1: a quoted value (or list item) that does not close on its line runs
 *         on to the closing quote: every line up to it is text, folded as
 *         YAML folds it, and the quotes are stripped. A continuation line
@@ -509,6 +518,7 @@ program define yaml_read, rclass
         * read with r(132) (#42). stream gives the same result as before.
         mata: _yaml_line("line", "trimmed", "_ln_")
         local indent = `_ln_ind'
+        local _qind = `indent'
         local is_list = `_ln_dash'
         if (`_ln_skip') {
             file read `fh' line
@@ -632,6 +642,11 @@ program define yaml_read, rclass
                 local parent_`n_levels' "`full_key'"
                 local parent_stack "`full_key'"
                 local current_indent = `indent' + 2
+                * The inline key may sit more than two columns in
+                * ("-   key: value"). A quoted value of that key runs on
+                * only over lines deeper than the key itself, so the next
+                * key of the item is never taken for its continuation.
+                mata: _yaml_kcol("trimmed", `indent', "_qind")
                 local indent = `indent' + 2
                 local level = `n_levels'
                 if (`level' > `max_level') local max_level = `level'
@@ -787,11 +802,6 @@ program define yaml_read, rclass
                 * Reset vtype for this new key-value pair
                 local vtype ""
                 
-                * Strip and classify in Mata (_yaml_q, end of this file); no value
-                * is ever expanded into a Stata expression.
-                mata: _yaml_q("value", "_yq_", 1)
-                local was_quoted = `_yq_q'
-
                 * A quoted value that does not close on its line runs on over
                 * the next lines up to the closing quote: every line is text,
                 * whatever it holds (a colon, "- ", "#"), folded as YAML folds
@@ -801,40 +811,43 @@ program define yaml_read, rclass
                 * the file and before a line no deeper than the key; otherwise
                 * the value is kept as written (as before) and the file is
                 * read on from the next line.
+                * This test comes BEFORE the strip below: a first line that
+                * ends in an escaped quote ('' or \") opens and ends with the
+                * same quote character, so the strip would take it for a
+                * closed value and the value would be cut there (#64).
                 local _qjoined = 0
-                if (!`was_quoted' & !`_yq_blk') {
-                    mata: _yaml_qopen("value")
-                    if (`_qo') {
-                        mata: _yaml_set("_qsave", "value")
-                        file seek `fh' query
-                        local _qpos = r(loc)
-                        local _qnb = 0
-                        file read `fh' line
-                        while (r(eof) == 0) {
-                            mata: _yaml_line("line", "next_trim", "_nx_")
-                            if (`_nx_e') local _qnb = `_qnb' + 1
-                            else if (`_nx_ind' <= `indent') continue, break
-                            else {
-                                mata: _yaml_qfold("value", "next_trim", `_qnb')
-                                local _qnb = 0
-                                mata: _yaml_qopen("value")
-                                if (!`_qo') {
-                                    local _qjoined = 1
-                                    continue, break
-                                }
-                            }
-                            file read `fh' line
-                        }
-                        if (`_qjoined') {
-                            mata: _yaml_q("value", "_yq_", 1)
-                            local was_quoted = `_yq_q'
-                        }
+                mata: _yaml_qopen("value")
+                if (`_qo') {
+                    mata: _yaml_set("_qsave", "value")
+                    file seek `fh' query
+                    local _qpos = r(loc)
+                    local _qnb = 0
+                    file read `fh' line
+                    while (r(eof) == 0) {
+                        mata: _yaml_line("line", "next_trim", "_nx_")
+                        if (`_nx_e') local _qnb = `_qnb' + 1
+                        else if (`_nx_ind' <= `_qind') continue, break
                         else {
-                            mata: _yaml_set("value", "_qsave")
-                            file seek `fh' `_qpos'
+                            mata: _yaml_qfold("value", "next_trim", `_qnb')
+                            local _qnb = 0
+                            mata: _yaml_qopen("value")
+                            if (!`_qo') {
+                                local _qjoined = 1
+                                continue, break
+                            }
                         }
+                        file read `fh' line
+                    }
+                    if (!`_qjoined') {
+                        mata: _yaml_set("value", "_qsave")
+                        file seek `fh' `_qpos'
                     }
                 }
+
+                * Strip and classify in Mata (_yaml_q, end of this file); no value
+                * is ever expanded into a Stata expression.
+                mata: _yaml_q("value", "_yq_", 1)
+                local was_quoted = `_yq_q'
 
                 * Block scalar handling (|, >, |-, >-)
                 if ("`blockscalars'" != "" & `_yq_blk') {
@@ -1222,6 +1235,8 @@ capture mata: mata drop _yaml_dsapp()
 capture mata: mata drop _yaml_dqend()
 capture mata: mata drop _yaml_qopen()
 capture mata: mata drop _yaml_qfold()
+capture mata: mata drop _yaml_qjoin()
+capture mata: mata drop _yaml_kcol()
 
 mata:
 
@@ -1432,18 +1447,50 @@ void _yaml_qopen(string scalar macname)
     else st_local("_qo", "0")
 }
 
-// a := a + the next line b of a quoted scalar, folded as YAML folds it: one
-// space, or one line break for each of the nb blank lines in between (#61)
+// a := a + the next line b of a quoted scalar, folded as YAML folds it
+// (_yaml_qjoin), with nb blank lines in between (#61)
 void _yaml_qfold(string scalar a, string scalar b, real scalar nb)
 {
-    string scalar s
-    real scalar k
-
-    s = st_local(a)
-    if (nb == 0) s = s + " "
-    for (k = 1; k <= nb; k++) s = s + char(10)
-    st_local(a, s + st_local(b))
+    st_local(a, _yaml_qjoin(st_local(a), st_local(b), nb))
 }
+
+// _yaml_kcol: the column of the inline key of a "- key: value" item whose
+// dash is at column ind (the trimmed line is in local tname) -> local lname
+void _yaml_kcol(string scalar tname, real scalar ind, string scalar lname)
+{
+    string scalar r
+
+    r = substr(st_local(tname), 2, .)
+    st_local(lname, strofreal(ind + 1 + strlen(r) - strlen(strltrim(r))))
+}
+
+// _yaml_qjoin: s + the next line t of a quoted scalar, with nb blank lines in
+// between: one space, or one line break for each blank line. In double
+// quotes a backslash that ends the line escapes the line break: the lines
+// join with nothing between them, and an escaped space that opens the next
+// line is that space. PyYAML wraps a double-quoted value this way, so the
+// value reads the same wrapped or not.
+string scalar _yaml_qjoin(string scalar s0, string scalar t0, real scalar nb)
+{
+    string scalar s, t
+    real scalar n, b, k
+
+    s = s0
+    t = t0
+    b = 0
+    if (substr(s, 1, 1) == char(34)) {
+        n = strlen(s)
+        while (b < n - 1 & substr(s, n - b, 1) == char(92)) b++
+    }
+    if (mod(b, 2)) {
+        s = substr(s, 1, strlen(s) - 1)
+        if (substr(t, 1, 2) == char(92) + " ") t = substr(t, 2, .)
+    }
+    else if (nb == 0) s = s + " "
+    for (k = 1; k <= nb; k++) s = s + char(10)
+    return(s + t)
+}
+
 
 // A line that opens with a single-quoted key, as yaml write emits for a key
 // that is not a plain scalar ('a: b': value), must be split at the colon

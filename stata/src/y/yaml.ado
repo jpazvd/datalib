@@ -1,7 +1,9 @@
 *******************************************************************************
 * yaml
-*! v 3.0.1   09Dec2026               by Joao Pedro Azevedo (UNICEF)
+*! v 3.0.2   09Dec2026               by Joao Pedro Azevedo (UNICEF)
 * Read and write YAML files in Stata
+* v3.0.2: a quoted value reads the same wrapped over several lines as on
+*         one line, in all three readers (#64)
 * v3.0.1: a quoted value over several lines is read whole by all three
 *         readers (#61)
 * v3.0.0: fastread is the canonical parser in Mata: same variables, keys

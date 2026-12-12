@@ -8,9 +8,10 @@ used by `datalib`'s catalog, registry, and per-survey metadata machinery.
 
 - **Upstream repo:** `https://github.com/jpazvd/yaml-dev`
 - **Upstream path:** `stata/src/y/`
-- **Pinned commit:** `e11e594` (tag `v3.0.1`)
-- **Upstream version:** yaml v3.0.1 (09Dec2026)
-- **Vendored date:** 2026-12-09 (previously v3.0.0 from `ce24eaf`, 2026-12-08; v2.0.0 from `e52d59f`, 2026-07-19)
+- **Pinned commit:** `3f72a89` (tag `v3.0.2`)
+- **Upstream version:** yaml v3.0.2 (stamp 09Dec2026; tagged after 3.0.1, see below)
+- **Vendored date:** 2026-12-12 (previously v3.0.1 from `e11e594`, 2026-12-09; v3.0.0 from `ce24eaf`, 2026-12-08; v2.0.0 from `e52d59f`, 2026-07-19)
+- **3.0.2 re-vendor:** six files differ from 3.0.1 (`_yaml_fastread.ado`, `_yaml_mataread.ado`, `yaml.ado`, `yaml.sthlp`, `yaml_read.ado`, `yaml_whatsnew.sthlp`), copied byte for byte from the tag; the other eleven were checked identical to 3.0.1 first. The fix: a quoted value reads the same wrapped and unwrapped, in all three readers (yaml-dev #64). The `yaml.ado` stamp keeps the date 09Dec2026 upstream.
 - **Upstream license:** see `upstream-README.md`
 
 ### The source changed on 2026-07-19 — and why
