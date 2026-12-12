@@ -1,0 +1,21 @@
+datalib
+Copyright (c) 2024-2026 João Pedro Azevedo and Minh Cong Nguyen
+
+This software is licensed under the MIT License; the full text is in LICENSE.
+The copyright is held by the authors as individuals. These notices are kept
+in a separate file so that LICENSE stays the standard MIT text.
+
+No institutional endorsement. This software is not a product of, nor endorsed
+by, UNICEF or the World Bank Group. Affiliations shown anywhere in this
+repository are for identification only. That the software is used at those
+institutions is a fact about where it runs, not a claim of institutional
+backing.
+
+Provided as is. The software is provided without warranty or support of any
+kind, and with no obligation to maintain, update or assist.
+
+The licence covers the software, not the data. Survey microdata a user places
+into an archive built with this package belongs to the producers who
+collected it and keeps whatever terms they attach. This repository ships no
+real microdata: the only datasets in it are synthetic, generated from fixed
+distributions with a pinned seed.
