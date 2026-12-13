@@ -2,6 +2,7 @@
 ** _dl_require_stage: assert where the library root came from
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.1.0  2026-08-05
 *******************************************************
 * Backs -datalib_root, require()-. A do-file that must run against a named
@@ -38,7 +39,7 @@ program define _dl_require_stage
 
     if (`ok'==0) {
         noi di as err `"{p}The datalib root resolved from stage {bf:`stage'}, but this script requires {bf:`require'}.{p_end}"'
-        noi di as err `"{p}Name the library explicitly — {bf:datalib_root, root(}{it:path}{bf:) set} — or add a {bf:datalib:} key to your configuration block.{p_end}"'
+        noi di as err `"{p}Name the library explicitly — {bf:datalib root, root(}{it:path}{bf:) set} — or add a {bf:datalib:} key to your configuration block.{p_end}"'
         exit 198
     }
 

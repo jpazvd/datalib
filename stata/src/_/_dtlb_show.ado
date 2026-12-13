@@ -1,5 +1,6 @@
 *******************************************************************************
 * _dtlb_show
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.8.0  08Aug2026               by Joao Pedro Azevedo (UNICEF)
 *!                                  and Minh Cong Nguyen (World Bank)
 * Render a catalog frame in the Results window as a LIST, a GRID, or a MATRIX.

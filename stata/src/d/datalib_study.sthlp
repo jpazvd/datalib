@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.0.1  12Dec2026}{...}
+{* *! version 2.1.0  12Dec2026
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_browse" "help datalib_browse"}{...}
 {vieweralsosee "datalib_whence" "help datalib_whence"}{...}
@@ -11,7 +11,7 @@
 {viewerjumpto "Empty fields" "datalib_study##empty"}{...}
 {viewerjumpto "Examples" "datalib_study##examples"}{...}
 {viewerjumpto "Stored results" "datalib_study##results"}{...}
-{cmd:help datalib_study}{right:Version 2.0.1}
+{cmd:help datalib_study}{right:Version 2.1.0}
 {hline}
 
 {title:Title}
@@ -210,6 +210,6 @@ different facts and are acted on differently.
 {title:Also see}
 
 {psee}
-Online: {helpb datalib}, {helpb datalib_browse}, {helpb datalib_whence},
+Online: {helpb datalib}, {helpb datalib_browse:datalib browse}, {helpb datalib_whence:datalib whence},
 {helpb datalib_api}, {helpb nada}
 {p_end}

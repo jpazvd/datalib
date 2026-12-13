@@ -212,12 +212,10 @@ def test_vendored_yaml_subcommands_match_the_commands() -> None:
 def test_python_signature_matches_the_declaration(command: str) -> None:
     """Ordered: Python matches positionally.
 
-    The Python leg does not carry the ``datalib`` name -- its load verb is
-    ``datalib.get`` -- so the declaration is checked against the function the
-    ``python_name`` mapping points at. That mapping is itself part of the
-    divergence this file records.
+    Since 2.1.0 the Python leg carries the ``datalib`` name too: ``datalib()``
+    is the front door, the same function as ``datalib.get`` (test_verbs.py).
     """
-    name = {"datalib": "get"}.get(command, command)
+    name = command
     fn = getattr(dl, name, None)
     assert fn is not None, f"datalib.{name} is declared but not exported"
     actual = list(inspect.signature(fn).parameters)
@@ -231,12 +229,7 @@ def test_r_namespace_exports_the_declared_commands() -> None:
     """Every command with a non-empty R column must be exported from NAMESPACE."""
     ns = (ROOT / "R" / "NAMESPACE").read_text(encoding="utf-8")
     exported = set(re.findall(r"^export\(([^)]+)\)", ns, re.M))
-    # datalib's R counterpart is dl_get, for the same reason as Python's get.
-    wanted = {
-        {"datalib": "dl_get"}.get(c, c)
-        for c, v in COMMANDS.items()
-        if v["r"]
-    }
+    wanted = {c for c, v in COMMANDS.items() if v["r"]}
     missing = sorted(wanted - exported)
     assert not missing, f"declared in surface.yml but not exported from R: {missing}"
 

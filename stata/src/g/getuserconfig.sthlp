@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.2.0}
+{help datalib}{right:Version 2.1.0}
 {cmd:help getuserconfig}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-08-05}
 {hline}
@@ -26,6 +26,10 @@
 publishes that operator's paths. It has no dependencies: the constrained
 two-level schema is parsed natively, so it runs unchanged on locked-down
 machines with no YAML or Python stack.{p_end}
+
+{pstd}It is the routine underneath {helpb datalib_config:datalib config}, which passes
+every option below through unchanged. {cmd:datalib config} is the spelling to
+learn; {cmd:getuserconfig} stays callable for scripts written against it.{p_end}
 
 {pstd}The file is deliberately generic — sibling tools read the same one. Of the
 keys below, {cmd:datalib} is the only one this package uses; the rest are parsed
@@ -71,8 +75,8 @@ configuration.{p_end}
 
 {pstd}Two lines are all the file needs, so writing it by hand is equally fine:{p_end}
 
-{p 8 12}{cmd:. getuserconfig, create root(F:/datalib)}{p_end}
-{p 8 12}{cmd:. getuserconfig, edit}{p_end}
+{p 8 12}{cmd:. datalib config, create root(F:/datalib)}{p_end}
+{p 8 12}{cmd:. datalib config, edit}{p_end}
 
 {pstd}{opt edit} opens the file the reader would have used, and only that: pointed
 at a path with no file, it reports the error rather than quietly creating one.
@@ -143,5 +147,5 @@ sibling tools that expect them.{p_end}
 {title:Also see}
 
 {psee}
-{helpb datalib_root} {helpb datalib_config} {helpb datalib_makelib} {helpb datalib}
+{helpb datalib_root:datalib root} {helpb datalib_config:datalib config} {helpb datalib_makelib:datalib makelib} {helpb datalib}
 {p_end}

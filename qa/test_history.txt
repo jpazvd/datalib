@@ -5746,3 +5746,65 @@ Install:   digest 3d7fb257013aaf450c16bf1501e3e152dd5d97cb9f8751b64c523ba20e4fde
 Result:    GATE GREEN
 Logs:      qa/logs/<suite>.log
 ==============================================================================
+
+==============================================================================
+Test Run:  12 Dec 2026
+Started:   21:04:14
+Ended:     21:06:43
+Duration:  2m 29s
+Branch:    feat/v2.1.0-verbs
+Version:   2.1.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    796
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 84 checks
+  - CATALOG passed 44 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 9 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 37 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest 2c6c2c1158313a0a5d9e733e6b220eaac1b081feeb03a217b2ef5e07e9e39ce2
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  12 Dec 2026
+Started:   22:13:29
+Ended:     22:15:36
+Duration:  2m 7s
+Branch:    feat/v2.1.0-verbs
+Version:   2.1.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    796
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 84 checks
+  - CATALOG passed 44 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 9 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 37 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest e0264f283cc52cd1f8b130655c843bf0bec956a14ccf77496757bfc59924ff22
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================

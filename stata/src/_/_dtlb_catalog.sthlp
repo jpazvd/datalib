@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.16.2  10Dec2026}{...}
+{* *! version 2.1.0  10Dec2026}{...}
 {hline}
 help for {hi:_dtlb_catalog}{right:datalib helpers}
 {hline}
@@ -91,7 +91,7 @@ makes offering it safe at all.
 
 {pstd}
 They are deliberately not the same frame. Consumers that read the local
-catalogue -- {helpb datalib_browse} among them -- reuse whichever frame they
+catalogue -- {helpb datalib_browse:datalib browse} among them -- reuse whichever frame they
 find, so sharing a name meant one remote search could leave a browser
 rendering cloud records as the user's archive, offering load links the local
 loader must refuse. Separate names make that impossible rather than guarded

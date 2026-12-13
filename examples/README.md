@@ -31,9 +31,9 @@ shape rather than reproduce one.
 
 | Example | Language | Shows |
 |---|---|---|
-| [`stata/example_get_put_check.do`](stata/example_get_put_check.do) | Stata | `_dtlb_put` (deposit MASTER + HARMONIZED), `_dtlb_check` (validate), reading back |
+| [`stata/example_get_put_check.do`](stata/example_get_put_check.do) | Stata | `datalib put` (deposit MASTER + HARMONIZED), `datalib check` (validate), reading back |
 | [`python/example_get_put_check.py`](python/example_get_put_check.py) | Python | `datalib.put()`, `datalib.get(latest=True)`, `datalib.check()`, DDI metadata |
-| [`R/example_get_put_check.R`](R/example_get_put_check.R) | R | `dl_put()`, `dl_get()`, `dl_check()` |
+| [`R/example_get_put_check.R`](R/example_get_put_check.R) | R | `datalib_put()`, `datalib_get()`, `datalib_check()` |
 
 ## The idea in one paragraph
 

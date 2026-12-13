@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.12.2  18Aug2026}{...}
+{* *! version 2.1.0  12Dec2026
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_explorer" "help datalib_explorer"}{...}
 {vieweralsosee "datalib_api" "help datalib_api"}{...}
@@ -10,19 +10,23 @@
 {viewerjumpto "Examples" "datalib_index##examples"}{...}
 {viewerjumpto "Variables created" "datalib_index##vars"}{...}
 {viewerjumpto "Stored results" "datalib_index##results"}{...}
-{cmd:help datalib_index}{right:Version 1.12.2}
+{cmd:help datalib_index}{right:Version 2.1.0}
 {hline}
 
 {marker syntax}{...}
 {title:Syntax}
 
 {p 8 17 2}
+{cmd:datalib} {cmd:,} {opt index} [{it:options}]
+
+{p 8 17 2}
 {cmd:datalib_index}
 {cmd:,}
 [{it:options}]
 
-{p 8 17 2}
-{cmd:datalib} {cmd:,} {opt index} [{it:options}]
+{pstd}{cmd:datalib, index} is the spelling to learn; {cmd:datalib_index} is the command
+underneath and stays callable. Through {cmd:datalib}, {opt root()} is spelled
+{opt library()}, as everywhere else on the front door.{p_end}
 
 {synoptset 24 tabbed}{...}
 {synopthdr}
@@ -43,11 +47,11 @@
 {marker description}{...}
 {title:Description}
 
-{pstd} {cmd:datalib_index} walks a subtree recursively and returns it as a {bf:dataset}
--- one row per file, and with {opt dirs} one per folder as well. {cmd:datalib , index}
-is the same command from the legacy option surface.
+{pstd} {cmd:datalib, index} walks a subtree recursively and returns it as a {bf:dataset}
+-- one row per file, and with {opt dirs} one per folder as well. {cmd:datalib_index}
+is the same command under its own name.
 
-{pstd} {bf:Why this is not} {helpb datalib_explorer}{bf:.} {cmd:explorer} answers "what
+{pstd} {bf:Why this is not} {helpb datalib_explorer:datalib, explorer}{bf:.} {cmd:explorer} answers "what
 is in {it:this} folder" and returns it in {cmd:r()}. That is the right shape for
 browsing and the wrong shape for work. Reaching one file five levels down takes five
 separate calls, and what you have at the end is a display rather than something you can
@@ -103,7 +107,7 @@ Progress is printed every 25 folders, and {helpb break:Break} stops the walk.
 {title:Options}
 
 {phang} {opt root(string)} is the tree to walk, defaulting to the {cmd:${datalib}}
-global. As with {helpb datalib_explorer} it applies no library test and does not fold
+global. As with {helpb datalib_explorer:datalib, explorer} it applies no library test and does not fold
 case.
 
 {phang} {opt path(string)} is the subtree to start from, relative to {opt root()}, used
@@ -142,20 +146,20 @@ command refuses rather than discarding your work.
 {title:Examples}
 
 {pstd}One survey, folders and files, measured -- small enough to be quick:{p_end}
-{phang2}{cmd:. datalib_index , root(Z:/_staging_datalib-nut) path("Spain/1975 Vital Statistics") dirs sizes clear}{p_end}
+{phang2}{cmd:. datalib, index library(Z:/_staging_datalib-nut) path("Spain/1975 Vital Statistics") dirs sizes clear}{p_end}
 
 {pstd}What kinds of file does a country hold?{p_end}
-{phang2}{cmd:. datalib_index , root(Z:/_staging_datalib-nut) path(Afghanistan) clear}{p_end}
+{phang2}{cmd:. datalib, index library(Z:/_staging_datalib-nut) path(Afghanistan) clear}{p_end}
 {phang2}{cmd:. tabulate ext , sort}{p_end}
 
 {pstd}Only the Stata datasets, saved for later:{p_end}
-{phang2}{cmd:. datalib_index , path(Brazil) pattern(*.dta) clear saving(brazil_dta) replace}{p_end}
+{phang2}{cmd:. datalib, index path(Brazil) pattern(*.dta) clear saving(brazil_dta) replace}{p_end}
 
 {pstd}Shape before commitment -- two levels only, to see what you are in for:{p_end}
-{phang2}{cmd:. datalib_index , path(India) maxdepth(2) dirs clear}{p_end}
+{phang2}{cmd:. datalib, index path(India) maxdepth(2) dirs clear}{p_end}
 
 {pstd}Which branches have already been renamed to the grammar?{p_end}
-{phang2}{cmd:. datalib_index , path(Brazil) dirs clear}{p_end}
+{phang2}{cmd:. datalib, index path(Brazil) dirs clear}{p_end}
 {phang2}{cmd:. tabulate looks_grammar if is_dir}{p_end}
 
 {marker vars}{...}
@@ -174,7 +178,7 @@ command refuses rather than discarding your work.
 
 {pstd}
 {bf:There are deliberately no country or survey columns.} The reason this command and
-{helpb datalib_explorer} exist at all is that these trees do {it:not} follow the naming
+{helpb datalib_explorer:datalib, explorer} exist at all is that these trees do {it:not} follow the naming
 grammar, so a built-in "component 1 is a country" would smuggle back exactly the
 assumption they were written to avoid. Where a tree {it:does} follow it,
 {cmd:split relpath , parse("/")} is one line and is yours to name.
@@ -211,6 +215,6 @@ and cannot be counted.
 {title:Also see}
 
 {psee}
-Online:  {helpb datalib}, {helpb datalib_explorer}, {helpb datalib_api##files:datalib files},
-{helpb datalib_root}
+Online:  {helpb datalib}, {helpb datalib_explorer:datalib, explorer}, {helpb datalib_api##files:datalib files},
+{helpb datalib_root:datalib root}
 {p_end}

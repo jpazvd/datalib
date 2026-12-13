@@ -1,13 +1,14 @@
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! _dtlb_put v1.11.1  |  datalib  |  deposit a dataset into the IHSN archive
 *!
 *! Generic deposit command: files the dataset in memory (or a `using` file) into
 *! the curated datalib archive following the IHSN taxonomy. This is the write-side
-*! counterpart of `datalib` (read) and `_dtlb_check` (validate), and generalizes the
+*! counterpart of `datalib get` (read) and `datalib check` (validate), and generalizes the
 *! save-into-taxonomy step that `ibge.ado` currently hardcodes for IBGE surveys.
 *!
 *! Cross-language parity (see 00_documentation/taxonomy.md): the canonical options are
 *!   country year survey module collection vm va root original overwrite strict
-*! and are shared with the Python (`datalib.put`) and R (`dl_put`) equivalents.
+*! and are shared with the Python (`datalib.put`) and R (`datalib_put`) equivalents.
 *!
 *! NOT ddi. This header listed it among the canonical options; -syntax- below
 *! does not accept it and this command writes no metadata files. Only the Python
@@ -55,7 +56,7 @@ program define _dtlb_put, rclass
     capture _dl_isdemo `"`path'"'
     if (_rc==0 & r(readonly)==1) {
         di as err `"{p}Refusing to deposit into a read-only library at: `path'{p_end}"'
-        di as err `"{p}Its {bf:.datalib} marker carries {bf:readonly: 1}. Point at your own archive with {bf:root(}{it:path}{bf:)}, or set one for the session with {bf:datalib_root, root(}{it:path}{bf:) set}.{p_end}"'
+        di as err `"{p}Its {bf:.datalib} marker carries {bf:readonly: 1}. Point at your own archive with {bf:root(}{it:path}{bf:)}, or set one for the session with {bf:datalib root, root(}{it:path}{bf:) set}.{p_end}"'
         exit 198
     }
 

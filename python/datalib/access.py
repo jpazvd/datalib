@@ -146,7 +146,7 @@ def check(root=None, country=None, survey=None):
     """Validate the archive; return a list of violation strings ([] == conformant).
 
     Enforces the IHSN skeleton and MASTER (_M) vs HARMONIZED (_A_) separation.
-    Mirrors the Stata command ``_dtlb_check``.
+    Mirrors the Stata command ``datalib check`` (``_dtlb_check``).
     """
     root = get_root(root)
     viol = []

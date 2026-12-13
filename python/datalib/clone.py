@@ -4,7 +4,7 @@ A research project keeps a LOCAL copy of the library files it reads. The
 protocol is: use the local copy if it is there, otherwise copy it from the
 library; either way the file must match the checksum the library records for
 it before it is used. ``clone`` is that protocol, and the same verb in Stata
-(``datalib clone``) and R (``datalib_clone()`` / ``dl_clone()``), with the same
+(``datalib clone``) and R (``datalib_clone()``), with the same
 option names and values.
 
 WHERE THE REFERENCE CHECKSUM COMES FROM

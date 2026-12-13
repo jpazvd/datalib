@@ -2,6 +2,7 @@
 * datalib_root: library-root resolver
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.12.0  2026-09-07
 *******************************************************
 * Resolves the datalib library root. Two mechanisms, deliberately separate:
@@ -134,12 +135,12 @@ program define datalib_root, rclass
             *   rc   0 with an empty datalib: key
             if (`cfg_rc'==459) {
                 noi di as err `"{p}A configuration file was found, but it has no block for user '`c(username)''.{p_end}"'
-                noi di as err `"{p}Name the library for one call with {bf:datalib, library(}{it:path}{bf:)}, or for the session with {bf:datalib_root, root(}{it:path}{bf:) set}. To make it permanent, {bf:getuserconfig, create root(}{it:path}{bf:)} (template: config/user_config.yml).{p_end}"'
+                noi di as err `"{p}Name the library for one call with {bf:datalib, library(}{it:path}{bf:)}, or for the session with {bf:datalib root, root(}{it:path}{bf:) set}. To make it permanent, {bf:datalib config, create root(}{it:path}{bf:)} (template: config/user_config.yml).{p_end}"'
                 exit 198
             }
             if (`cfg_rc'==0 & `"`cfg_root'"'=="") {
                 noi di as err `"{p}Configuration read from `cfg_file', but your block carries no {bf:datalib:} key (or it is empty).{p_end}"'
-                noi di as err `"{p}Add {bf:datalib: }{it:path-to-your-library}{bf: } to that block, or name the library for one call with {bf:datalib, library(}{it:path}{bf:)} — or for the session with {bf:datalib_root, root(}{it:path}{bf:) set}.{p_end}"'
+                noi di as err `"{p}Add {bf:datalib: }{it:path-to-your-library}{bf: } to that block, or name the library for one call with {bf:datalib, library(}{it:path}{bf:)} — or for the session with {bf:datalib root, root(}{it:path}{bf:) set}.{p_end}"'
                 exit 198
             }
         }
@@ -239,7 +240,7 @@ program define datalib_root, rclass
                 }
 
                 if (`badexists'==1) noi di as err `"{p}That directory exists but does not look like a library (no {bf:datalib} folder inside it, no country folders, no {bf:.datalib} marker).{p_end}"'
-                noi di as err `"{p}Name it for one call with {bf:datalib, library(}{it:path}{bf:)}, or for the session with {bf:datalib_root, root(}{it:path}{bf:) set}.{p_end}"'
+                noi di as err `"{p}Name it for one call with {bf:datalib, library(}{it:path}{bf:)}, or for the session with {bf:datalib root, root(}{it:path}{bf:) set}.{p_end}"'
                 exit 198
             }
         }
@@ -345,9 +346,9 @@ program define datalib_root, rclass
             if (`searched'==1) {
                 noi di as err `"{p}No datalib library found: nothing is configured, and no library was discovered near the working directory or in your home directory.{p_end}"'
             }
-            noi di as err `"{p}Set a library root with {bf:datalib_root, root(}{it:path}{bf:) set}, the {bf:datalib} global, or the {bf:DATALIB_ROOT} environment variable — or write one with {bf:getuserconfig, create root(}{it:path}{bf:)}, which creates {bf:user_config.yml} and the block for your username.{p_end}"'
+            noi di as err `"{p}Set a library root with {bf:datalib root, root(}{it:path}{bf:) set}, the {bf:datalib} global, or the {bf:DATALIB_ROOT} environment variable — or write one with {bf:datalib config, create root(}{it:path}{bf:)}, which creates {bf:user_config.yml} and the block for your username.{p_end}"'
             if (`searched'==1) {
-                noi di as err `"{p}To try the package without an archive, build a synthetic one: {bf:datalib_makelib, families(demo)}. It writes a complete library you can point at, and this command will find it afterwards.{p_end}"'
+                noi di as err `"{p}To try the package without an archive, build a synthetic one: {bf:datalib makelib, families(demo)}. It writes a complete library you can point at, and this command will find it afterwards.{p_end}"'
             }
             exit 198
         }
@@ -357,10 +358,10 @@ program define datalib_root, rclass
         * knowing which library they are about to read unless it is said.
         if ("`quietly'"=="") {
             if ("`fstage'"=="discovered") {
-                noi di as txt `"{p}datalib: no library configured; discovered one at {bf:`found'}. Set {bf:datalib_root, root(}{it:path}{bf:) set} to pin a different one.{p_end}"'
+                noi di as txt `"{p}datalib: no library configured; discovered one at {bf:`found'}. Set {bf:datalib root, root(}{it:path}{bf:) set} to pin a different one.{p_end}"'
             }
             if ("`fstage'"=="demo") {
-                noi di as txt `"{p}datalib: no library configured; using the synthetic DEMO library at {bf:`found'}. Every value in it is generated — do not read a result off it. Set {bf:datalib_root, root(}{it:path}{bf:) set} to use your own archive.{p_end}"'
+                noi di as txt `"{p}datalib: no library configured; using the synthetic DEMO library at {bf:`found'}. Every value in it is generated — do not read a result off it. Set {bf:datalib root, root(}{it:path}{bf:) set} to use your own archive.{p_end}"'
                 noi di as txt `"{p}Nothing is deposited here by accident: this stage does not fill the {bf:datalib} global, so a write with no explicit {bf:root()} fails rather than landing in the demo.{p_end}"'
             }
         }

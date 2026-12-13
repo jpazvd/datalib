@@ -1,13 +1,13 @@
 {smcl}
-{* *! version 1.12.0  datalib / UNICEF}{...}
+{* *! version 2.1.0  datalib / UNICEF}{...}
 {title:Title}
 
-{p 4 8}{bf:_dtlb_check} {hline 2} Validate a datalib archive against the IHSN folder template and enforce MASTER / HARMONIZED separation{p_end}
+{p 4 8}{bf:datalib check} {hline 2} Validate a datalib archive against the IHSN folder template and enforce MASTER / HARMONIZED separation{p_end}
 
 
 {title:Syntax}
 
-{p 8 16}{cmd:_dtlb_check}{cmd:,} {cmdab:p:ath(}{it:string}{cmd:)}
+{p 8 16}{cmd:datalib check}{cmd:,} {cmdab:p:ath(}{it:string}{cmd:)}
 [{cmdab:c:ountry(}{it:string}{cmd:)}
 {cmdab:s:urvey(}{it:string}{cmd:)}
 {cmd:strict}]
@@ -15,7 +15,7 @@
 
 {title:Description}
 
-{p 4 4}{cmd:_dtlb_check} scans a datalib root (the curated IHSN archive, e.g.
+{p 4 4}{cmd:datalib check} scans a datalib root (the curated IHSN archive, e.g.
 {cmd:F:/datalib}) and checks every survey folder against the IHSN / World Bank
 Microdata Library template created by {help _dtlb_mkdir:_dtlb_mkdir}:{p_end}
 
@@ -47,9 +47,9 @@ non-harmonized file inside a {cmd:_A_} folder). Matching is case-insensitive.{p_
 
 {title:Examples}
 
-{p 8 8}{cmd:. _dtlb_check , path("F:/datalib")}{p_end}
-{p 8 8}{cmd:. _dtlb_check , path("F:/datalib") country(XAA)}{p_end}
-{p 8 8}{cmd:. _dtlb_check , path("F:/datalib") strict}{p_end}
+{p 8 8}{cmd:. datalib check , path("F:/datalib")}{p_end}
+{p 8 8}{cmd:. datalib check , path("F:/datalib") country(XAA)}{p_end}
+{p 8 8}{cmd:. datalib check , path("F:/datalib") strict}{p_end}
 
 
 {title:Also see}

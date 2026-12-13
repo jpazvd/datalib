@@ -2,7 +2,7 @@
 * _dtlb_load: Data Loading and Processing Utility (formerly _dlw)
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version: 2.0.1       Date: 2026-12-12
+*! Version: 2.1.0       Date: 2026-12-12
 * Description: 
 * This program is designed to facilitate the loading, processing, and 
 * merging of survey data modules across different countries and years. 
@@ -430,7 +430,7 @@ program define _dtlb_load, rclass
             if ("`vm'"=="") {
                 di as err `"{p}No vintage found for {bf:`ctry' `year' `svy'}.{p_end}"'
                 di as err `"{p}Looked in: {bf:${datalib}/`ctry'/`ctry'_`year'_`svy'/}{p_end}"'
-                di as err `"{p}The survey folder holds no master vintage (no {bf:..._vNN_M} and no {bf:..._vWRK_M}) and no adaptation. Check the library root with {bf:datalib_root}, or name a vintage with {bf:vm(}{it:NN}{bf:)}.{p_end}"'
+                di as err `"{p}The survey folder holds no master vintage (no {bf:..._vNN_M} and no {bf:..._vWRK_M}) and no adaptation. Check the library root with {bf:datalib root}, or name a vintage with {bf:vm(}{it:NN}{bf:)}.{p_end}"'
                 exit 601
             }
             if ("`vm'"!="") {

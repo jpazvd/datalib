@@ -2,6 +2,7 @@
 * datalib_config: read the operator's datalib configuration
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.15.5  2026-11-22  the scratch-library note agrees in number: "1 ... is", "n ... are"
 *******************************************************
 * Mostly an alias for -getuserconfig-, under the datalib_* name used by the R
@@ -372,10 +373,10 @@ program define _dtlb_config_list, rclass
             * session command stays clickable because setting a global to a
             * placeholder costs nothing and is undone by the next call.
             di as text "    no datalib root in either file above"
-            di as text "    to keep one:  {bf:getuserconfig, create root(}{it:path}{bf:)}" ///
+            di as text "    to keep one:  {bf:datalib config, create root(}{it:path}{bf:)}" ///
                 "   writes it into your block"
             di as text "    for this session only:  " ///
-                `"{stata "datalib_root, root(path) set":datalib_root, root(}{it:path}{bf:) set}"'
+                `"{stata "datalib root, root(path) set":datalib root, root(}{it:path}{bf:) set}"'
         }
     }
 
@@ -527,7 +528,7 @@ program define _dtlb_config_list, rclass
 
     if (`nlib'==0) {
         di as text "  none yet. Set one with " ///
-            `"{stata "datalib_root, root(path) set":datalib_root, root(}{it:path}{bf:) set}"' ///
+            `"{stata "datalib root, root(path) set":datalib root, root(}{it:path}{bf:) set}"' ///
             as text ", or build a practice"
         di as text "  library with " `"{stata "datalib makelib, families(demo)":datalib makelib, families(demo)}"' as text "."
     }

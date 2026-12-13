@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.15.3}
+{help datalib}{right:Version 2.1.0}
 {cmd:help datalib_makelib}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-08-15}
 {hline}
@@ -11,11 +11,11 @@
 {p2colreset}{...}
 
 {title:Syntax}
-{p 6 16 2}{cmd:datalib_makelib} [{cmd:,} {opt path(dir)} {opt fam:ilies(list)}
+{p 6 16 2}{cmd:datalib makelib} [{cmd:,} {opt path(dir)} {opt fam:ilies(list)}
 {opt count:ries(list)} {opt seed(#)} {opt replace} {opt quiet:ly}]{p_end}
 
 {title:Description}
-{pstd}{cmd:datalib_makelib} writes a complete datalib library at a path you
+{pstd}{cmd:datalib makelib} writes a complete datalib library at a path you
 choose: the IHSN folder grammar, master and adaptation vintages, labelled Stata
 datasets, the original delivery, documentation, programs, and a
 {cmd:datalib.yaml} per vintage. Every value in it is synthetic — drawn from
@@ -35,9 +35,9 @@ and depositing into it is the point.{p_end}
 
 {title:Options} {synoptset 24 tabbed}{...}
 {synopthdr:Options} {synoptline}
-{synopt:{opt path(dir)}}Where to build. Default {cmd:datalib} in the working directory — which is also the first place {helpb datalib_root} looks when nothing is configured.{p_end}
+{synopt:{opt path(dir)}}Where to build. Default {cmd:datalib} in the working directory — which is also the first place {helpb datalib_root:datalib root} looks when nothing is configured.{p_end}
 {synopt:{opt families(list)}}{it:qa} builds the complete factorial — 3 countries x 2 years x 2 surveys, each with 2 master and 2 adaptation vintages (48 vintages). Every dimension has two members, so "latest" has a wrong answer available and a checker that always returns the only item present fails instead of coinciding. Used by qa/test_det.do.{p_end}
-{synopt:}Which survey shapes to generate. Default {cmd:generic}. {cmd:demo} builds a fictional library with linked module hierarchies: four countries from the ISO 3166-1 user-assigned ranges -- {cmd:QMA} Ruritania, {cmd:XAA} Arcadia, {cmd:XBB} Borduria, {cmd:ZZA} Syldavia -- across five surveys and eight vintages. {cmd:XHS} is a household survey (household + roster); {cmd:XSA} is a school assessment four levels deep (school + classroom + teacher + student, teacher and student being siblings, so asking for both is many-to-many); {cmd:XLF} is a labour force survey. Each module declares its own keys in {cmd:module_schema:} in {cmd:datalib.yaml} and in the {cmd:_dta} characteristics, so {cmd:datalib} plans the merge from the data rather than from a table. The four countries are registered in {cmd:stata/src/registry/countries.yaml} with region, income group and UNICEF region, so a demo library fills those columns and {helpb datalib_list}'s {opt region()}, {opt income()} and {opt unicefregion()} filters can be exercised on it.{p_end}
+{synopt:}Which survey shapes to generate. Default {cmd:generic}. {cmd:demo} builds a fictional library with linked module hierarchies: four countries from the ISO 3166-1 user-assigned ranges -- {cmd:QMA} Ruritania, {cmd:XAA} Arcadia, {cmd:XBB} Borduria, {cmd:ZZA} Syldavia -- across five surveys and eight vintages. {cmd:XHS} is a household survey (household + roster); {cmd:XSA} is a school assessment four levels deep (school + classroom + teacher + student, teacher and student being siblings, so asking for both is many-to-many); {cmd:XLF} is a labour force survey. Each module declares its own keys in {cmd:module_schema:} in {cmd:datalib.yaml} and in the {cmd:_dta} characteristics, so {cmd:datalib} plans the merge from the data rather than from a table. The four countries are registered in {cmd:stata/src/registry/countries.yaml} with region, income group and UNICEF region, so a demo library fills those columns and {helpb datalib_list:datalib list}'s {opt region()}, {opt income()} and {opt unicefregion()} filters can be exercised on it.{p_end}
 {synopt:{opt countries(list)}}ISO3 codes. Its first entry is also the country used by every named family ({cmd:pnad}, {cmd:mics}, ...); the full list is used by the {cmd:generic} family. Default
 {cmd:ZZA ZZB} — the ISO 3166-1 user-assigned range, so a generated library
 cannot be mistaken for a real archive and a request for a real survey fails as
@@ -88,13 +88,13 @@ builder.{p_end}
 
 {title:Examples}
 {p 6 16 2}Build a library to try the package against:{p_end}
-{p 8 12}{stata "datalib_makelib"}{p_end}
+{p 8 12}{stata "datalib makelib"}{p_end}
 
 {p 6 16 2}Build the fictional demo library, with the linked module hierarchies and the four registered demo countries:{p_end}
-{p 8 12}{stata "datalib_makelib, families(demo) path(mydemo)"}{p_end}
+{p 8 12}{stata "datalib makelib, families(demo) path(mydemo)"}{p_end}
 
 {p 6 16 2}Generate several documented survey shapes at once:{p_end}
-{p 8 12}{stata "datalib_makelib, families(\"pnad mics dhs\") path(mydemo) replace"}{p_end}
+{p 8 12}{stata "datalib makelib, families(\"pnad mics dhs\") path(mydemo) replace"}{p_end}
 
 {title:Saved Results}
 {synoptset 20 tabbed}
@@ -116,5 +116,5 @@ microdata deposited into one is a different matter -- see
 {title:Also see}
 
 {psee}
-{helpb datalib} {helpb datalib_root} {helpb _dtlb_put} {helpb _dtlb_check} {helpb _dtlb_catalog}
+{helpb datalib} {helpb datalib_root:datalib root} {helpb _dtlb_put:datalib put} {helpb _dtlb_check:datalib check} {helpb _dtlb_catalog}
 {p_end}

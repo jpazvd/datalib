@@ -1,6 +1,7 @@
 *******************************************************
 ** datalib_explorer
 * Joao Pedro Azevedo and Minh Cong Nguyen
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.12.3
 *******************************************************
 * Navigate an ARBITRARY folder tree, and return everything about the current node

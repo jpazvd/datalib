@@ -2,7 +2,7 @@
 ** ibge: import PNAD and PNADC files into datalib
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version: 3.0.4       Date: <2026-08-16>
+*! Version: 3.0.5       Date: <2026-12-12>
 ** Description:
 * This program is designed to facilitate the process to import
 * PNAD and PNADC files into the datalib repository.
@@ -61,7 +61,7 @@ program define ibge, rclass
     if ("`country'" == "") local country BRA
     local country = upper(strtrim("`country'"))
     if ("`country'" != "BRA") {
-        noi di as err `"{p}ibge: {bf:country(`country')} is not available. This module wraps DataZoom's readers for Brazilian household surveys, so BRA is its only destination. Deposit another country's data with {bf:datalib_makelib} or {bf:_dtlb_put}.{p_end}"'
+        noi di as err `"{p}ibge: {bf:country(`country')} is not available. This module wraps DataZoom's readers for Brazilian household surveys, so BRA is its only destination. Deposit another country's data with {bf:datalib makelib} or {bf:datalib put}.{p_end}"'
         exit 198
     }
 

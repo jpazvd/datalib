@@ -1,3 +1,4 @@
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! getuserconfig 1.2.0  — load per-operator paths from the user config file(s)
 *! Zero dependencies: parses the constrained two-level YAML schema
 *! (<username>: {key: value}) natively, so it runs unchanged on locked-down
@@ -184,7 +185,7 @@ program define getuserconfig, rclass
         local action "unchanged"
         if (`hasblock') {
             if ("`quietly'"=="") {
-                di as txt `"{p}`target' already has a block for '`user'' — left as it is. Use {bf:getuserconfig, edit} to change it.{p_end}"'
+                di as txt `"{p}`target' already has a block for '`user'' — left as it is. Use {bf:datalib config, edit} to change it.{p_end}"'
             }
         }
         else {
@@ -224,7 +225,7 @@ program define getuserconfig, rclass
                 if (`exists') di as result `"{p}Added a block for '`user'' to `target'.{p_end}"'
                 else          di as result `"{p}Created `target' with a block for '`user''.{p_end}"'
                 if (`"`macval(root)'"'=="") {
-                    di as txt `"{p}The library root is commented out — set it with {bf:getuserconfig, edit}, or write it directly next time with {bf:getuserconfig, create root({it:path})}.{p_end}"'
+                    di as txt `"{p}The library root is commented out — set it with {bf:datalib config, edit}, or write it directly next time with {bf:datalib config, create root({it:path})}.{p_end}"'
                 }
             }
         }
@@ -303,7 +304,7 @@ program define getuserconfig, rclass
         if (_rc) {
             if ("`quietly'"=="") {
                 di as error `"{p}Nothing to edit: no configuration file at {bf:`target'}.{p_end}"'
-                di as error `"{p}Create it with the two lines shown by {bf:getuserconfig} (run it without {bf:edit}), then run this again.{p_end}"'
+                di as error `"{p}Create it with the two lines shown by {bf:datalib config} (run it without {bf:edit}), then run this again.{p_end}"'
             }
             error 601
         }

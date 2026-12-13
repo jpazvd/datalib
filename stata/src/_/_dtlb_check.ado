@@ -1,3 +1,4 @@
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! _dtlb_check v1.12.0  |  datalib / UNICEF  |  IHSN structural conformance validator
 *!
 *! Validates a datalib survey archive against the IHSN / World Bank Microdata

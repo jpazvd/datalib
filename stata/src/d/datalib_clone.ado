@@ -2,9 +2,9 @@
 * datalib_clone: copy selected library files into a local root, each checked
 * against the sha256 the library's manifest records for it
 * Author: Joao Pedro Azevedo
-*! Version: 1.15.0       Date: <2026-11-25>
+*! Version: 2.1.0       Date: <2026-12-12>
 *******************************************************
-* The Stata leg of datalib.clone() (Python) and datalib_clone() / dl_clone()
+* The Stata leg of datalib.clone() (Python) and datalib_clone()
 * (R): the same options, the same values, the same per-file report. The
 * rationale is written once, in python/datalib/clone.py; in short:
 *

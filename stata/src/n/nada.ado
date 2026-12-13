@@ -1,5 +1,6 @@
 *******************************************************************************
 * nada
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.13.7  07Sep2026                by Joao Pedro Azevedo (UNICEF)
 *!                                   and Minh Cong Nguyen (World Bank)
 * The NADA catalogue client: search a remote IHSN/NADA catalogue and list the

@@ -1,6 +1,6 @@
 {smcl}
-{* *! version 1.13.7  07Sep2026}{...}
-{cmd:help nada}{right:Version 1.13.7}
+{* *! version 2.1.0  12Dec2026
+{cmd:help nada}{right:Version 2.1.0}
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "_dtlb_catalog" "help _dtlb_catalog"}{...}
 {vieweralsosee "_dtlb_catalogregistry" "help _dtlb_catalogregistry"}{...}
@@ -99,7 +99,7 @@ resolved vintage with provenance stamped. Not yet available — see
 
 {pstd}
 So a user who knows one form knows the other. {cmd:nada} resolves no
-{cmd:${datalib}}, calls no {helpb datalib_root} and no {cmd:getuserconfig},
+{cmd:${datalib}}, calls no {helpb datalib_root:datalib root} and no {cmd:getuserconfig},
 creates no folder, and writes no provenance. That property is a tested
 {it:invariance}, not a convention: the same call returns identical output,
 identical {cmd:r()} and identical return code whether {cmd:${datalib}} is
@@ -133,7 +133,7 @@ in the catalogue, and no path on your disk, while a scanned vintage has a path
 and no idno. (The {cmd:url} here opens the record page; the download links are
 the ones {cmd:nada docs} returns.) Searching a
 catalogue therefore never costs you a scan you had already run, and
-{helpb datalib_browse} -- which reads the local frame -- will not show you cloud
+{helpb datalib_browse:datalib browse} -- which reads the local frame -- will not show you cloud
 records as though they were yours.
 
 

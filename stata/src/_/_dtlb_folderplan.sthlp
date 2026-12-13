@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.11.0  12aug2026}{...}
+{* *! version 2.1.0  12Dec2026
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "_dtlb_mkdir" "help _dtlb_mkdir"}{...}
 {vieweralsosee "_dtlb_put" "help _dtlb_put"}{...}
@@ -9,7 +9,7 @@
 {viewerjumpto "Options" "_dtlb_folderplan##options"}{...}
 {viewerjumpto "Plans" "_dtlb_folderplan##plans"}{...}
 {viewerjumpto "Stored results" "_dtlb_folderplan##results"}{...}
-{cmd:help _dtlb_folderplan}{right:Version 1.11.0}
+{cmd:help _dtlb_folderplan}{right:Version 2.1.0}
 {hline}
 
 {marker syntax}{...}
@@ -40,13 +40,13 @@
 {pstd}
 {cmd:_dtlb_folderplan} answers one question: which subfolders does a vintage
 folder contain. It creates nothing. Callers that do the creating --
-{helpb _dtlb_mkdir}, {helpb _dtlb_put}, {helpb datalib_makelib} and
+{helpb _dtlb_mkdir}, {helpb _dtlb_put:datalib put}, {helpb datalib_makelib:datalib makelib} and
 {cmd:_dtlb_ipums_extract} -- read {cmd:r(subfolders)} and {cmd:mkdir} it.
 
 {pstd}
 {bf:Why it exists.} The plan was a hard-coded literal in six places: four
 separate blocks in {helpb _dtlb_mkdir} plus one each in the other three
-creators. Six copies of a literal drift, and these had. {cmd:datalib_makelib}
+creators. Six copies of a literal drift, and these had. {cmd:datalib makelib}
 built no {cmd:Data/Other} while every other creator did, and {it:none} of the
 six built the three {cmd:Doc/} subfolders that Annex 1 of the ECAPOV
 Harmonization Guideline -- the origin document for this folder convention --
@@ -137,6 +137,6 @@ argument for having them.
 {title:Also see}
 
 {psee}
-Online:  {helpb datalib}, {helpb _dtlb_mkdir}, {helpb _dtlb_put},
-{helpb datalib_makelib}
+Online:  {helpb datalib}, {helpb _dtlb_mkdir}, {helpb _dtlb_put:datalib put},
+{helpb datalib_makelib:datalib makelib}
 {p_end}

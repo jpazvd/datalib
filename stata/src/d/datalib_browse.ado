@@ -1,5 +1,6 @@
 *******************************************************************************
 * datalib_browse
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.13.2 02Sep2026               by Joao Pedro Azevedo (UNICEF)
 *!                                  and Minh Cong Nguyen (World Bank)
 * Browse the catalogue in the Results window: country by library, then survey

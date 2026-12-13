@@ -6,6 +6,73 @@ Commit hashes in the 2026-07-04 entry reference the mirror repo (jpazvd/datalib,
 
 Entries are version-headed from v1.1.0 onwards; the date-headed entries below it are kept as they were written.
 
+## v2.1.0 — 2026-12-13
+
+The three verbs, get, put and check, now have one name each in every language, and the front door is `datalib` in all three. Nothing is renamed or removed: every older spelling still works.
+
+### Added
+
+- **`datalib get`, `datalib put`, `datalib check` (Stata).** `datalib get` is
+  the front door: `datalib get, country() year() survey()` does exactly what
+  `datalib, country() year() survey()` does, with the same options, defaults,
+  answers and `r()`, and with no options it lists the library, as bare
+  `datalib` does. It is not `datalib load`, which resolves through
+  `datalib resolve` and defaults to an adaptation. A bare word after `get` is
+  refused (rc 198). `datalib put` runs `_dtlb_put` and `datalib check` runs
+  `_dtlb_check`, with the same options and `r()`; both `_dtlb_` names stay.
+  Added without new files: the package is at the 100 files `net install`
+  accepts, so the dispatcher routes to code that already ships. `datalib`
+  2.1.0, help 2.1.0 (a new section, *The three verbs*). This carries out the
+  decision of 14 August 2026 to promote `put` and `check` together. QA:
+  `test_dispatch` DSP-9 compares `datalib get` with bare `datalib` for a load,
+  a search and no options (rc, data signature and every `r()` macro and
+  scalar) and refuses a bare word after `get`; DSP-10 compares `datalib check`
+  with `_dtlb_check` field by field; DSP-1 now routes `put` and `check`. On the
+  dispatcher before the change all of them fail (rc 199).
+- **`datalib_get()`, `datalib_put()`, `datalib_check()` (R).** The full verb
+  names, beside `dl_put` and `dl_check`. Each is the same function as the one
+  it names: `datalib_get` is `datalib()`, `datalib_put` is `dl_put`,
+  `datalib_check` is `dl_check`. `datalib_get` is not `dl_get`, which keeps
+  its original defaults (`vm` and `va` pinned to 1). QA: `test-verbs.R`.
+- **`datalib()` in Python.** The front door under the package's own name, the
+  same function as `datalib.get`, in two spellings: `from datalib import
+  datalib; datalib(...)`, and `import datalib; datalib(...)`, which works
+  because the package object is made callable. Static checkers such as
+  Pylance flag the second spelling, though it runs; the first is clean
+  everywhere. Python also gains R's full names, `datalib.datalib_get`,
+  `datalib_put` and `datalib_check`, like its other `datalib_<verb>` names.
+  QA: `test_verbs.py`.
+- **`datalib.root()` and `datalib.config()` (Python).** The two verbs whose
+  short names were missing: each is the same function as `datalib_root` /
+  `datalib_config`, so every `datalib.datalib_<verb>` now has its
+  `datalib.<verb>`. `datalib.config` covers the attribute of the `config`
+  submodule, as `load` and `clone` already do theirs; `from datalib.config
+  import ...` still works. QA: `test_verbs.py` checks the rule for every
+  `datalib_<verb>` name, so a new one cannot arrive without its short name.
+
+### Changed
+
+- The README's quick-start table uses the verb names in all three languages.
+- **One naming rule, followed throughout.** What the documentation tells a
+  user to type is now `datalib <verb>` in Stata, `datalib_<verb>()` in R and
+  `datalib.<verb>()` in Python. In Stata that covers the help pages (syntax
+  lines, examples and clickable examples, and the labels of links to other
+  pages) and the messages that suggest a command, for example `datalib root,
+  root(path) set` and `datalib config, create root(path)` in place of
+  `datalib_root, ...` and `getuserconfig, ...`. The `index` and `explorer`
+  pages now lead with `datalib, index` and `datalib, explorer`, which are what
+  the dispatcher tells a user to type, where they used to call that the
+  legacy spelling. Elsewhere it covers the R DESCRIPTION, the package
+  description in `datalib.pkg`, the README, the taxonomy specification and the
+  Stata and R examples (`dl_*` and `_dtlb_*` become the verb names). Every
+  `datalib_<verb>`, `_dtlb_` and `dl_` name still works; `datalib.sthlp` now
+  says so for all subcommands, not only for `put` and `check`. The taxonomy's
+  Stata check example used `root()`, which `_dtlb_check` does not accept; it
+  now uses `path()`. Stamps: every Stata file touched, and its pair, at
+  2.1.0.
+- `test_dispatch` DSP-1 prints its PASS line only when every subcommand
+  reached its target; it used to print it after failures too.
+
 ## v2.0.1 — 2026-12-12
 
 A patch release: two fixes in Stata, the same note on a master load in all three languages, the R licence field in the form CRAN expects, and the vendored `yaml` at 3.0.2.

@@ -239,6 +239,18 @@ alias_options:
 # declared nowhere.
 # ---------------------------------------------------------------------------
 r_aliases:
+  # The three verbs (2.1.0). Each is the function named in `for` (or, for put
+  # and check, the R function behind it), assigned rather than wrapped, so its
+  # arguments are that function's exactly.
+  datalib_get:
+    for: datalib
+    r: [country, year, survey, module, collection, vm, va, latest, root, master, adaptation, wrk, filename, nomerge, nowarning]
+  datalib_put:
+    for: _dtlb_put
+    r: [data, country, year, survey, module, collection, vm, va, root, overwrite, strict]
+  datalib_check:
+    for: _dtlb_check
+    r: [root, country, survey]
   dl_get:
     for: datalib
     r: [country, year, survey, module, collection, vm, va, latest, root]

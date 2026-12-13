@@ -2,6 +2,7 @@
 * _dtlb_modspec: resolve a module's declared structure
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.17.0 2026-12-10
 *******************************************************
 * Answers, for one module of one vintage: what is its unit of observation,

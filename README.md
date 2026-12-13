@@ -47,9 +47,17 @@ values:
 
 | | get — load by coordinates | put — deposit, IHSN-enforced | check — validate an archive |
 |---|---|---|---|
-| **Stata** | `datalib, country(BRA) year(2019) survey(MICS) clear` | `_dtlb_put, country(BRA) year(2023) survey(SAEB)` | `_dtlb_check, path("$datalib")` |
+| **Stata** | `datalib get, country(BRA) year(2019) survey(MICS) clear` | `datalib put, country(BRA) year(2023) survey(SAEB)` | `datalib check, path("$datalib")` |
 | **Python** | `datalib.get(country="BRA", year=2019, survey="MICS")` | `datalib.put(df, country="BRA", year=2023, survey="SAEB")` | `datalib.check()` |
-| **R** | `dl_get(country = "BRA", year = 2019, survey = "MICS")` | `dl_put(df, country = "BRA", year = 2023, survey = "SAEB")` | `dl_check()` |
+| **R** | `datalib_get(country = "BRA", year = 2019, survey = "MICS")` | `datalib_put(df, country = "BRA", year = 2023, survey = "SAEB")` | `datalib_check()` |
+
+`get` is the front door under its verb name, so each language has a shorter
+spelling that does exactly the same: bare `datalib, country(...) ...` in Stata,
+`datalib(...)` in R, and `datalib(...)` in Python (`import datalib` or
+`from datalib import datalib`). The older names still work: `_dtlb_put` and
+`_dtlb_check` in Stata, `dl_put` and `dl_check` in R. R's `dl_get` also stays,
+with its original defaults (`vm` and `va` pinned to 1, where `datalib_get`
+loads the latest).
 
 `put` is where the standard is enforced: it builds the folder skeleton, keeps
 master and harmonized vintages in separate folders, and validates the result.
@@ -75,7 +83,7 @@ three languages:
 |---|---|
 | **Stata** | `datalib clone, paths("WLD_2023_TIMSS_v01_M/Data/Original") to("data/_datalib/datalib-edu") root("L:/datalib-edu")` |
 | **Python** | `datalib.clone("WLD_2023_TIMSS_v01_M/Data/Original", to="data/_datalib/datalib-edu", root="L:/datalib-edu")` |
-| **R** | `dl_clone("WLD_2023_TIMSS_v01_M/Data/Original", to = "data/_datalib/datalib-edu", root = "L:/datalib-edu")` |
+| **R** | `datalib_clone("WLD_2023_TIMSS_v01_M/Data/Original", to = "data/_datalib/datalib-edu", root = "L:/datalib-edu")` |
 
 The manifest (`manifest=`, default `DATALIB_MANIFEST`) holds one
 `<library>.tsv` per library root; a file with no row is refused unless you pass

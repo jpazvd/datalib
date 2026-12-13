@@ -2,7 +2,8 @@
 ** datalib
 * Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.0.0 10Dec2026  release 2.0.0: registry contract 2; IPUMS keys and defaults
+*! v2.1.0 12Dec2026  -datalib get-, -datalib put-, -datalib check-: the three verbs
+* v2.0.0 10Dec2026  release 2.0.0: registry contract 2; IPUMS keys and defaults
 * v1.17.0 10Dec2026  help: an IPUMS adaptation loads hh and hl by default
 * v1.15.0 25Nov2026  -datalib clone- dispatches to datalib_clone
 *******************************************************
@@ -43,6 +44,45 @@ program define datalib, rclass
     local subcmds resolve load catalog countries surveys vintages ///
                   adaptations files create config root browse     ///
                   makelib whence study list clone
+
+    *---------------------------------------------------------------------------
+    * THE THREE VERBS: get, put, check (2.1.0). The package's story is read,
+    * deposit, validate, and these put it on the command line -- decided in
+    * subcommand_redesign_plan.md 3.6 ("put and check move together"), and done
+    * without new files: -net install- caps a package at 100 and this one is
+    * at the cap, so they route to code that already ships.
+    *
+    *   get    IS the front door: -datalib get ...- is exactly -datalib ...-,
+    *          options, defaults, answers and r() alike. NOT -datalib load-,
+    *          which resolves through datalib_resolve and defaults to an HLT
+    *          adaptation (3.8's asymmetry note). The rest of the command line
+    *          becomes this call's own and falls through to the code below, so
+    *          there is one path, not two that could drift.
+    *   put    _dtlb_put, the deposit command (R datalib_put, Python
+    *          datalib.put).
+    *   check  _dtlb_check, the validator (R datalib_check, Python
+    *          datalib.check).
+    *
+    * The _dtlb_ names stay callable: scripts written against them keep working.
+    *---------------------------------------------------------------------------
+    local verbs get put check
+    if ("`sub'"=="put") | ("`sub'"=="check") {
+        _dtlb_`sub' `rest'
+        return add
+        exit
+    }
+    if ("`sub'"=="get") {
+        * A bare word after -get- would otherwise reach the dispatch below and
+        * run, say, -datalib load- under a -get- the reader typed. -get- takes
+        * the front door's options and nothing else.
+        gettoken _next : rest, parse(" ,")
+        if (`"`_next'"'!="") & (substr(`"`_next'"',1,1)!=",") {
+            di as err `"{p}{bf:datalib get} takes the front door's options, not {bf:`_next'}: type {bf:datalib get, country(}{it:...}{bf:) year(}{it:...}{bf:) survey(}{it:...}{bf:)}.{p_end}"'
+            exit 198
+        }
+        local 0 `"`rest'"'
+        local sub ""
+    }
     * Guard the empty token: -:list "" in subcmds- is true (an empty list is
     * contained in any list), which would dispatch a bare -datalib- to -datalib_-.
     if ("`sub'"!="") & (`:list sub in subcmds') {
@@ -66,7 +106,7 @@ program define datalib, rclass
             exit 199
         }
         di as err `"{p}{bf:`sub'} is not a datalib subcommand.{p_end}"'
-        di as err `"{p}Available: `subcmds'. See {help datalib}.{p_end}"'
+        di as err `"{p}Available: `verbs' `subcmds'. See {help datalib}.{p_end}"'
         exit 199
     }
 
