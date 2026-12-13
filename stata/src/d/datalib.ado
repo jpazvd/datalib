@@ -2,7 +2,8 @@
 ** datalib
 * Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.1.0 12Dec2026  -datalib get-, -datalib put-, -datalib check-: the three verbs
+*! v2.1.1 12Dec2026  a scan whose catalogue could not be saved says so, and how to keep it
+* v2.1.0 12Dec2026  -datalib get-, -datalib put-, -datalib check-: the three verbs
 * v2.0.0 10Dec2026  release 2.0.0: registry contract 2; IPUMS keys and defaults
 * v1.17.0 10Dec2026  help: an IPUMS adaptation loads hh and hl by default
 * v1.15.0 25Nov2026  -datalib clone- dispatches to datalib_clone
@@ -488,6 +489,18 @@ program define datalib, rclass
             if (_rc) {
                 di as err `"{p}Could not read the library at {bf:${datalib}}.{p_end}"'
                 exit 601
+            }
+            * -quietly- also silenced the scan's note on where its catalogue
+            * went. That one is an answer the user can act on, not a report
+            * about the machine, so it is reprinted from r() (2.1.1). The
+            * frame it points to survives the -frame drop- below.
+            if (r(save_note)==1) {
+                noi _dtlb_catalog, savenote path(`"`r(path)'"')           ///
+                    savedlib(`r(saved_lib)') savedlocal(`r(saved_local)') ///
+                    markerfile(`r(marker_file)') notalib(`r(not_a_library)') ///
+                    saverc(`r(save_rc)') librc(`r(lib_rc)') locrc(`r(loc_rc)') ///
+                    libcsv(`"`r(libcsv)'"') loccsv(`"`r(loccsv)'"')       ///
+                    unsaved(`"`r(unsaved)'"')
             }
 
             * Filter in the frame. -year- is numeric there and a string here,

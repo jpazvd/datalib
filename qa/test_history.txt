@@ -5808,3 +5808,127 @@ Install:   digest e0264f283cc52cd1f8b130655c843bf0bec956a14ccf77496757bfc59924ff
 Result:    GATE GREEN
 Logs:      qa/logs/<suite>.log
 ==============================================================================
+
+==============================================================================
+Test Run:  12 Dec 2026
+Started:   23:02:28
+Ended:     23:04:46
+Duration:  2m 18s
+Branch:    fix/catalog-save-silent
+Version:   2.1.1
+Stata:     17 IC (Windows)
+Suites:    16 run, 15 green, 0 red, 0 skipped, 1 separate
+Checks:    764
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 84 checks
+  - CATALOG passed 49 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 9 checks
+  - CONFORM passed 48 checks
+  - INSTALL not-run 0 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest none
+Result:    GATE INCOMPLETE
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  12 Dec 2026
+Started:   23:12:13
+Ended:     23:14:44
+Duration:  2m 31s
+Branch:    fix/catalog-save-silent
+Version:   2.1.1
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    801
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 84 checks
+  - CATALOG passed 49 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 9 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 37 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest 409da374b66255272dfcdd7138160475f2bea79cf2a03fadae30d57f741c42cb
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  13 Dec 2026
+Started:   04:06:49
+Ended:     04:09:22
+Duration:  2m 33s
+Branch:    fix/catalog-save-silent
+Version:   2.1.1
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    801
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 84 checks
+  - CATALOG passed 49 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 9 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 37 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest 7c514209c3e67f59802209acbcf701ebd5e30e8fc2559ea81c2118c98235721a
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  13 Dec 2026
+Started:   13:21:34
+Ended:     13:25:00
+Duration:  3m 26s
+Branch:    fix/catalog-relpath
+Version:   2.1.2
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    807
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 84 checks
+  - CATALOG passed 55 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 9 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 37 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest db37d5c9c0a27a342f7a1bdd1943f35df0dc500e01919b46d5d55eb534a707aa
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================

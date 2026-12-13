@@ -6,6 +6,80 @@ Commit hashes in the 2026-07-04 entry reference the mirror repo (jpazvd/datalib,
 
 Entries are version-headed from v1.1.0 onwards; the date-headed entries below it are kept as they were written.
 
+## v2.1.2 — 2026-12-13
+
+The saved catalogue no longer records the scanner's drive letter, so every machine that reaches a shared library reads its catalogue, whatever it calls the drive.
+
+### Fixed
+
+- **A shared catalogue served only the machine that last scanned it
+  (Stata).** Every row of `<root>/.datalib/catalog.csv` held the scanner's
+  absolute path, and the loader refused the file unless the first path began
+  with the root it was asked about. A library reached as `L:/datalib` on one
+  laptop and as `S:/datalib` or a network path on another therefore made
+  everyone but the last scanner do a full rescan, and each rescan took the
+  catalogue away from the others. Now:
+  - rows carry `relpath` (the folder relative to the root) and `walk_id`
+    (the scan's stamp and host) instead of `path`, in both the shared copy
+    and the per-user mirror;
+  - `load` rebuilds `path` from the root it is given, spelled as a scan
+    spells it, so a loaded catalogue and a fresh scan agree row for row;
+  - the shared copy is trusted because it sits inside the root's own
+    `.datalib`; the per-user mirror, whose name is derived and can collide,
+    is served only when the root in its own `scans.csv` is this root;
+  - a catalogue written by 2.1.1 or earlier is still served, converted to
+    `relpath`, where every path lies under this root (case and separators
+    ignored), and refused otherwise, as before.
+- **`scans.csv` gains `root_unc` and `walk_id`** (format 3), appended so
+  older rows are carried down by name and leave both empty. `root_unc` stays
+  empty until the library-identity work fills it.
+
+### Compatibility
+
+- Versions before 2.1.2 cannot read a 2.1.2 catalogue (it has no `path`
+  column): they discard it and rescan, and their scan writes the old format
+  back. Upgrade every machine that shares a library.
+
+### Tests
+
+- TEST 16b (CATALOG): the file holds `relpath` and `walk_id` and no `path`;
+  a library copy written under another root loads with paths rebuilt; an
+  older file is converted under its own root and refused under another; a
+  mirror whose log names another root is refused, and served when it names
+  this one. TESTS 14 and 15b expect the format-3 header.
+
+## v2.1.1 — not released on its own
+
+Shipped as part of 2.1.2 (above); this entry lists what it added.
+
+A scan whose catalogue could not be saved now says so, on every path a user takes, and shows how to keep the catalogue anyway.
+
+### Fixed
+
+- **A catalogue that could not be written was silent (Stata).** On a
+  read-only library (L:, 12 Dec 2026) `datalib` printed "Inventory: just
+  scanned" and nothing else, while the shared `<root>/.datalib/catalog.csv`
+  had not been written. The writer recorded `r(saved_lib)=0`; no caller read
+  it, and `datalib list` and the `datalib` search run the scan under
+  `capture` and `capture quietly`, which swallowed even the two notes that
+  did exist (a legacy marker file, a folder that is not a library). Now:
+  - the scan says which copy failed, the file it tried and the error code;
+    a failed per-user copy is a warning that names `DATALIB_CONFIG_DIR`;
+  - the catalogue is kept in frame `dtlb_catalog_unsaved`, and the note gives
+    the line that saves it elsewhere:
+    `frame dtlb_catalog_unsaved: export delimited using "<folder>/catalog.csv", replace`.
+    The frame survives the search dropping its own `dtlb_catalog`, and a later
+    scan that saves cleanly drops it;
+  - the scan returns `r(save_note)`, `r(saved_lib)`, `r(saved_local)`,
+    `r(lib_rc)`, `r(loc_rc)`, `r(libcsv)`, `r(loccsv)` and `r(unsaved)`;
+    `datalib`, `datalib list` and a direct `_dtlb_catalog, scan` print the
+    same note through `_dtlb_catalog, savenote`;
+  - paths are printed on their own lines, split at the line width: a path
+    has no spaces to break at, and inside a paragraph the words after it
+    were cut off.
+- Tested in `qa/test_catalog.do` (TEST 12e) by putting a folder where each
+  CSV must go, which fails the export the way a read-only drive does.
+
 ## v2.1.0 — 2026-12-13
 
 The three verbs, get, put and check, now have one name each in every language, and the front door is `datalib` in all three. Nothing is renamed or removed: every older spelling still works.

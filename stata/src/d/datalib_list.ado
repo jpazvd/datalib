@@ -1,7 +1,7 @@
 *******************************************************
 * datalib_list: the library as a table -- four grains, countries by default
 * Author: Joao Pedro Azevedo
-*! Version: 2.1.0       Date: <2026-12-12>
+*! Version: 2.1.1       Date: <2026-12-12>
 * Four views over one scan, with nada's navigation vocabulary: limit(), page(),
 * all. Reads a frame; never touches the caller's data.
 *******************************************************
@@ -172,6 +172,18 @@ program define datalib_list, rclass
                 if (_rc) {
                     noi _dtlb_catalog, scan path("`root'")
                     exit _rc
+                }
+                * -capture- above swallowed the scan's own note about where its
+                * catalogue went, which is how a read-only library printed
+                * "just scanned" while neither copy had been written (2.1.1).
+                * r() survives -capture-; the scan's words are reprinted here.
+                if (r(save_note)==1) {
+                    noi _dtlb_catalog, savenote path(`"`r(path)'"')           ///
+                        savedlib(`r(saved_lib)') savedlocal(`r(saved_local)') ///
+                        markerfile(`r(marker_file)') notalib(`r(not_a_library)') ///
+                        saverc(`r(save_rc)') librc(`r(lib_rc)') locrc(`r(loc_rc)') ///
+                        libcsv(`"`r(libcsv)'"') loccsv(`"`r(loccsv)'"')       ///
+                        unsaved(`"`r(unsaved)'"')
                 }
                 * A scan just read the library, so the clock is zero by
                 * definition -- not "unknown".

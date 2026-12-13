@@ -1,6 +1,7 @@
 *******************************************************************************
 * _dtlb_catalog
-*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
+*! v2.1.2 13Dec2026  the catalogue holds no absolute path: any root reads it
+* v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.16.2  10Dec2026               by Joao Pedro Azevedo (UNICEF)
 *!                                  and Minh Cong Nguyen (World Bank)
 * Build and query a frame of all surveys/versions in a datalib tree — from
@@ -22,8 +23,12 @@
 *
 * The filesystem frame schema is one row per master OR adaptation version:
 *   country (str3) year (int) survey (str10) version (str3) kind (str10)
-*   adaptation (str10) aversion (str3) path (str244) has_yaml (byte)
-*   producer (str80) license (str10) modules (str120)
+*   adaptation (str10) aversion (str3) path (strL) relpath (strL)
+*   has_yaml (byte) producer (str80) license (str10) modules (str120)
+*   library (str32) walk_id (strL)
+* path is this machine's absolute folder, rebuilt from the root on every scan
+* and load and never written to disk; relpath (<CCC>/<survey>/<vintage>) is
+* what catalog.csv stores (2.1.2, catalogue format 3).
 * REST rows carry the same structural fields (parsed from the idno via
 * _dtlb_idno; blank when an idno does not follow the convention) plus
 *   idno (str120) title (str244) source (str12, "api:<short>")
@@ -52,6 +57,7 @@ program define _dtlb_catalog, rclass
                 CLEAR               ///
                 REGistry            ///
                 CLEARCache          ///
+                SAVENote            ///
                 path(string)        ///
                 country(string)     ///
                 year(integer 0)     ///
@@ -73,6 +79,16 @@ program define _dtlb_catalog, rclass
                 replace             ///
                 registryhome(string) ///
                 NOFETch             ///
+                savedlib(integer 1) ///
+                savedlocal(integer 1) ///
+                markerfile(integer 0) ///
+                notalib(integer 0)  ///
+                saverc(integer 0)   ///
+                librc(integer 0)    ///
+                locrc(integer 0)    ///
+                libcsv(string)      ///
+                loccsv(string)      ///
+                unsaved(string)     ///
             ]
 
     // Exactly-one subcommand validation
@@ -84,7 +100,7 @@ program define _dtlb_catalog, rclass
     * same local the loop counts means the message cannot fall behind the code
     * again. (Copilot, PR #145.)
     local _subcmds scan load list files resources study variables vardetail ///
-                   clear registry clearcache
+                   clear registry clearcache savenote
     local n_subcmds = 0
     foreach c of local _subcmds {
         if "``c''" != "" local ++n_subcmds
@@ -133,28 +149,102 @@ program define _dtlb_catalog, rclass
         * a scan. r() survives -capture-, so the writer records the fact in
         * r(marker_file) and the caller is the one that speaks. Same defect,
         * same remedy, as the unreachable-volume note in datalib_root.ado.
-        if (_rc==0 & r(marker_file)==1) {
-            display as text "{p}Note: " as result `"`_pt'"' as text ///
-                " keeps its marker as a FILE named {bf:.datalib}, so the shared" ///
-                " catalogue cannot be written beside it. Your own copy is still" ///
-                " cached. To share one, convert the marker to a folder:" ///
-                " move its contents into {bf:.datalib/marker} and remove the file.{p_end}"
+        *
+        * AND SAID AGAIN BY EVERY CALLER THAT CAPTURES THIS COMMAND (2.1.1).
+        * Moving the note up one level only moved the silence: datalib_list.ado
+        * runs this scan under -capture- and datalib.ado's search under
+        * -capture quietly-, so on the paths users actually take the note was
+        * swallowed once more. Measured on a read-only L: (JP, 12 Dec 2026):
+        * -datalib- printed "Inventory: just scanned" and nothing else, while
+        * neither copy of the catalogue had been written. So the facts go out
+        * in r() -- which survives -capture- -- and a caller that captured the
+        * scan prints them with -_dtlb_catalog, savenote-, the same routine
+        * this branch uses for a direct call.
+        *
+        * A WRITE THAT FAILED IS NOW SAID, not only the two layouts that
+        * prevent one. The case that was missing is the common one: a library
+        * that is a library, on a drive this user cannot write to. The writer
+        * recorded saved_lib==0 and nobody read it.
+        *
+        * Read into locals before anything else runs: r() does not survive the
+        * next rclass call. Each flag is compared with 1, because a writer that
+        * exited early leaves r(marker_file) missing, and -if (.)- is true.
+        local _svrc = _rc
+        local _slib = 0
+        local _sloc = 0
+        local _smf  = 0
+        local _snl  = 0
+        local _slibrc = 0
+        local _slocrc = 0
+        local _slibcsv ""
+        local _sloccsv ""
+        if (`_svrc'==0) {
+            local _slib = (r(saved_lib)==1)
+            local _sloc = (r(saved_local)==1)
+            local _smf  = (r(marker_file)==1)
+            local _snl  = (r(not_a_library)==1)
+            local _slibrc = cond(missing(r(lib_rc)), 0, r(lib_rc))
+            local _slocrc = cond(missing(r(loc_rc)), 0, r(loc_rc))
+            local _slibcsv `"`r(libcsv)'"'
+            local _sloccsv `"`r(loccsv)'"'
         }
-        else if (_rc==0 & r(not_a_library)==1) {
-            display as text "{p}Note: " as result `"`_pt'"' as text ///
-                " does not look like a datalib library -- it is not named" ///
-                " {bf:datalib}, carries no {bf:.datalib} marker, and holds no" ///
-                " {bf:<CCC>/<CCC>_*} folders. Nothing was written into it: a" ///
-                " scan records what an archive holds and never makes one." ///
-                " Your own copy is cached, so the result is still readable." ///
-                " If this is the wrong path, that is what the message is for.{p_end}"
+
+        * KEEP WHAT COULD NOT BE WRITTEN. A caller is free to change or drop
+        * dtlb_catalog the moment this returns -- the search in datalib.ado
+        * filters it and then drops it -- so telling the user "it is in memory"
+        * would be true for an instant. A copy under its own name is what the
+        * note can honestly point at. Not made for a root that is not a
+        * library: nothing failed there, the scan declined to write. A stale
+        * copy from an earlier failure is dropped once a scan saves cleanly,
+        * so the frame's presence keeps meaning "this one was not saved".
+        local _failed = (`_svrc'!=0) | (!`_sloc') | (!`_slib' & !`_snl')
+        local _unsv ""
+        if (`_failed') {
+            capture frame copy dtlb_catalog dtlb_catalog_unsaved, replace
+            * Without this machine's absolute path (2.1.2), so the line the
+            * note prints writes a file in the catalogue's own format, the
+            * one a reader on another machine can use.
+            if (_rc==0) capture frame dtlb_catalog_unsaved: drop path
+            if (_rc==0) local _unsv "dtlb_catalog_unsaved"
         }
+        else capture frame drop dtlb_catalog_unsaved
+
+        local _note = `_failed' | `_smf' | `_snl'
+        if (`_note') {
+            _dtlb_catalog_savenote, root(`"`_pt'"') savedlib(`_slib')    ///
+                savedlocal(`_sloc') markerfile(`_smf') notalib(`_snl')   ///
+                saverc(`_svrc') librc(`_slibrc') locrc(`_slocrc')        ///
+                libcsv(`"`_slibcsv'"') loccsv(`"`_sloccsv'"')            ///
+                unsaved(`"`_unsv'"')
+        }
+
+        return scalar saved_lib     = `_slib'
+        return scalar saved_local   = `_sloc'
+        return scalar marker_file   = `_smf'
+        return scalar not_a_library = `_snl'
+        return scalar save_rc       = `_svrc'
+        return scalar lib_rc        = `_slibrc'
+        return scalar loc_rc        = `_slocrc'
+        return scalar save_note     = `_note'
+        return local  libcsv        `"`_slibcsv'"'
+        return local  loccsv        `"`_sloccsv'"'
+        return local  unsaved       `"`_unsv'"'
 
         return scalar n_versions    = `_nv'
         return scalar n_masters     = `_nm'
         return scalar n_adaptations = `_na'
         return scalar yaml_fastread = `_yf'
         return local  path          = "`_pt'"
+    }
+    else if "`savenote'" != "" {
+        * For callers that ran -scan- under -capture-: they pass the r() the
+        * scan returned and the note is printed by the same routine, so a
+        * direct call and a captured one say the same words.
+        _dtlb_catalog_savenote, root(`"`path'"') savedlib(`savedlib')    ///
+            savedlocal(`savedlocal') markerfile(`markerfile')            ///
+            notalib(`notalib') saverc(`saverc') librc(`librc')           ///
+            locrc(`locrc') libcsv(`"`libcsv'"') loccsv(`"`loccsv'"')     ///
+            unsaved(`"`unsaved'"')
     }
     else if "`load'" != "" {
         _dtlb_catalog_load, root("`path'")
@@ -501,12 +591,21 @@ program define _dtlb_catalog_scan, rclass
 
     // (Re-)create frame
     capture frame drop dtlb_catalog
+    * RELPATH IS THE ROW'S ADDRESS; PATH IS THIS MACHINE'S SPELLING OF IT
+    * (2.1.2). The shared catalog.csv used to carry the absolute path of the
+    * machine that scanned last, so on any machine reaching the library by
+    * another drive letter it pointed nowhere, and the loader's prefix check
+    * threw the file away and rescanned -- silently, at the full cost the cache
+    * exists to avoid. relpath (<CCC>/<survey>/<vintage>, as stored on disk) is
+    * what is written; path is rebuilt in memory from the root this machine
+    * used, so every consumer that reads path keeps working. Both strL: a deep
+    * vintage under a long root was cut at 244 characters.
     frame create dtlb_catalog                                       ///
         str3 country     int year      str10 survey                 ///
         str3 version     str10 kind    str10 adaptation             ///
-        str3 aversion    str244 path   byte has_yaml                ///
-        str80 producer   str10 license str120 modules               ///
-        str32 library
+        str3 aversion    strL path     strL relpath                 ///
+        byte has_yaml    str80 producer str10 license               ///
+        str120 modules   str32 library
 
     // Which library a row came from. One scan fills one value, so today the
     // library axis has a single column -- but an operator with several
@@ -611,6 +710,7 @@ program define _dtlb_catalog_scan, rclass
                     replace adaptation  = "`_adaptation'" in `newrow'
                     replace aversion    = "`_aversion'"   in `newrow'
                     replace path        = "`vdir'"        in `newrow'
+                    replace relpath     = "`c'/`s'/`v'"   in `newrow'
                     replace has_yaml    = `has_yaml'      in `newrow'
                     replace producer    = "`_producer'"   in `newrow'
                     replace license     = "`_license'"    in `newrow'
@@ -2206,6 +2306,87 @@ end
 * was the result" -- the question anyone sharing an archive asks first when a
 * catalogue looks wrong. All of it comes from c() and costs nothing to collect.
 *===============================================================================
+*===============================================================================
+* _dtlb_catalog_savenote -- say what happened to the two copies of a scan
+*
+* One routine for every caller, so a direct -_dtlb_catalog, scan- and a scan
+* run under -capture- by datalib or datalib list print the same words. Takes
+* the facts the scan returned in r(); prints nothing when both copies were
+* written to a library.
+*
+* Four outcomes, and the recovery is part of the message, not a separate
+* page: when a copy failed, the catalogue was kept in frame
+* dtlb_catalog_unsaved, and the note gives the one line that writes it to a
+* folder the user CAN write to. A user on a read-only share is the person
+* most likely to need that line, and least likely to know frames exist.
+*===============================================================================
+program define _dtlb_catalog_savenote
+    version 16
+    syntax , [root(string) savedlib(integer 1) savedlocal(integer 1)       ///
+              markerfile(integer 0) notalib(integer 0) saverc(integer 0)   ///
+              librc(integer 0) locrc(integer 0) libcsv(string)             ///
+              loccsv(string) unsaved(string)]
+
+    * The writer itself failed (rc from the call, not from an export): no
+    * copy is known to exist, and the paths may be empty.
+    if (`saverc') {
+        display as error `"{p}Warning: the catalogue of {bf:`root'} could not be saved (error r(`saverc')).{p_end}"'
+    }
+    else if (`markerfile') {
+        local own = cond(`savedlocal', " Your own copy is still cached.", "")
+        display as text `"{p}Note: {bf:`root'} keeps its marker as a FILE named {bf:.datalib}, so the shared catalogue cannot be written beside it.`own' To share one, convert the marker to a folder: move its contents into {bf:.datalib/marker} and remove the file.{p_end}"'
+    }
+    else if (`notalib') {
+        local own = cond(`savedlocal', " Your own copy is cached, so the result is still readable.", "")
+        display as text `"{p}Note: {bf:`root'} does not look like a datalib library -- it is not named {bf:datalib}, carries no {bf:.datalib} marker, and holds no {bf:<CCC>/<CCC>_*} folders. Nothing was written into it: a scan records what an archive holds and never makes one.`own' If this is the wrong path, that is what the message is for.{p_end}"'
+    }
+    * PATHS GO ON THEIR OWN LINE, outside the {p} paragraph. A path has no
+    * spaces for SMCL to break at, and the per-user cache name runs past 100
+    * characters; inside {p} the line holding it was cut at the line width
+    * and the words after it were lost -- measured in the 2.1.1 test log,
+    * where "so datalib on this computer still uses this scan" never printed.
+    * A plain -display- line is cut too (batch logs, at c(linesize)), so the
+    * path is split across lines by _dtlb_catalog_showpath at the line width.
+    else if (!`savedlib') {
+        display as text `"{p}Note: the shared catalogue could not be written (error r(`librc')). The drive may be read-only, or you may not have write access to it. It was to be written to:{p_end}"'
+        _dtlb_catalog_showpath, path(`"`libcsv'"')
+        if (`savedlocal') {
+            display as text `"{p}Your own copy was saved, so datalib on this computer still uses this scan. It is at:{p_end}"'
+            _dtlb_catalog_showpath, path(`"`loccsv'"')
+        }
+    }
+
+    * Said separately, and as a warning: losing the local copy costs the
+    * user a full rescan on the next call, which on a large share is an hour.
+    if (!`saverc' & !`savedlocal') {
+        local either = cond(`savedlib', "", " either")
+        display as error `"{p}Warning: your own copy of the catalogue could not be written`either' (error r(`locrc')), so the next call will scan the library again. It was to be written to:{p_end}"'
+        _dtlb_catalog_showpath, path(`"`loccsv'"')
+        display as text `"{p}To keep your copies in a folder you can write to, set the environment variable {bf:DATALIB_CONFIG_DIR} to that folder before starting Stata.{p_end}"'
+    }
+
+    if (`"`unsaved'"' != "") {
+        display as text `"{p}The catalogue is still in memory, in frame {bf:`unsaved'}. To save it to a folder you can write to, type:{p_end}"'
+        display as text `"{p 4 4 2}{cmd:frame `unsaved': export delimited using "}{it:folder}{cmd:/catalog.csv", replace}{p_end}"'
+    }
+end
+
+
+* Print a path indented, split into pieces that fit the line. A path has no
+* spaces, so neither SMCL {p} nor a plain -display- will break it: both cut
+* the line at c(linesize) and the rest is lost (measured in batch Stata).
+program define _dtlb_catalog_showpath
+    version 16
+    syntax , path(string)
+    local w = max(20, c(linesize) - 6)
+    local s `"`path'"'
+    while (ustrlen(`"`s'"') > 0) {
+        display as result "    " usubstr(`"`s'"', 1, `w')
+        local s = usubstr(`"`s'"', `w' + 1, .)
+    }
+end
+
+
 program define _dtlb_catalog_save, rclass
     version 16
     syntax , root(string) [n_versions(integer 0) seconds(string)]
@@ -2232,6 +2413,18 @@ program define _dtlb_catalog_save, rclass
     local _t = substr("`c(current_time)'", 1, 8)
     local stamp "`_d'T`_t'"
 
+    * WALK_ID names this scan in the log and in every row it wrote, so a row
+    * can be traced to the walk that produced it, wherever the file travels
+    * (2.1.2). The stamp plus the machine: two walks of one library from one
+    * machine in the same second are not a case worth a random draw, and a
+    * random draw here would move the caller's RNG state. Punctuation is
+    * folded because the log is written unquoted.
+    local _host = ustrregexra(`"`c(hostname)'"', "[^A-Za-z0-9-]", "-")
+    local walk_id = subinstr(subinstr("`stamp'", ":", "", .), "-", "", .) + "_" + "`_host'"
+    capture frame dtlb_catalog: confirm variable walk_id
+    if (_rc) capture frame dtlb_catalog: gen strL walk_id = ""
+    capture frame dtlb_catalog: replace walk_id = "`walk_id'"
+
     local n = `n_versions'
     if (`n'==0) {
         capture frame dtlb_catalog: quietly count
@@ -2246,7 +2439,8 @@ program define _dtlb_catalog_save, rclass
     * there while the file moved on: a rescan with 1.16.1 logged 1.15.1. It is
     * now read from the stamp of the _dtlb_catalog.ado that is running, the
     * way _dtlb_load reads datalib.ado's. "unknown" if the stamp cannot be read.
-    local fmt 2
+    * 3 (2.1.2): rows carry relpath and walk_id, and no absolute path.
+    local fmt 3
     local pkg "unknown"
     capture findfile _dtlb_catalog.ado
     if (_rc==0) {
@@ -2278,8 +2472,14 @@ program define _dtlb_catalog_save, rclass
     * two lines per cache file, rather than parsing filenames that were
     * lowercased and punctuation-folded on the way in and cannot be reversed.
     local platform "Stata `c(stata_version)'"
-    local header "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds"
-    local row "`stamp',`c(username)',`c(hostname)',`c(os)',`platform',`pkg',`fmt',`root',`n',`seconds'"
+    * ROOT_UNC AND WALK_ID, appended (2.1.2). root_unc is the network address
+    * of the root where one is known -- empty until the library-identity work
+    * fills it -- so a reader elsewhere can tell it is the same library under
+    * another drive letter. Appended, so older rows are carried down under
+    * their own names by _dtlb_catalog_logrow and simply leave both empty.
+    local root_unc ""
+    local header "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds,root_unc,walk_id"
+    local row "`stamp',`c(username)',`c(hostname)',`c(os)',`platform',`pkg',`fmt',`root',`n',`seconds',`root_unc',`walk_id'"
 
     * Create it if it is not there. A library that has never been scanned has
     * no .datalib yet, and one whose folder was removed by hand should get it
@@ -2328,20 +2528,43 @@ program define _dtlb_catalog_save, rclass
         if (_rc | r(islib)!=1) return scalar not_a_library = 1
         else capture mkdir `"`libdir'"'
     }
-    capture frame dtlb_catalog: export delimited using `"`libcsv'"', replace
-    if (_rc==0) {
+    * THE PATHS AND THE ERROR CODES GO BACK WITH THE FLAGS (2.1.1). A note
+    * that says "could not be written" without saying where, or why, leaves
+    * the user to guess which of two copies failed and whether it was a
+    * permission or a missing drive. Codes are recorded per copy; a log row
+    * that could not be confirmed counts as a failed save with the code of
+    * that check, since the reader needs both files.
+    return local libcsv `"`libcsv'"'
+    return local loccsv `"`loccsv'"'
+    return scalar lib_rc = 0
+    return scalar loc_rc = 0
+
+    * NO ABSOLUTE PATH IN EITHER FILE (2.1.2). The shared copy is read on
+    * machines that reach the library by other drive letters; the per-user
+    * copy is written the same way so the two stay one format, and the loader
+    * rebuilds path from the root it was asked about.
+    capture frame dtlb_catalog: ds path, not
+    local _expvars `"`r(varlist)'"'
+    capture frame dtlb_catalog: export delimited `_expvars' using `"`libcsv'"', replace
+    local _erc = _rc
+    if (`_erc'==0) {
         _dtlb_catalog_logrow, file(`"`libinfo'"') row(`"`row'"') header(`"`header'"')
         capture confirm file `"`libinfo'"'
-        if (_rc==0) return scalar saved_lib = 1
+        local _erc = _rc
+        if (`_erc'==0) return scalar saved_lib = 1
     }
+    return scalar lib_rc = `_erc'
 
     capture mkdir `"`locdir'"'
-    capture frame dtlb_catalog: export delimited using `"`loccsv'"', replace
-    if (_rc==0) {
+    capture frame dtlb_catalog: export delimited `_expvars' using `"`loccsv'"', replace
+    local _erc = _rc
+    if (`_erc'==0) {
         _dtlb_catalog_logrow, file(`"`locinfo'"') row(`"`row'"') header(`"`header'"')
         capture confirm file `"`locinfo'"'
-        if (_rc==0) return scalar saved_local = 1
+        local _erc = _rc
+        if (`_erc'==0) return scalar saved_local = 1
     }
+    return scalar loc_rc = `_erc'
 
     return local stamp `"`stamp'"'
 end
@@ -2358,6 +2581,7 @@ program define _dtlb_catalog_readstamp, rclass
     syntax , file(string)
 
     return local  stamp ""
+    return local  root  ""
     return scalar day = .
 
     capture confirm file `"`file'"'
@@ -2368,12 +2592,32 @@ program define _dtlb_catalog_readstamp, rclass
     if (_rc) exit
     file read `fh' line
     local eof = r(eof)
+    local hdr `"`macval(line)'"'
     if (`eof'==0) {
         file read `fh' line
         local eof = r(eof)
     }
     file close `fh'
     if (`eof') exit
+
+    * THE ROOT THE LOG RECORDS, found by its column name in this log's own
+    * header (2.1.2): the per-user copy is proved to describe this library by
+    * it, now that rows no longer carry absolute paths. Empty for a log whose
+    * layout has no root column (format 1), which the loader treats as
+    * unproven.
+    local cr = char(13)
+    local hdr  : subinstr local hdr  "`cr'" "", all
+    local line : subinstr local line "`cr'" "", all
+    _dtlb_catalog_logsplit, line(`"`macval(hdr)'"')
+    local _nh = r(n)
+    local _ir 0
+    forvalues j = 1/`_nh' {
+        if (`"`r(f`j')'"'=="root") local _ir `j'
+    }
+    if (`_ir'>0) {
+        _dtlb_catalog_logsplit, line(`"`macval(line)'"')
+        if (r(n)>=`_ir') return local root `"`r(f`_ir')'"'
+    }
 
     * First field, up to the first comma. Plain assignment, never an inline
     * evaluation -- inline evaluation is terminated by the first closing quote
@@ -2413,10 +2657,11 @@ end
 * afternoon rescan of the library.
 *
 * THE MIRROR IS VERIFIED, NOT TRUSTED. Its filename is derived from the root,
-* and a derived name can collide. So after loading it, the path column is
-* checked against the root it claims to describe -- the catalogue carries fully
-* qualified paths for every vintage, so it can prove its own identity. A
-* mismatch is discarded rather than shown.
+* and a derived name can collide. Until 2.1.2 the first row's absolute path was
+* checked against the root; rows are relative now, so the root recorded in the
+* mirror's own scan log is checked instead. A mismatch is discarded rather than
+* shown. The library copy needs no such proof: it is read from inside the root
+* it describes (see the check in the body).
 *===============================================================================
 program define _dtlb_catalog_load, rclass
     version 16
@@ -2508,8 +2753,44 @@ program define _dtlb_catalog_load, rclass
     *
     * A missing column is a different failure and is treated as one: the
     * catalogue is discarded rather than half-used, and the caller rescans.
-    local _cols country year survey version kind adaptation aversion path ///
-               has_yaml producer license modules library
+    * relpath and walk_id since 2.1.2, in place of the absolute path.
+    local _cols country year survey version kind adaptation aversion relpath ///
+               has_yaml producer license modules library walk_id
+
+    * The root as this machine spells it, normalised for comparison: case and
+    * separators mean nothing to Windows, and c(pwd) hands back backslashes
+    * where the scan stored forward slashes (the reason the old check was
+    * normalised too).
+    local _rn = lower(subinstr(`"`root'"', "\", "/", .))
+    if (substr(`"`_rn'"', -1, 1)=="/") local _rn = substr(`"`_rn'"', 1, strlen(`"`_rn'"')-1)
+
+    * AN OLDER FILE (format 2: absolute path, no relpath) is still served
+    * where its paths lie under this root -- the same test the loader applied
+    * before 2.1.2, now to every row rather than the first -- and converted
+    * to relpath on the way in. A read-only library scanned by an older
+    * version therefore keeps its fast path here until someone who can write
+    * to it rescans. Under another root it is discarded and the caller
+    * rescans, as before.
+    capture frame dtlb_catalog: confirm variable relpath
+    if (_rc) {
+        local _oldok = 0
+        capture frame dtlb_catalog {
+            confirm variable path
+            gen strL relpath = subinstr(path, "\", "/", .)
+            quietly count if strpos(lower(relpath), `"`_rn'/"') != 1
+            if (r(N)==0) {
+                replace relpath = substr(relpath, strlen(`"`_rn'"') + 2, .)
+                local _oldok = 1
+            }
+        }
+        if (!`_oldok') {
+            capture frame drop dtlb_catalog
+            exit
+        }
+    }
+    capture frame dtlb_catalog: confirm variable walk_id
+    if (_rc) capture frame dtlb_catalog: gen strL walk_id = ""
+
     capture frame dtlb_catalog: keep `_cols'
     if (_rc) {
         capture frame drop dtlb_catalog
@@ -2517,30 +2798,37 @@ program define _dtlb_catalog_load, rclass
     }
 
     * ---- prove it describes the library it claims to ----------------------
-    local ok = 0
-    capture frame dtlb_catalog {
-        quietly count
-        if (r(N)>0) {
-            capture confirm variable path
-            if (_rc==0) {
-                * COMPARE NORMALISED, NOT RAW. c(pwd) hands back
-                * C:\GitHub\... while the scan stores c:/GitHub/... , so a
-                * raw strpos fails on a separator and a capital letter that
-                * mean nothing to Windows. Left raw, this rejected every
-                * valid cache reached by a backslash path and rescanned the
-                * library instead -- silently, and at the exact 155-second
-                * cost the cache exists to avoid. Caught by the QA suite,
-                * which reaches the fixture through c(pwd); the hand probe
-                * passed because it had forward slashes typed into it.
-                local p1 = path[1]
-                local _pn = lower(subinstr(`"`p1'"', "\", "/", .))
-                local _rn = lower(subinstr(`"`root'"', "\", "/", .))
-                if (strpos(`"`_pn'"', `"`_rn'"')==1) local ok = 1
-            }
+    * THE LIBRARY COPY PROVES IT BY WHERE IT IS: it was read from inside this
+    * root's own .datalib. Whoever wrote it, under whatever drive letter, it
+    * describes the archive it sits in -- which is exactly the case the old
+    * path-prefix test got wrong for every machine but the last scanner's.
+    *
+    * THE PER-USER COPY MUST STILL PROVE IT. Its name is derived from the root
+    * and a derived name can collide, so the root recorded in its own scan log
+    * has to be this root. Rows can no longer prove it -- they are relative --
+    * and a log with no root column (format 1) proves nothing.
+    if (strpos(`"`from'"', "local mirror")==1) {
+        _dtlb_catalog_readstamp, file(`"`locinfo'"')
+        local _lr = lower(subinstr(`"`r(root)'"', "\", "/", .))
+        if (substr(`"`_lr'"', -1, 1)=="/") local _lr = substr(`"`_lr'"', 1, strlen(`"`_lr'"')-1)
+        if (`"`_lr'"'=="" | `"`_lr'"'!=`"`_rn'"') {
+            capture frame drop dtlb_catalog
+            exit
         }
-        else local ok = 1
     }
-    if (!`ok') {
+
+    * ---- this machine's path, rebuilt -------------------------------------
+    * Spelled exactly as the scan spells it -- the root with its backslashes
+    * turned to forward slashes (_dtlb_catalog_scan does the same before it
+    * builds a single path), then "/", then relpath -- so a loaded catalogue
+    * and a fresh scan of the same root agree row for row. Measured: with the
+    * root as given, TEST 13's round trip failed on the separators alone.
+    local _rs = subinstr(`"`root'"', "\", "/", .)
+    capture frame dtlb_catalog {
+        gen strL path = `"`_rs'"' + "/" + relpath
+        order path, before(relpath)
+    }
+    if (_rc) {
         capture frame drop dtlb_catalog
         exit
     }

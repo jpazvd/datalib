@@ -287,7 +287,7 @@ r_helpers:
 # ---------------------------------------------------------------------------
 helpers:
   _dtlb_adaptcheck: [path]
-  _dtlb_catalog: [adaptation, all, aversion, catalog, clear, clearcache, country, fid, files, idno, list, load, max_rows, nofetch, path, ps, metaformat, registry, registryhome, replace, resources, saving, scan, sk, startpage, study, survey, vardetail, variables, version, vid, year]
+  _dtlb_catalog: [adaptation, all, aversion, catalog, clear, clearcache, country, fid, files, idno, libcsv, librc, list, load, loccsv, locrc, markerfile, max_rows, nofetch, notalib, path, ps, metaformat, registry, registryhome, replace, resources, savedlib, savedlocal, savenote, saverc, saving, scan, sk, startpage, study, survey, unsaved, vardetail, variables, version, vid, year]
   _dtlb_catalogregistry: [acceptauth, get, nofetch, registryhome]
   _dtlb_check: [country, path, strict, survey]
   _dtlb_ctrycheck: [adaptation, master, path]
