@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.15.5}
+{help datalib}{right:Version 2.1.0}
 {cmd:help datalib_config}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-09-08}
 {hline}
@@ -11,12 +11,12 @@
 {p2colreset}{...}
 
 {title:Syntax}
-{p 6 16 2}{cmd:datalib_config} [{cmd:,} {opt user(name)} {opt config(file)} {opt configdir(dir)} {opt quiet:ly}]{p_end}
+{p 6 16 2}{cmd:datalib config} [{cmd:,} {opt user(name)} {opt config(file)} {opt configdir(dir)} {opt quiet:ly}]{p_end}
 
-{p 6 16 2}{cmd:datalib_config}{cmd:,} {opt create} [{opt root(path)} {opt user(name)} {opt configdir(dir)} {opt quiet:ly}]{p_end}
-{p 6 16 2}{cmd:datalib_config}{cmd:,} {opt edit} [{opt user(name)} {opt config(file)} {opt configdir(dir)}]{p_end} {p 6 16 2}{cmd:datalib_config}{cmd:,} {opt list}{p_end} {p 6 16 2}{cmd:datalib_config}{cmd:,} {opt lib:raries} [{opt config(file)} {opt user(name)}]{p_end} {p 6 16 2}{cmd:datalib_config}{cmd:,} {opt open(path)}{p_end} {p 6 16 2}{cmd:datalib_config}{cmd:,} {opt clearc:ache}{p_end} {p 6 16 2}{cmd:datalib_config}{cmd:,} {opt retryv:olumes}{p_end}
+{p 6 16 2}{cmd:datalib config}{cmd:,} {opt create} [{opt root(path)} {opt user(name)} {opt configdir(dir)} {opt quiet:ly}]{p_end}
+{p 6 16 2}{cmd:datalib config}{cmd:,} {opt edit} [{opt user(name)} {opt config(file)} {opt configdir(dir)}]{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt list}{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt lib:raries} [{opt config(file)} {opt user(name)}]{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt open(path)}{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt clearc:ache}{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt retryv:olumes}{p_end}
 {title:Description}
-{pstd}{cmd:datalib_config} is mostly an alias for {helpb getuserconfig}, under the {cmd:datalib_*} name the R and Python legs use for the same operation. For every option below except {opt list}, {opt libraries}, {opt open()}, {opt clearcache} and {opt retryvolumes}, the option is passed through unchanged and every saved result is the one {cmd:getuserconfig} returned.{p_end}
+{pstd}{cmd:datalib config} is mostly an alias for {helpb getuserconfig}, under the name R ({cmd:datalib_config()}) and Python ({cmd:datalib.config()}) use for the same operation; {cmd:datalib_config} stays callable. For every option below except {opt list}, {opt libraries}, {opt open()}, {opt clearcache} and {opt retryvolumes}, the option is passed through unchanged and every saved result is the one {cmd:getuserconfig} returned.{p_end}
 {pstd}{opt list}, {opt libraries}, {opt open()}, {opt clearcache} and {opt retryvolumes} are handled here and do not reach {cmd:getuserconfig}: they report, act on, and repair state that belongs to this package rather than to the configuration file.{p_end}
 
 {title:Reporting and repair}
@@ -110,5 +110,5 @@ whoever set the machine up.{p_end}
 {title:Also see}
 
 {psee}
-{helpb getuserconfig} {helpb datalib_root} {helpb datalib_makelib} {helpb datalib}
+{helpb getuserconfig} {helpb datalib_root:datalib root} {helpb datalib_makelib:datalib makelib} {helpb datalib}
 {p_end}

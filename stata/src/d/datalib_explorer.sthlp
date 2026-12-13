@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.12.2  18Aug2026}{...}
+{* *! version 2.1.0  12Dec2026
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_browse" "help datalib_browse"}{...}
 {vieweralsosee "datalib_api" "help datalib_api"}{...}
@@ -8,19 +8,23 @@
 {viewerjumpto "Options" "datalib_explorer##options"}{...}
 {viewerjumpto "Examples" "datalib_explorer##examples"}{...}
 {viewerjumpto "Stored results" "datalib_explorer##results"}{...}
-{cmd:help datalib_explorer}{right:Version 1.12.3}
+{cmd:help datalib_explorer}{right:Version 2.1.0}
 {hline}
 
 {marker syntax}{...}
 {title:Syntax}
 
 {p 8 17 2}
+{cmd:datalib} {cmd:,} {opt explorer} [{it:options}]
+
+{p 8 17 2}
 {cmd:datalib_explorer}
 {cmd:,}
 [{it:options}]
 
-{p 8 17 2}
-{cmd:datalib} {cmd:,} {opt explorer} [{it:options}]
+{pstd}{cmd:datalib, explorer} is the spelling to learn; {cmd:datalib_explorer} is the command
+underneath and stays callable. Through {cmd:datalib}, {opt root()} is spelled
+{opt library()}, as everywhere else on the front door.{p_end}
 
 {synoptset 22 tabbed}{...}
 {synopthdr}
@@ -40,16 +44,15 @@
 {title:Description}
 
 {pstd}
-{cmd:datalib_explorer} walks a directory tree that does {it:not} follow the datalib
-naming grammar. {cmd:datalib , explorer} is the same command reached from the legacy
-option surface.
+{cmd:datalib, explorer} walks a directory tree that does {it:not} follow the datalib
+naming grammar. {cmd:datalib_explorer} is the same command under its own name.
 
 {pstd}
-{bf:Why this is not} {helpb datalib_browse}{bf:.} Every other navigation path in this
+{bf:Why this is not} {helpb datalib_browse:datalib browse}{bf:.} Every other navigation path in this
 package reconstructs a folder's ancestry from its own {it:name}: {helpb _foldernav}
 counts underscores to rebuild
 {it:CCC}{cmd:/}{it:CCC}{cmd:_}{it:YYYY}{cmd:_}{it:SURVEY}{cmd:/},
-and {helpb datalib_browse} does the same after uppercasing the path. That is right
+and {helpb datalib_browse:datalib browse} does the same after uppercasing the path. That is right
 inside the grammar, where a name encodes its parents, and useless outside it: a folder
 called {it:raw datasets} says nothing about which survey it belongs to. On top of that
 {helpb _dl_islib} refuses to start at all on a non-library tree.
@@ -73,8 +76,8 @@ than navigating to the wrong place.
 
 {phang}
 {opt root(string)} is the tree to walk. It defaults to the {cmd:${datalib}} global, so
-the common case needs no argument. Unlike {helpb datalib_root} it applies no library
-test, and unlike {helpb datalib_browse} it does not uppercase what it is given.
+the common case needs no argument. Unlike {helpb datalib_root:datalib root} it applies no library
+test, and unlike {helpb datalib_browse:datalib browse} it does not uppercase what it is given.
 
 {phang}
 {opt path(string)} is the node to open, relative to {opt root()}, used {bf:exactly} as
@@ -151,7 +154,7 @@ syntax only outside quotes.
 {opt perpage(#)} shows the files a fixed number at a time, with clickable
 {bf:next} and {bf:prev} links, and a line saying where you are:
 
-{p 8 12}{cmd:. datalib_explorer , path(Tajikistan/2012 DHS/Working Datasets) perpage(20)}{p_end}
+{p 8 12}{cmd:. datalib, explorer path(Tajikistan/2012 DHS/Working Datasets) perpage(20)}{p_end}
 
 {pstd}
 {bf:This is not} {opt maxitems()}{bf:, and the difference matters.} {opt maxitems()}
@@ -174,13 +177,13 @@ option does not have to be remembered.
 {title:Examples}
 
 {pstd}The root of the default library:{p_end}
-{phang2}{cmd:. datalib_explorer}{p_end}
+{phang2}{cmd:. datalib, explorer}{p_end}
 
 {pstd}Some other tree, one level down, with its files and their sizes:{p_end}
-{phang2}{cmd:. datalib_explorer , root(Z:/_staging_datalib-nut) path(Afghanistan) files sizes}{p_end}
+{phang2}{cmd:. datalib, explorer library(Z:/_staging_datalib-nut) path(Afghanistan) files sizes}{p_end}
 
 {pstd}Folder names containing spaces need no special handling:{p_end}
-{phang2}{cmd:. datalib_explorer , root(Z:/_staging_datalib-nut) path(Afghanistan/2010 SDHS)}{p_end}
+{phang2}{cmd:. datalib, explorer library(Z:/_staging_datalib-nut) path(Afghanistan/2010 SDHS)}{p_end}
 
 {pstd}The same thing from the legacy option surface, where {opt library()} supplies the
 root:{p_end}
@@ -188,7 +191,7 @@ root:{p_end}
 
 {pstd}Walking a tree programmatically rather than by clicking -- which folders under the
 root have already been renamed to the grammar:{p_end}
-{phang2}{cmd:. datalib_explorer , root(Z:/_staging_datalib-nut)}{p_end}
+{phang2}{cmd:. datalib, explorer library(Z:/_staging_datalib-nut)}{p_end}
 {phang2}{cmd:. local top `"`r(dirs)'"'}{p_end}
 {phang2}{cmd:. foreach d of local top {c -(}}{p_end}
 {phang2}{cmd:.     datalib_explorer , root(Z:/_staging_datalib-nut) path(`"`d'"')}{p_end}
@@ -203,7 +206,7 @@ The {cmd:r()} surface is as much the point as the display: it is enough to walk 
 programmatically, summarise it, or hand a path to {helpb _dlw}.
 
 {pstd}
-{cmd:datalib_explorer} stores the following in {cmd:r()}:
+{cmd:datalib, explorer} stores the following in {cmd:r()}:
 
 {synoptset 22 tabbed}{...}
 {p2col 5 22 26 2: Macros}{p_end}
@@ -278,6 +281,6 @@ second pass.
 Manual:  {manlink D dir}
 
 {psee}
-Online:  {helpb datalib}, {helpb datalib_browse}, {helpb datalib_api##files:datalib files},
-{helpb datalib_root}
+Online:  {helpb datalib}, {helpb datalib_browse:datalib browse}, {helpb datalib_api##files:datalib files},
+{helpb datalib_root:datalib root}
 {p_end}

@@ -1,6 +1,7 @@
 *******************************************************
 ** datalib_index
 * Joao Pedro Azevedo and Minh Cong Nguyen
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.12.2
 *******************************************************
 * Walk a subtree RECURSIVELY and return it as a DATASET -- one row per file, and

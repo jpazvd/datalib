@@ -2,6 +2,7 @@
 * datalib_makelib: build a synthetic microdata library
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.15.3 2026-11-22
 *******************************************************
 * Materialises a small, complete datalib library at a path you choose, so that
@@ -367,7 +368,7 @@ program define datalib_makelib, rclass
         * -countries- is cleared above once a family produced output, so it
         * cannot be used to describe the build; -built- is kept for reporting.
         di as result _newline `"{p}Built a synthetic datalib library: {bf:`path'}{p_end}"'
-        di as txt `"{p}`made' vintages across: `built'. The data is synthetic — the marker file records that. Use it with {bf:datalib_root, root("`path'") set}, or let it be found automatically when you work from this directory.{p_end}"'
+        di as txt `"{p}`made' vintages across: `built'. The data is synthetic — the marker file records that. Use it with {bf:datalib root, root("`path'") set}, or let it be found automatically when you work from this directory.{p_end}"'
     }
 
     return local path     `"`path'"'

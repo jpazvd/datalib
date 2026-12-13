@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.12.3  18Aug2026}{...}
+{* *! version 2.1.0  12Dec2026
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_api" "help datalib_api"}{...}
 {viewerjumpto "Syntax" "datalib_create##syntax"}{...}
@@ -9,14 +9,14 @@
 {viewerjumpto "The folder plan" "datalib_create##plan"}{...}
 {viewerjumpto "Examples" "datalib_create##examples"}{...}
 {viewerjumpto "Stored results" "datalib_create##results"}{...}
-{cmd:help datalib_create}{right:Version 1.12.3}
+{cmd:help datalib_create}{right:Version 2.1.0}
 {hline}
 
 {marker syntax}{...}
 {title:Syntax}
 
 {p 8 17 2}
-{cmd:datalib_create}
+{cmd:datalib create}
 {cmd:,}
 {opt country(CCC)}
 {opt year(YYYY)}
@@ -58,7 +58,7 @@
 {title:Description}
 
 {pstd}
-{cmd:datalib_create} builds a vintage folder and its subfolders under a datalib
+{cmd:datalib create} builds a vintage folder and its subfolders under a datalib
 library, following the folder grammar the rest of the package reads back:
 
 {p 8 8 2}{it:CCC}{cmd:/}{it:CCC}{cmd:_}{it:YYYY}{cmd:_}{it:SSSS}{cmd:/}{it:CCC}{cmd:_}{it:YYYY}{cmd:_}{it:SSSS}{cmd:_v}{it:NN}{cmd:_M}{p_end}
@@ -119,7 +119,7 @@ way. Passing both spellings of one option is refused.
 {phang}
 {opt root(string)} is the library root. Without it the command uses
 {cmd:${datalib}}, then the {cmd:DATALIB_ROOT} environment variable, and errors if
-neither is set. It does not run the {helpb datalib_root} discovery chain -- a
+neither is set. It does not run the {helpb datalib_root:datalib root} discovery chain -- a
 command that writes folders should be pointed at a root, not guess one.
 
 {dlgtab:What goes in it}
@@ -208,19 +208,19 @@ The plan is data, not code, and names {it:leaves}: {cmd:Data/}, {cmd:Doc/} and
 {title:Examples}
 
 {pstd}Report what a new master vintage would be, without writing it{p_end}
-{phang2}{cmd:. datalib_create, country(TJK) year(2009) survey(TLSS)}{p_end}
+{phang2}{cmd:. datalib create, country(TJK) year(2009) survey(TLSS)}{p_end}
 
 {pstd}Create it{p_end}
-{phang2}{cmd:. datalib_create, country(TJK) year(2009) survey(TLSS) create}{p_end}
+{phang2}{cmd:. datalib create, country(TJK) year(2009) survey(TLSS) create}{p_end}
 
 {pstd}The next ECAPOV adaptation on the latest master{p_end}
-{phang2}{cmd:. datalib_create, country(TJK) year(2009) survey(TLSS) adaptation(ECAPOV) create}{p_end}
+{phang2}{cmd:. datalib create, country(TJK) year(2009) survey(TLSS) adaptation(ECAPOV) create}{p_end}
 
 {pstd}Pin both vintages explicitly{p_end}
-{phang2}{cmd:. datalib_create, country(TJK) year(2009) survey(TLSS) adaptation(ECAPOV) vm(01) va(03) create}{p_end}
+{phang2}{cmd:. datalib create, country(TJK) year(2009) survey(TLSS) adaptation(ECAPOV) vm(01) va(03) create}{p_end}
 
 {pstd}The 2014 tree, with SPSS promoted, and a keep-file in every folder{p_end}
-{phang2}{cmd:. datalib_create, country(TJK) year(2009) survey(TLSS) plan(ihsn2014)}{p_end}
+{phang2}{cmd:. datalib create, country(TJK) year(2009) survey(TLSS) plan(ihsn2014)}{p_end}
 {phang2}{cmd:     data(Original Stata SPSS) placeholder create}{p_end}
 
 
@@ -264,5 +264,5 @@ Python legs return, and a plan that omits {cmd:Data/R} does not create it. Read
 
 {psee}
 Online:  {helpb datalib}, {helpb datalib_api##resolve:datalib resolve}, {helpb datalib_api##vintages:datalib vintages},
-{helpb datalib_api##adaptations:datalib adaptations}, {helpb datalib_root}
+{helpb datalib_api##adaptations:datalib adaptations}, {helpb datalib_root:datalib root}
 {p_end}

@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.12.0}
+{help datalib}{right:Version 2.1.0}
 {cmd:help datalib_root}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-09-07}
 {hline}
@@ -11,12 +11,12 @@
 {p2colreset}{...}
 
 {title:Syntax}
-{p 6 16 2}{cmd:datalib_root} [{cmd:,} {opt root(path)} {opt set} {opt find}
+{p 6 16 2}{cmd:datalib root} [{cmd:,} {opt root(path)} {opt set} {opt find}
 {opt cand:idates(list)} {opt nodisc:over} {opt disc:over} {opt quiet:ly}
 {opt config(file)} {opt configdir(dir)} {opt require(stages)}]{p_end}
 
 {title:Description}
-{pstd}{cmd:datalib_root} answers one question — which library are we reading? —
+{pstd}{cmd:datalib root} answers one question — which library are we reading? —
 and reports where the answer came from. Resolution is {it:candidate selection}:
 the first non-empty candidate in the chain below wins, and it is returned as
 given, without checking the disk.{p_end}
@@ -83,17 +83,17 @@ someone else's machine happened to find.{p_end}
 
 {title:Examples}
 {p 6 16 2}Resolve, and say where it came from:{p_end}
-{p 8 12}{stata "datalib_root"}{p_end}
+{p 8 12}{stata "datalib root"}{p_end}
 {p 8 12}{stata "display r(root) \" via \" r(source_stage)"}{p_end}
 
 {p 6 16 2}Pin a library for the session:{p_end}
-{p 8 12}{stata "datalib_root, root(F:/datalib) set"}{p_end}
+{p 8 12}{stata "datalib root, root(F:/datalib) set"}{p_end}
 
 {p 6 16 2}Refuse to run against anything the operator did not name:{p_end}
-{p 8 12}{stata "datalib_root, require(configured)"}{p_end}
+{p 8 12}{stata "datalib root, require(configured)"}{p_end}
 
 {title:Saved Results}
-{pstd}{cmd:datalib_root} saves the following in {cmd:r()}:{p_end}
+{pstd}{cmd:datalib root} saves the following in {cmd:r()}:{p_end}
 {synoptset 20 tabbed}
 {synopthdr:Results}
 {synoptline}
@@ -111,5 +111,5 @@ someone else's machine happened to find.{p_end}
 {title:Also see}
 
 {psee}
-{helpb datalib} {helpb datalib_config} {helpb getuserconfig} {helpb datalib_makelib} {helpb _dtlb_put}
+{helpb datalib} {helpb datalib_config:datalib config} {helpb getuserconfig} {helpb datalib_makelib:datalib makelib} {helpb _dtlb_put:datalib put}
 {p_end}

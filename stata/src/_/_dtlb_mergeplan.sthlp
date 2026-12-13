@@ -1,6 +1,6 @@
 {smcl}
-{* *! version 1.17.0  10Dec2026}{...}
-{cmd:help _dtlb_mergeplan}{right:Version 1.17.0}
+{* *! version 2.1.0  12Dec2026
+{cmd:help _dtlb_mergeplan}{right:Version 2.1.0}
 {hline}
 
 {title:Title}
@@ -129,4 +129,4 @@ wrong thing.
 {title:Also see}
 
 {psee}
-{helpb datalib}, {helpb _dtlb_modspec}, {helpb datalib_whence}
+{helpb datalib}, {helpb _dtlb_modspec}, {helpb datalib_whence:datalib whence}

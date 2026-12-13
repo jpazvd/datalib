@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{cmd:help datalib_api}{right:Version 1.16.4}
+{cmd:help datalib_api}{right:Version 2.1.0}
 {right:Authors: Joao Pedro Azevedo and Minh Cong Nguyen}
 {right:Date: 2026-12-10}
 {hline}
@@ -27,7 +27,7 @@ resolves from {opt root()} -> {cmd:${datalib}} -> env {cmd:DATALIB_ROOT} ->
 {cmd:user_config.yml} -> {cmd:datalib_config.yml}, and only if all five are
 empty does it fall back to on-disk discovery and then the bundled demo library,
 announcing which it used.
-The optional {cmd:datalib:} key is read by {cmd:datalib_root} itself, from
+The optional {cmd:datalib:} key is read by {cmd:datalib root} itself, from
 {cmd:~/.config/user_config.yml} first and {cmd:~/.config/datalib_config.yml}
 second -- no startup profile and no prior {helpb getuserconfig} call is needed.
 Because it is stage 4/5, a configured root is used only when the global and the
@@ -40,23 +40,23 @@ additional archives by alias; that block is never read from
 
 {p2colset 5 26 28 2}{...}
 {marker resolve}{...}
-{p2col:{cmd:datalib_resolve}}Resolve (country, year, survey, kind, collection,
+{p2col:{cmd:datalib resolve}}Resolve (country, year, survey, kind, collection,
 vintages) -> vintage folder and section paths. Pure; the conformance-critical
 path algebra. Returns {cmd:r(vintage_folder)}, {cmd:r(file_stem)},
 {cmd:r(data_stata)}, {cmd:r(data_original)}, {cmd:r(data_dat)}, {cmd:r(doc)},
 {cmd:r(programs)}, resolved
 {cmd:r(master_version)}/{cmd:r(adaptation_version)}, ...{p_end}
 {marker catalog}{...}
-{p2col:{cmd:datalib_catalog}}One-pass tree scan -> dataset in memory (requires
+{p2col:{cmd:datalib catalog}}One-pass tree scan -> dataset in memory (requires
 {opt clear}): one row per survey-vintage with country, year, survey, kind,
 vintages, collection, folders. {cmd:r(n)}.{p_end}
 {marker countries}{...}
-{p2col:{cmd:datalib_countries}}{cmd:r(countries)} (sorted), {cmd:r(n)}.{p_end}
+{p2col:{cmd:datalib countries}}{cmd:r(countries)} (sorted), {cmd:r(n)}.{p_end}
 {marker surveys}{...}
-{p2col:{cmd:datalib_surveys}}Survey folders for a country; {cmd:r(surveys)},
+{p2col:{cmd:datalib surveys}}Survey folders for a country; {cmd:r(surveys)},
 {cmd:r(latest_year)}, {cmd:r(latest_survey)}, {cmd:r(n)}.{p_end}
 {marker vintages}{...}
-{p2col:{cmd:datalib_vintages}}{cmd:r(masters)} (integers), {cmd:r(latest_master)},
+{p2col:{cmd:datalib vintages}}{cmd:r(masters)} (integers), {cmd:r(latest_master)},
 {cmd:r(adaptations)} ({it:COLLECTION:vm:va} triples), {cmd:r(has_master)},
 {cmd:r(has_adaptation)}. {opt library()} is accepted as well as {opt root()}
 (since 1.16.3), as {cmd:datalib study} and {cmd:datalib list} accept it. Since
@@ -79,10 +79,10 @@ would pass 253 characters is printed as plain text. Rows also fit
 {cmd:c(linesize)}. {opt nolist} prints the count line alone;
 {cmd:quietly datalib vintages} prints nothing. r() is unchanged.{p_end}
 {marker adaptations}{...}
-{p2col:{cmd:datalib_adaptations}}Unique adaptation collections;
+{p2col:{cmd:datalib adaptations}}Unique adaptation collections;
 {cmd:r(collections)}, {cmd:r(n)} (empty when none).{p_end}
 {marker files}{...}
-{p2col:{cmd:datalib_files}}List files in a resolved vintage section
+{p2col:{cmd:datalib files}}List files in a resolved vintage section
 ({opt section(data|data-original|data-r|data-other|data-dat|doc|programs)};
 {cmd:data-dat} is {cmd:Data/dat}, original data supplied as fixed-width
 {cmd:.dat} files, such as IPUMS MICS extracts; it sits on the master, so pass
@@ -104,7 +104,7 @@ window); the file's own link stays. {opt nolist} prints the count alone, and {cm
 prints nothing. The same listing is printed by {cmd:datalib, ... doc} and
 {cmd:datalib, ... programs}.{p_end}
 {marker load}{...}
-{p2col:{cmd:datalib_load}}Load (and merge) modules -- thin wrapper over the
+{p2col:{cmd:datalib load}}Load (and merge) modules -- thin wrapper over the
 {cmd:_dlw} engine with contract argument names: {opt modules()},
 {opt kind(master|adaptation)}, {opt collection()}, {opt master_version()},
 {opt adaptation_version()}, {opt nomerge}, {opt root()}. Also accepts
@@ -120,13 +120,13 @@ and {cmd:year} are added when absent. With {opt modules()} omitted it loads
 the registry's modules the vintage has and names the absent ones in a note;
 none present is error 601. See
 {help _dtlb_load##join:how modules are joined}.{p_end}
-{p2col:{cmd:datalib_create}}Create (or, by default, only report) a vintage
+{p2col:{cmd:datalib create}}Create (or, by default, only report) a vintage
 folder tree -- plan {cmd:default}:
 {it:Data/{Original,Stata,SPSS,R,Other}, Doc/{Questionnaires,Reports,Technical},
 Programs}. {opt plan()} selects {cmd:default}, {cmd:ihsn2014} or {cmd:minimal};
 {opt data()} and {opt doc()} vary one axis each. The plan is defined once in
 {it:config/folderplan.yml}. Without {opt create} it is side-effect-free.{p_end}
-{p2col:{cmd:datalib_config}}Mostly an alias of {helpb getuserconfig}: reads the
+{p2col:{cmd:datalib config}}Mostly an alias of {helpb getuserconfig}: reads the
 configuration files and publishes the per-operator globals (including
 {cmd:${datalib}} from the optional {cmd:datalib:} key). {opt create} writes a
 block if you have none; {opt edit} opens the file. Four options are handled
@@ -137,7 +137,7 @@ the catalogue cache and the integrations; {opt libraries} returns the declared
 {cmd:dtlb_cfglibs}); {opt clearcache} empties the per-user catalogue mirror;
 {opt retryvolumes} forgets volumes recorded unreachable. {opt open()} opens a
 folder in the file browser. The plain read never writes.{p_end}
-{p2col:{cmd:datalib_root}}Resolve the library root in the Stata precedence
+{p2col:{cmd:datalib root}}Resolve the library root in the Stata precedence
 order ({opt root()} -> {cmd:${datalib}} -> env {cmd:DATALIB_ROOT} ->
 {cmd:user_config.yml} -> {cmd:datalib_config.yml}); returns
 {cmd:r(root)}, {cmd:r(source_stage)}, {cmd:r(descended)}; {opt set} also fills
@@ -157,7 +157,7 @@ themselves, neither may fill {cmd:${datalib}}, and discovery is refused
 altogether in batch runs. {opt nodiscover} stops after stage 5.. {opt find} is what {helpb datalib} uses;
 the other wrappers take an exact {opt root()}. See {it:config/grammar.md} sec.7 and
 {it:tests/DIVERGENCES.md}.{p_end}
-{p2col:{cmd:datalib_browse}}Stateless navigation: returns the child choices of
+{p2col:{cmd:datalib browse}}Stateless navigation: returns the child choices of
 one library node in {cmd:r(choices)} ({opt country()} -> survey folders;
 a survey/vintage {opt path()} -> vintages/sections). {opt nodisplay} suppresses
 the printed list and returns {cmd:r()} only, for programmatic callers;
@@ -167,9 +167,9 @@ the printed list and returns {cmd:r()} only, for programmatic callers;
 {title:Examples}
 
 {phang}{stata datalib_countries}{p_end}
-{phang}{cmd:. datalib_resolve, country(ZWE) year(2019) survey(MICS) collection(HLT)}{p_end}
-{phang}{cmd:. datalib_load, country(ZWE) year(2019) survey(MICS) collection(HLT) modules(household adult children) clear}{p_end}
-{phang}{cmd:. datalib_catalog, clear}{p_end}
+{phang}{cmd:. datalib resolve, country(ZWE) year(2019) survey(MICS) collection(HLT)}{p_end}
+{phang}{cmd:. datalib load, country(ZWE) year(2019) survey(MICS) collection(HLT) modules(household adult children) clear}{p_end}
+{phang}{cmd:. datalib catalog, clear}{p_end}
 
 {title:Conformance}
 
@@ -180,7 +180,7 @@ acceptance leg installs the package as a user receives it:
 {cmd:powershell -File qa/verify_install.ps1}. See {it:qa/TESTING_GUIDE.md}.
 
 {pstd}
-{cmd:datalib_load} and {cmd:datalib_catalog} reach real microdata. See
+{cmd:datalib load} and {cmd:datalib catalog} reach real microdata. See
 {help datalib##legal:data responsibility and legal notices}.{p_end}
 
 {title:Authors and acknowledgements}

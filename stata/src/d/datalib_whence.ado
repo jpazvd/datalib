@@ -2,6 +2,7 @@
 * datalib_whence: where did the data in memory come from?
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.6.0  2026-08-08
 *******************************************************
 * Reports the provenance a dataset carries about itself, read from the _dta

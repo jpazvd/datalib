@@ -1,6 +1,7 @@
 *******************************************************
 ** _dl_islib
 * Joao Pedro Azevedo
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.15.1  2026-09-07
 *******************************************************
 * Normalise a path and decide whether it is a datalib LIBRARY (not merely an
@@ -294,7 +295,7 @@ program define _dl_islib, rclass
 
                 noi di as text `"{p}note: {bf:`vol':} did not respond, after the operating system's own timeout. Further candidates on that volume are skipped.{p_end}"'
                 if (`wrote') {
-                    noi di as text `"{p}It is now recorded in {bf:${dtlb_deadmemo_file}}, so later sessions skip it without waiting. When the drive is back, run {bf:datalib_config, retryvolumes} to forget it.{p_end}"'
+                    noi di as text `"{p}It is now recorded in {bf:${dtlb_deadmemo_file}}, so later sessions skip it without waiting. When the drive is back, run {bf:datalib config, retryvolumes} to forget it.{p_end}"'
                 }
                 else {
                     noi di as text `"{p}If it is a network drive, connect it (or set {bf:global datalib_offline 1}) and restart.{p_end}"'

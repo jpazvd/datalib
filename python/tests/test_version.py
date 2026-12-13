@@ -88,7 +88,7 @@ def test_no_surface_is_silently_missing():
 # list, so the debt can only shrink.
 PAIRS_ALLOWED_TO_DIFFER = {
     "_dtlb_adaptcheck", "_dtlb_ctrycheck",
-    "_dtlb_mkdir", "_dtlb_svycheck", "_dtlb_vcheck",
+    "_dtlb_svycheck", "_dtlb_vcheck",
 }
 
 _ADO_STAMP = [

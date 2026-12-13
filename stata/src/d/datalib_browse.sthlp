@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.13.2  20Aug2026}{...}
+{* *! version 2.1.0  20Aug2026}{...}
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "_dtlb_show" "help _dtlb_show"}{...}
 {viewerjumpto "Syntax" "datalib_browse##syntax"}{...}
@@ -11,14 +11,14 @@
 {title:Title}
 
 {phang}
-{bf:datalib_browse} {hline 2} Browse the survey catalogue as a clickable menu
+{bf:datalib browse} {hline 2} Browse the survey catalogue as a clickable menu
 
 
 {marker syntax}{...}
 {title:Syntax}
 
 {p 8 16 2}
-{cmd:datalib_browse}
+{cmd:datalib browse}
 [{cmd:,}
 {opt country(CCC)}
 {opt survey(SSSS)}
@@ -44,7 +44,7 @@ printed once per session; {opt nowarning} silences it.
 
 
 {pstd}
-{cmd:datalib_browse} prints the catalogue in the Results window as a menu whose
+{cmd:datalib browse} prints the catalogue in the Results window as a menu whose
 cells are links. It has three depths, and each is reached by clicking rather
 than by retyping:
 
@@ -97,23 +97,23 @@ log that will be read outside Stata, where a link is only noise.
 {title:Examples}
 
 {p 6 16 2}Build a practice library and point datalib at it:{p_end}
-{p 8 12}{stata "datalib_makelib, families(demo) path(dlxbrowse)"}{p_end}
-{p 8 12}{stata "datalib_root, root(dlxbrowse) set"}{p_end}
+{p 8 12}{stata "datalib makelib, families(demo) path(dlxbrowse)"}{p_end}
+{p 8 12}{stata "datalib root, root(dlxbrowse) set"}{p_end}
 
 {p 6 16 2}Depth 1 {hline 2} countries by library:{p_end}
-{p 8 12}{stata "datalib_browse"}{p_end}
+{p 8 12}{stata "datalib browse"}{p_end}
 
 {p 6 16 2}Depth 2 {hline 2} surveys by year, for one country:{p_end}
-{p 8 12}{stata "datalib_browse, country(XAA)"}{p_end}
+{p 8 12}{stata "datalib browse, country(XAA)"}{p_end}
 
 {p 6 16 2}Depth 3 {hline 2} each vintage's DATA, CODE and DOC:{p_end}
-{p 8 12}{stata "datalib_browse, country(XAA) survey(XHS)"}{p_end}
+{p 8 12}{stata "datalib browse, country(XAA) survey(XHS)"}{p_end}
 
 {p 6 16 2}Find every vintage mentioning a harmonization family:{p_end}
-{p 8 12}{stata "datalib_browse, search(hcl)"}{p_end}
+{p 8 12}{stata "datalib browse, search(hcl)"}{p_end}
 
 {p 6 16 2}Plain text, for a log read outside Stata:{p_end}
-{p 8 12}{stata "datalib_browse, nolinks"}{p_end}
+{p 8 12}{stata "datalib browse, nolinks"}{p_end}
 
 
 {marker results}{...}

@@ -1,8 +1,8 @@
 {smcl}
 {hline}
-{cmd:help datalib}{right:Version 2.0.0}
+{cmd:help datalib}{right:Version 2.1.0}
 {right:Author: Joao Pedro Azevedo}
-{right:Date: 2026-12-10}
+{right:Date: 2026-12-12}
 {hline}
 
 {title:Title}
@@ -41,7 +41,9 @@ start interactive navigation from the top instead.{p_end}
 {pstd}{cmd:datalib} {it:subcommand} is the spelling to learn. Each verb is also
 callable directly as {cmd:datalib_}{it:subcommand} -- the two do the same thing --
 but the verb form is the one this help uses throughout, because it keeps the
-surface reading as one command rather than seventeen.{p_end}
+surface reading as one command rather than twenty-one. The three verbs
+{cmd:get}, {cmd:put} and {cmd:check} are the exception: they are spelled only
+through {cmd:datalib} (see {help datalib##verbs:the three verbs}).{p_end}
 
 {pstd}The verbs below are ordered the way you meet them, not alphabetically.
 You orient once, then ask the library narrower and narrower questions until you
@@ -69,13 +71,16 @@ the question the one above it leaves open.{p_end}
 
 {syntab:Loading}
 {synopt:{helpb datalib_api##resolve:resolve}}which folder a specification names, before you commit{p_end}
-{synopt:{helpb datalib_api##load:load}}load it{p_end}
+{synopt:{help datalib##verbs:get}}load it: the same as {cmd:datalib} with its options{p_end}
+{synopt:{helpb datalib_api##load:load}}load it through {cmd:datalib resolve}'s defaults{p_end}
 
 {syntab:Afterwards}
 {synopt:{helpb datalib_whence:whence}}where the data in memory came from{p_end}
 
 {syntab:Adding to the library}
 {synopt:{helpb datalib_create:create}}create the vintage folders to deposit into{p_end}
+{synopt:{helpb _dtlb_put:put}}deposit the data in memory into a vintage{p_end}
+{synopt:{helpb _dtlb_check:check}}check the library against the naming grammar{p_end}
 
 {syntab:Working copies}
 {synopt:{helpb datalib_clone:clone}}copy library files to a local root, each checked against the manifest{p_end}
@@ -88,6 +93,37 @@ links above land on each verb's entry there.{p_end}
 
 {pstd}An unrecognised first token is refused by name rather than reported as an
 unknown variable.{p_end}
+
+{marker verbs}{...}
+{title:The three verbs: get, put, check}
+
+{pstd}The package reads, deposits and validates, and the three verbs say so in
+every language:{p_end}
+
+{p2colset 9 22 24 2}{...}
+{p2col :Stata}{cmd:datalib get}, {cmd:datalib put}, {cmd:datalib check}{p_end}
+{p2col :R}{cmd:datalib_get()}, {cmd:datalib_put()}, {cmd:datalib_check()}{p_end}
+{p2col :Python}{cmd:datalib.get()}, {cmd:datalib.put()}, {cmd:datalib.check()}{p_end}
+{p2colreset}{...}
+
+{pstd}{cmd:datalib get} {it:is} the front door: {cmd:datalib get, country(XAA) year(2015) survey(XHS)}
+does exactly what {cmd:datalib, country(XAA) year(2015) survey(XHS)} does -- the same
+options, defaults, answers and {cmd:r()}, and with no options it lists the library,
+as bare {cmd:datalib} does. In R the same is true of {cmd:datalib_get()} and
+{cmd:datalib()}, and in Python of {cmd:datalib.get()} and {cmd:datalib()}. It is not
+{cmd:datalib load}, which resolves through {cmd:datalib resolve} and defaults to an
+adaptation (see {help datalib##loaddefaults:what a full specification loads}).{p_end}
+
+{pstd}{cmd:datalib put} runs {helpb _dtlb_put} and {cmd:datalib check} runs
+{helpb _dtlb_check}, with the same options and the same {cmd:r()}; both names stay
+callable, so scripts written against them keep working.{p_end}
+
+{pstd}The same holds for every subcommand: {cmd:datalib root} runs {cmd:datalib_root},
+{cmd:datalib browse} runs {cmd:datalib_browse}, and so on. {cmd:datalib} {it:verb} is
+the spelling the help pages teach; the {cmd:datalib_}{it:verb} name is the command
+underneath and stays callable. The exceptions are {cmd:index} and {cmd:explorer},
+which are options of {cmd:datalib} ({cmd:datalib, index}, {cmd:datalib, explorer})
+because they walk folders outside the library grammar.{p_end}
 
 {marker loaddefaults}{...}
 {title:What a full specification loads}
@@ -240,7 +276,7 @@ variable, then the {cmd:datalib:} key of {cmd:user_config.yml} and of
 {cmd:datalib_config.yml} (see {helpb getuserconfig}). It is {opt set} that
 copies the answer into the global this command reads. None of these is
 required: a configuration file is a convenience, not a prerequisite, and
-{cmd:getuserconfig, create root(}{it:path}{cmd:)} writes one if you want
+{cmd:datalib config, create root(}{it:path}{cmd:)} writes one if you want
 it.{p_end}
 
 {pstd}With no archive to hand, build a synthetic one and point at it:{p_end}
@@ -715,7 +751,7 @@ Library root and configuration: {helpb datalib_root:datalib root}
 
 {p_end}
 {psee}
-Deposit and validate: {helpb _dtlb_put} {helpb _dtlb_check}
+Deposit and validate: {helpb _dtlb_put:datalib put} {helpb _dtlb_check:datalib check}
 {helpb _dtlb_mkdir}
 
 {p_end}

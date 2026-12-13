@@ -1,6 +1,7 @@
 *******************************************************
 * _dtlb_mkdir.ado 
 * Joao Pedro Azevedo
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.11.0      <20260812>       JPAzevedo
 *******************************************************
 
@@ -192,7 +193,7 @@ program define _dtlb_mkdir, rclass
     capture _dl_isdemo `"`path'"'
     if (_rc==0 & r(readonly)==1) {
         noi di as err `"{p}Refusing to create a vintage inside a read-only library at: `path'{p_end}"'
-        noi di as err `"{p}Its {bf:.datalib} marker carries {bf:readonly: 1}. Set your own archive with {bf:datalib_root, root(}{it:path}{bf:) set}.{p_end}"'
+        noi di as err `"{p}Its {bf:.datalib} marker carries {bf:readonly: 1}. Set your own archive with {bf:datalib root, root(}{it:path}{bf:) set}.{p_end}"'
         exit 198
     }
 

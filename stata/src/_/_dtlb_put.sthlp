@@ -1,13 +1,13 @@
 {smcl}
-{* *! version 1.15.1  datalib}{...}
+{* *! version 2.1.0  datalib}{...}
 {title:Title}
 
-{p 4 8}{bf:_dtlb_put} {hline 2} Deposit a dataset into the datalib archive (IHSN-compliant){p_end}
+{p 4 8}{bf:datalib put} {hline 2} Deposit a dataset into the datalib archive (IHSN-compliant){p_end}
 
 
 {title:Syntax}
 
-{p 8 16}{cmd:_dtlb_put} [{cmd:using} {it:filename}]{cmd:,}
+{p 8 16}{cmd:datalib put} [{cmd:using} {it:filename}]{cmd:,}
 {cmdab:c:ountry(}{it:string}{cmd:)}
 {cmdab:y:ear(}{it:string}{cmd:)}
 {cmdab:s:urvey(}{it:string}{cmd:)}
@@ -21,7 +21,7 @@
 
 {title:Description}
 
-{p 4 4}{cmd:_dtlb_put} files the dataset in memory (or {it:filename} given with
+{p 4 4}{cmd:datalib put} files the dataset in memory (or {it:filename} given with
 {cmd:using}) into the curated datalib archive following the IHSN taxonomy (see
 {it:00_documentation/taxonomy.md}). It is the write-side counterpart of the read
 accessor and of {help _dtlb_check:_dtlb_check}, and mirrors {cmd:datalib.put()}
@@ -30,7 +30,7 @@ in Python and {cmd:dl_put()} in R (same canonical option names and values).{p_en
 {p 4 4}It builds the IHSN version skeleton, writes
 {it:<version>}[{cmd:_}{it:module}]{cmd:.dta} into {cmd:Data/Stata}, optionally
 preserves a raw {cmd:original()} file under {cmd:Data/Original} (MASTER only),
-then validates the survey with {cmd:_dtlb_check}.{p_end}
+then validates the survey with {cmd:datalib check}.{p_end}
 
 {p 4 4}Without {cmd:collection()} the deposit is a {bf:MASTER} ({cmd:_M}) -
 the original data as provided, which is {bf:immutable}: an already-archived file
@@ -65,15 +65,15 @@ never mixed with the master.{p_end}
 
 {pstd}This command refuses to write into a library whose {cmd:.datalib/marker} marker carries {cmd:readonly: 1}, and exits with error 198 naming the path. The check reads the marker, walking up from the target, rather than comparing path strings -- so it still holds for a copy of the tree, and cannot be defeated by 8.3 short names, junctions, UNC-versus-mapped spellings or case.{p_end}
 
-{pstd}A library built by {helpb datalib_makelib} is marked synthetic ({cmd:demo: true}) but is {it:not} read-only: it is your copy, in your directory, and depositing into it is the point. Read-only is opt-in, for a shared fixture or reference tree you want protected.{p_end}
+{pstd}A library built by {helpb datalib_makelib:datalib makelib} is marked synthetic ({cmd:demo: true}) but is {it:not} read-only: it is your copy, in your directory, and depositing into it is the point. Read-only is opt-in, for a shared fixture or reference tree you want protected.{p_end}
 
 {title:Examples}
 
-{p 8 8}{cmd:. _dtlb_put, country(XAA) year(2023) survey(SAEB)}{p_end}
-{p 8 8}{cmd:. _dtlb_put, country(XAA) year(2023) survey(SAEB) collection(HCL) module(adult)}{p_end}
-{p 8 8}{cmd:. _dtlb_put using rawfile.dta, country(XAA) year(2023) survey(SAEB) original(raw.zip)}{p_end}
+{p 8 8}{cmd:. datalib put, country(XAA) year(2023) survey(SAEB)}{p_end}
+{p 8 8}{cmd:. datalib put, country(XAA) year(2023) survey(SAEB) collection(HCL) module(adult)}{p_end}
+{p 8 8}{cmd:. datalib put using rawfile.dta, country(XAA) year(2023) survey(SAEB) original(raw.zip)}{p_end}
 
 
 {title:Also see}
 
-{p 4 8}{help _dtlb_check}, {help _dtlb_mkdir}, {help _dtlb_load}, {help datalib}{p_end}
+{p 4 8}{help _dtlb_check:datalib check}, {help _dtlb_mkdir}, {help _dtlb_load}, {help datalib}{p_end}

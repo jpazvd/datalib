@@ -1,6 +1,6 @@
 {smcl}
-{* *! version 1.17.0  10Dec2026}{...}
-{cmd:help _dtlb_modspec}{right:Version 1.17.0}
+{* *! version 2.1.0  12Dec2026
+{cmd:help _dtlb_modspec}{right:Version 2.1.0}
 {hline}
 
 {title:Title}
@@ -123,4 +123,4 @@ against the data in hand, because a declaration is a claim rather than a fact.
 {title:Also see}
 
 {psee}
-{helpb datalib}, {helpb _dtlb_mergeplan}, {helpb datalib_whence}
+{helpb datalib}, {helpb _dtlb_mergeplan}, {helpb datalib_whence:datalib whence}

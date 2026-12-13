@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.7.0 17Jul2026}{...}
+{* *! version 2.1.0 17Jul2026}{...}
 {hline}
 help for {hi:_dtlb_idno}{right:datalib helpers}
 {hline}
@@ -27,7 +27,7 @@ help for {hi:_dtlb_idno}{right:datalib helpers}
 
 {pstd}
 The IHSN study identifier appears in two cases: NADA catalogs index the
-{bf:upper} form ({cmd:XAA_2015_XHS_v01_M}, lowercase {cmd:v}), "NADA catalogs index the upper form ({cmd:XAA_2015_XHS_v01_M}, lowercase {cmd:v}) and datalib's on-disk folders use the {bf:same} form, so {cmd:r(folder)} equals {cmd:r(idno)}. Until v1.7.0 folders were lowercased here; that seam was retired because {cmd:datalib_makelib} wrote upper folders and only Windows's case-insensitive filesystem hid the disagreement. Parse mode still accepts either case on input, so archives laid out under the old lowercase convention keep resolving. Output is always canonical (components upper, {cmd:v} lower, {cmd:M}/{cmd:A} upper).": every IDNo sent to a catalog API, and every idno
+{bf:upper} form ({cmd:XAA_2015_XHS_v01_M}, lowercase {cmd:v}), "NADA catalogs index the upper form ({cmd:XAA_2015_XHS_v01_M}, lowercase {cmd:v}) and datalib's on-disk folders use the {bf:same} form, so {cmd:r(folder)} equals {cmd:r(idno)}. Until v1.7.0 folders were lowercased here; that seam was retired because {cmd:datalib makelib} wrote upper folders and only Windows's case-insensitive filesystem hid the disagreement. Parse mode still accepts either case on input, so archives laid out under the old lowercase convention keep resolving. Output is always canonical (components upper, {cmd:v} lower, {cmd:M}/{cmd:A} upper).": every IDNo sent to a catalog API, and every idno
 read from a response, goes through it, so case bugs cannot scatter across
 call sites. Input is accepted in any case; output is always canonical
 (components upper, {cmd:v} lower, {cmd:M}/{cmd:A} upper), with the

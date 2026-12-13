@@ -254,3 +254,38 @@ dl_check <- function(root = NULL, country = NULL, survey = NULL) {
   }
   viol
 }
+
+# ---------------------------------------------------------------------------
+# The three verbs (2.1.0): get, put, check
+#
+# Stata spells them `datalib get`, `datalib put`, `datalib check`; Python
+# `datalib.get()`, `datalib.put()`, `datalib.check()`. R cannot put a space
+# between two names, so these are the full names, beside the short dl_* ones.
+# Each IS the function it names -- the same object, not a wrapper -- so the two
+# spellings cannot drift apart (R/tests/testthat/test-verbs.R).
+
+#' Load a survey: the front door, under its verb name
+#'
+#' `datalib_get()` is [datalib()] -- the same function, so every argument,
+#' default, message and error is the same. It is not `dl_get()`, which keeps
+#' its original shape (`vm`/`va` pinned to 1). Stata: `datalib get`; Python:
+#' `datalib.get()`.
+#' @inheritParams datalib
+#' @return As [datalib()].
+#' @export
+datalib_get <- datalib
+
+#' Deposit a data.frame into a vintage
+#'
+#' `datalib_put()` is `dl_put()` under its verb name. Stata: `datalib put`
+#' (`_dtlb_put`); Python: `datalib.put()`.
+#' @export
+datalib_put <- dl_put
+
+#' Check a library against the naming grammar
+#'
+#' `datalib_check()` is `dl_check()` under its verb name; it returns the
+#' violations, empty when there are none. Stata: `datalib check`
+#' (`_dtlb_check`); Python: `datalib.check()`.
+#' @export
+datalib_check <- dl_check

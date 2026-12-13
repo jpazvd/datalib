@@ -1,8 +1,9 @@
 """datalib - access the IHSN-organized survey archive from Python.
 
     import datalib
+    df = datalib(country="BRA", year=2019, survey="MICS")  # the front door
     df = datalib.get(country="BRA", year=2019, survey="MICS",
-                     collection="GMD", module="adult")     # -> pandas.DataFrame
+                     collection="GMD", module="adult")     # the same, by its verb
     datalib.put(df, country="BRA", year=2023, survey="SAEB",
                 collection="GMD", module="adult")          # deposit (IHSN-checked)
     datalib.check()                                        # validate the archive
@@ -48,8 +49,54 @@ datalib_files = files
 datalib_load = load
 datalib_clone = clone
 
+# ---- the front door and the three verbs (2.1.0) ---------------------------
+# Stata's front door is bare `datalib` and R's is `datalib()`; here it is
+# `datalib()` too, in two spellings, both the same function as `get`:
+#
+#     from datalib import datalib; datalib("XAA", 2015, "XHS")
+#     import datalib;              datalib("XAA", 2015, "XHS")
+#
+# The second works because the package object is made callable below. A
+# package cannot be called otherwise, and static checkers (Pylance, mypy) do
+# not know about this one: they flag the call though it runs. The first
+# spelling, and `datalib.get(...)`, are clean everywhere.
+#
+# datalib_get / datalib_put / datalib_check are R's full verb names, carried
+# here like the other datalib_<verb> names above so one name works in R and
+# Python. Each is assigned, not wrapped, so nothing can drift.
+datalib = get
+datalib_get = get
+datalib_put = put
+datalib_check = check
+
+# ---- root and config: Stata's -datalib root- and -datalib config- -----------
+# The two verbs whose short names were missing, so every datalib_<verb> here
+# now has its datalib.<verb> (test_verbs.py holds the rule). `config` covers
+# the attribute of the config submodule, as `load` and `clone` already do
+# theirs; `from datalib.config import ...` still reaches the module.
+root = datalib_root
+config = datalib_config
+
+
+def _callable_package():
+    import sys
+    import types
+
+    class _DatalibPackage(types.ModuleType):
+        """The datalib package, callable as its own front door."""
+
+        def __call__(self, *args, **kwargs):
+            return get(*args, **kwargs)
+
+    sys.modules[__name__].__class__ = _DatalibPackage
+
+
+_callable_package()
+del _callable_package
+
 __all__ = [
-    "get", "put", "check", "taxonomy",
+    "datalib", "get", "put", "check", "taxonomy",
+    "datalib_get", "datalib_put", "datalib_check",
     # discovery (contract v1)
     "countries", "surveys", "vintages", "adaptations", "resolve", "files",
     "load", "datalib_load",
@@ -61,7 +108,7 @@ __all__ = [
     "ParsedName", "parse_name", "parse_vintage", "format_vintage",
     # root and configuration
     "get_root", "resolve_root", "getuserconfig",
-    "datalib_root", "datalib_config",
+    "root", "config", "datalib_root", "datalib_config",
     "RootResolution", "UserConfig",
     # errors
     "DatalibError", "InvalidArgumentError", "NotFoundError",
@@ -69,4 +116,4 @@ __all__ = [
     "FileNotFoundInLibrary", "MergeKeyError", "IntegrityError",
     "ConfigFileNotFound", "UserBlockNotFound", "DatalibRootNotSet",
 ]
-__version__ = "2.0.1"
+__version__ = "2.1.0"

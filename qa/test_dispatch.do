@@ -11,6 +11,8 @@
 *   DSP-6  option-modes run BEFORE the library gate
 *   DSP-7  a partial specification answers, and r(verb) says how
 *   DSP-8  the varlist is gone
+*   DSP-9  -datalib get- is the front door: same data, same r(), same answers
+*   DSP-10 -datalib put- and -datalib check- run _dtlb_put and _dtlb_check
 *
 * DSP-6 is the one worth reading twice. -explorer- and -index- walk arbitrary
 * trees, so they must dispatch before datalib_root applies _dl_islib -- the very
@@ -63,8 +65,10 @@ display as text _dup(80) "="
 * fails") went red, three suites away, for a reason nothing in its own log
 * explained. A test that mutates the tree it is testing is not a test.
 local subcmds resolve load catalog countries surveys vintages ///
-              adaptations files create config root browse makelib whence clone
+              adaptations files create config root browse makelib whence clone ///
+              put check
 local nsub : word count `subcmds'
+local nf1 = `nfail'
 foreach c of local subcmds {
     capture datalib `c', zzznotanoption
     if (_rc == 199) {
@@ -76,7 +80,9 @@ foreach c of local subcmds {
         local nfail = `nfail' + 1
     }
 }
-display as result "PASS: all `nsub' subcommands dispatched (no side effects)"
+* Only when every one reached its target: this line used to print after
+* failures too, so a log read for PASS lines alone overstated the result.
+if (`nfail' == `nf1') display as result "PASS: all `nsub' subcommands dispatched (no side effects)"
 
 *===============================================================================
 display as text _dup(80) "="
@@ -229,6 +235,145 @@ if (_rc == 0) {
     local nfail = `nfail' + 1
 }
 else display as result "PASS: a leading varlist is refused (rc `=_rc')"
+
+*===============================================================================
+display as text _dup(80) "="
+display as text "DSP-9 — datalib get is the front door"
+display as text _dup(80) "="
+*===============================================================================
+* -datalib get ...- must be -datalib ...- in every respect a caller can see:
+* the rc, the data, and every r() macro and scalar. Compared field by field
+* rather than spot-checked, so a later edit that gives -get- a path of its own
+* shows up as the first r() that differs. Three shapes: a full specification
+* (a load), a partial one (a search) and none (the library listing).
+capture program drop _dsp_snap
+program define _dsp_snap
+    * Copies r() into globals DSP_<p>_* without running an r-class command.
+    args p
+    local mac : r(macros)
+    local sca : r(scalars)
+    global DSP_`p'_mac `"`mac'"'
+    global DSP_`p'_sca `"`sca'"'
+    foreach m of local mac {
+        global DSP_`p'_m_`m' `"`r(`m')'"'
+    }
+    foreach v of local sca {
+        global DSP_`p'_s_`v' = r(`v')
+    }
+end
+capture program drop _dsp_same
+program define _dsp_same, rclass
+    * r(diff): the first field where snapshots a and b differ, empty if none.
+    local diff ""
+    local ma : list sort global(DSP_a_mac)
+    local mb : list sort global(DSP_b_mac)
+    if (`"`ma'"'!=`"`mb'"') local diff "r() macro names: `ma' | `mb'"
+    local sa : list sort global(DSP_a_sca)
+    local sb : list sort global(DSP_b_sca)
+    if ("`diff'"=="") & (`"`sa'"'!=`"`sb'"') local diff "r() scalar names: `sa' | `sb'"
+    if ("`diff'"=="") {
+        foreach m of local ma {
+            if (`"${DSP_a_m_`m'}"'!=`"${DSP_b_m_`m'}"') & ("`diff'"=="") local diff "r(`m')"
+        }
+        foreach v of local sa {
+            if (${DSP_a_s_`v'}!=${DSP_b_s_`v'}) & ("`diff'"=="") local diff "r(`v')"
+        }
+    }
+    return local diff "`diff'"
+end
+
+local n9 0
+foreach spec in "country(XAA) year(2015) survey(XHS) clear" "year(2015)" "" {
+    local sep = cond(`"`spec'"'=="", "", ",")
+    clear
+    capture datalib `sep' `spec'
+    local rc_a = _rc
+    _dsp_snap a
+    local N_a = _N
+    local sig_a ""
+    if (_N > 0) {
+        quietly datasignature
+        local sig_a "`r(datasignature)'"
+    }
+    clear
+    capture datalib get `sep' `spec'
+    local rc_b = _rc
+    _dsp_snap b
+    local N_b = _N
+    local sig_b ""
+    if (_N > 0) {
+        quietly datasignature
+        local sig_b "`r(datasignature)'"
+    }
+    _dsp_same
+    local diff "`r(diff)'"
+    if (`rc_a' != `rc_b') {
+        display as error `"FAIL: datalib get `sep' `spec' -> rc `rc_b', bare datalib -> rc `rc_a'"'
+        local nfail = `nfail' + 1
+    }
+    else if ("`sig_a'" != "`sig_b'") | (`N_a' != `N_b') {
+        display as error `"FAIL: datalib get `sep' `spec' loaded different data (N `N_b' vs `N_a')"'
+        local nfail = `nfail' + 1
+    }
+    else if ("`diff'" != "") {
+        display as error `"FAIL: datalib get `sep' `spec' differs from bare datalib at `diff'"'
+        local nfail = `nfail' + 1
+    }
+    else local n9 = `n9' + 1
+}
+* The load must actually have loaded, or the comparison above proves nothing.
+if (`n9' == 3) {
+    clear
+    capture datalib get, country(XAA) year(2015) survey(XHS) clear
+    if (_rc != 0) | (_N == 0) {
+        display as error "FAIL: datalib get, country(XAA) year(2015) survey(XHS) did not load data (rc `=_rc', N `=_N')"
+        local nfail = `nfail' + 1
+    }
+    else display as result "PASS: datalib get = bare datalib for a load, a search and no options (rc, data, every r())"
+}
+* -get- takes options only: a bare word after it is refused, never dispatched.
+local n9b 0
+foreach w in load put mpg {
+    capture datalib get `w', country(XAA) year(2015) survey(XHS) clear
+    if (_rc != 198) {
+        display as error "FAIL: datalib get `w' should be refused with 198, got `=_rc'"
+        local nfail = `nfail' + 1
+    }
+    else local n9b = `n9b' + 1
+}
+if (`n9b' == 3) display as result "PASS: a bare word after datalib get is refused (rc 198)"
+
+*===============================================================================
+display as text _dup(80) "="
+display as text "DSP-10 — datalib put and datalib check run _dtlb_put and _dtlb_check"
+display as text _dup(80) "="
+*===============================================================================
+* Routing is in DSP-1 (both reach a -syntax- that rejects a bogus option). This
+* is the result: -datalib check- must return what -_dtlb_check- returns, field
+* by field. -put- writes, so it is not run here against the shared fixture;
+* its routing is DSP-1's, and its r() reaches the caller by the same
+* -return add-.
+capture _dtlb_check, path("${datalib}")
+local rc_a = _rc
+_dsp_snap a
+capture datalib check, path("${datalib}")
+local rc_b = _rc
+_dsp_snap b
+_dsp_same
+local diff "`r(diff)'"
+if (`rc_a' != `rc_b') {
+    display as error "FAIL: datalib check rc `rc_b', _dtlb_check rc `rc_a'"
+    local nfail = `nfail' + 1
+}
+else if ("`diff'" != "") {
+    display as error "FAIL: datalib check differs from _dtlb_check at `diff'"
+    local nfail = `nfail' + 1
+}
+else if ("${DSP_b_sca}" == "") {
+    display as error "FAIL: datalib check returned no r() scalars -- return add is missing"
+    local nfail = `nfail' + 1
+}
+else display as result "PASS: datalib check = _dtlb_check (rc `rc_a', every r(): ${DSP_b_sca})"
 
 *===============================================================================
 * DONE

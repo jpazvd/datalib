@@ -1,5 +1,6 @@
 *******************************************************************************
 * _dtlb_catalog
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.16.2  10Dec2026               by Joao Pedro Azevedo (UNICEF)
 *!                                  and Minh Cong Nguyen (World Bank)
 * Build and query a frame of all surveys/versions in a datalib tree — from

@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.8.0  08Aug2026}{...}
+{* *! version 2.1.0  08Aug2026}{...}
 {vieweralsosee "datalib_browse" "help datalib_browse"}{...}
 {vieweralsosee "_dtlb_catalog" "help _dtlb_catalog"}{...}
 {viewerjumpto "Syntax" "_dtlb_show##syntax"}{...}
@@ -119,8 +119,8 @@ could not draw rather than truncating in silence.
 {title:Examples}
 
 {p 6 16 2}Scan a library into the catalog frame:{p_end}
-{p 8 12}{stata "datalib_makelib, families(demo) path(dlxshow)"}{p_end}
-{p 8 12}{stata "datalib_root, root(dlxshow) set"}{p_end}
+{p 8 12}{stata "datalib makelib, families(demo) path(dlxshow)"}{p_end}
+{p 8 12}{stata "datalib root, root(dlxshow) set"}{p_end}
 {p 8 12}{stata "_dtlb_catalog, scan"}{p_end}
 
 {p 6 16 2}Zero pivots {hline 2} one record per line:{p_end}
@@ -153,5 +153,5 @@ could not draw rather than truncating in silence.
 {title:Also see}
 
 {psee}
-Online: {helpb datalib_browse}, {helpb _dtlb_catalog}, {helpb datalib}
+Online: {helpb datalib_browse:datalib browse}, {helpb _dtlb_catalog}, {helpb datalib}
 {p_end}

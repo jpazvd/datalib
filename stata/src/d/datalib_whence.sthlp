@@ -1,22 +1,22 @@
 {smcl}
-{* *! version 1.6.0  08Aug2026}{...}
-{cmd:help datalib_whence}{right:Version 1.6.0}
+{* *! version 2.1.0  12Dec2026
+{cmd:help datalib_whence}{right:Version 2.1.0}
 {hline}
 
 {title:Title}
 
 {p2colset 5 22 24 2}{...}
-{p2col :{cmd:datalib_whence} {hline 2}}Where did the data in memory come from?{p_end}
+{p2col :{cmd:datalib whence} {hline 2}}Where did the data in memory come from?{p_end}
 {p2colreset}{...}
 
 {title:Syntax}
 
-{p 8 17 2}{cmd:datalib_whence} [{cmd:,} {opt quietly}]
+{p 8 17 2}{cmd:datalib whence} [{cmd:,} {opt quietly}]
 
 {title:Description}
 
 {pstd}
-{cmd:datalib_whence} reports the provenance a dataset carries about itself,
+{cmd:datalib whence} reports the provenance a dataset carries about itself,
 read from the {cmd:_dta} characteristics {cmd:datalib} stamps when it loads.
 
 {pstd}
@@ -43,8 +43,8 @@ returned.
 
 {title:Examples}
 
-{phang}{cmd:. datalib_whence}{p_end}
-{phang}{cmd:. datalib_whence, quietly}{p_end}
+{phang}{cmd:. datalib whence}{p_end}
+{phang}{cmd:. datalib whence, quietly}{p_end}
 
 {title:Stored results}
 

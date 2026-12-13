@@ -1,8 +1,8 @@
 v 3
 d datalib. Survey microdata as a versioned asset (IHSN-organized archive)
-d Version 2.0.1
+d Version 2.1.0
 d
-d Commands to read (datalib), deposit (_dtlb_put) and validate (_dtlb_check)
+d Commands to read (datalib get), deposit (datalib put) and validate (datalib check)
 d survey microdata organized in the datalib / IHSN folder taxonomy, plus the
 d IBGE import pipeline (ibge) and a vendored YAML parser used by the registry.
 d

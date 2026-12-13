@@ -1,6 +1,6 @@
 {smcl}
-{* *! version 1.15.0  25Nov2026}{...}
-{cmd:help datalib_clone}{right:Version 1.15.0}
+{* *! version 2.1.0  12Dec2026
+{cmd:help datalib_clone}{right:Version 2.1.0}
 {hline}
 
 {title:Title}
@@ -14,7 +14,7 @@
 {p 8 17 2}{cmd:datalib clone}{cmd:,} {opt paths(pathlist)} {opt to(path)}
 [{opt root(path)} {opt manifest(path)} {opt verify(sha256|size)} {opt unrecorded}]{p_end}
 
-{p 8 17 2}{cmd:datalib_clone}{cmd:,} {it:options}{p_end}
+{p 8 17 2}{cmd:datalib clone}{cmd:,} {it:options}{p_end}
 
 {title:Description}
 
@@ -23,8 +23,7 @@ A research project keeps a {it:local} copy of the library files it reads. The
 protocol is: use the local copy if it is there; otherwise copy it from the
 library; either way, the file must match the checksum the library records for
 it before it is used. {cmd:datalib clone} is that protocol. It is the same verb
-in Python ({cmd:datalib.clone()}) and R ({cmd:datalib_clone()}, also spelled
-{cmd:dl_clone()}), with the same option names and values.{p_end}
+in Python ({cmd:datalib.clone()}) and R ({cmd:datalib_clone()}), with the same option names and values.{p_end}
 
 {pstd}
 For each file selected:{p_end}
@@ -95,7 +94,7 @@ the library root: not the root itself, not inside it, and not a folder that
 contains it, so a clone never writes or renames a library file.{p_end}
 
 {phang}{opt root(path)} is the library root to copy from. The default is the
-configured library root ({helpb datalib_root}: the {cmd:datalib} global,
+configured library root ({helpb datalib_root:datalib root}: the {cmd:datalib} global,
 {cmd:DATALIB_ROOT}, then the configuration files; never discovery). Its folder
 name names its manifest file.{p_end}
 
@@ -158,5 +157,5 @@ touched.{p_end}
 {title:Also see}
 
 {psee}
-{helpb datalib}, {helpb datalib_root}, {helpb datalib_api##files:datalib files}
+{helpb datalib}, {helpb datalib_root:datalib root}, {helpb datalib_api##files:datalib files}
 {p_end}

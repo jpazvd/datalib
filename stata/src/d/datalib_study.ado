@@ -1,7 +1,7 @@
 *******************************************************
 * datalib_study: what one vintage is, and what can be done with it
 * Author: Joao Pedro Azevedo
-*! Version: 2.0.1       Date: <2026-12-12>
+*! Version: 2.1.0       Date: <2026-12-12>
 * The local mirror of -nada study-: same screen, different source. Reads the
 * folder grammar, datalib.yaml and the module declarations. Touches no data.
 *******************************************************

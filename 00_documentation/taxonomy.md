@@ -120,7 +120,7 @@ not part of this layout.
 - **HARMONIZED** (`_A_CLCT`) = an adaptation/collection derived from a master,
   stored in its **own sibling folder** — never mixed into the master.
 
-The two must never share a folder. `check` / `_dtlb_check` enforces this: a `_A_`
+The two must never share a folder. `datalib check` (`_dtlb_check`) enforces this: a `_A_`
 file inside a `_M` folder (or vice-versa) is a violation.
 
 ## Path resolution
@@ -170,18 +170,18 @@ Native-idiom **aliases** are accepted where a language has a strong convention
 canonical name always works in all three.
 
 ```
-Stata   datalib,     country(BRA) year(2019) survey(MICS) collection(GMD) module(adult) clear
-        _dtlb_put,   country(BRA) year(2023) survey(SAEB) collection(GMD) module(adult)
-        _dtlb_check, root("F:/datalib")
+Stata   datalib get,   country(BRA) year(2019) survey(MICS) collection(GMD) module(adult) clear
+        datalib put,   country(BRA) year(2023) survey(SAEB) collection(GMD) module(adult)
+        datalib check, path("F:/datalib")
 Python  datalib.get(country="BRA", year=2019, survey="MICS", collection="GMD", module="adult")
         datalib.put(df, country="BRA", year=2023, survey="SAEB", collection="GMD", module="adult")
         datalib.check(root="F:/datalib")
-R       dl_get(country="BRA", year=2019, survey="MICS", collection="GMD", module="adult")
-        dl_put(df, country="BRA", year=2023, survey="SAEB", collection="GMD", module="adult")
-        dl_check(root="F:/datalib")
+R       datalib_get(country="BRA", year=2019, survey="MICS", collection="GMD", module="adult")
+        datalib_put(df, country="BRA", year=2023, survey="SAEB", collection="GMD", module="adult")
+        datalib_check(root="F:/datalib")
 ```
 
-> Parity is a work in progress: `_dtlb_put` already accepts the canonical names; the
+> Parity is a work in progress: `datalib put` already accepts the canonical names; the
 > remaining reconciliation (align `get`'s root option across languages, add
 > `original`/`ddi` to R, and a shared cross-language parity test-suite) is tracked in
 > internal/update_plan_2026-07-04_oldrepo.md.
@@ -228,7 +228,7 @@ did.
 ```
 Stata   datalib clone, paths("WLD_2023_TIMSS_v01_M/Data/Original") to("data/_datalib/datalib-edu") root("L:/datalib-edu")
 Python  datalib.clone("WLD_2023_TIMSS_v01_M/Data/Original", to="data/_datalib/datalib-edu", root="L:/datalib-edu")
-R       dl_clone("WLD_2023_TIMSS_v01_M/Data/Original", to = "data/_datalib/datalib-edu", root = "L:/datalib-edu")
+R       datalib_clone("WLD_2023_TIMSS_v01_M/Data/Original", to = "data/_datalib/datalib-edu", root = "L:/datalib-edu")
 ```
 
 ## Metadata (IHSN documentation)

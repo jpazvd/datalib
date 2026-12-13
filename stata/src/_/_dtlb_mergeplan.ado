@@ -2,6 +2,7 @@
 * _dtlb_mergeplan: plan and execute a multi-module load
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
+*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.17.0 2026-12-10
 *******************************************************
 * Loads one or more modules of a vintage, joined along the hierarchy they

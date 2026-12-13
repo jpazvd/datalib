@@ -1,7 +1,7 @@
 *******************************************************
 * datalib_list: the library as a table -- four grains, countries by default
 * Author: Joao Pedro Azevedo
-*! Version: 2.0.1       Date: <2026-12-12>
+*! Version: 2.1.0       Date: <2026-12-12>
 * Four views over one scan, with nada's navigation vocabulary: limit(), page(),
 * all. Reads a frame; never touches the caller's data.
 *******************************************************
