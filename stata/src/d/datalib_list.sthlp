@@ -12,7 +12,7 @@
 {viewerjumpto "The registry, and what it does not cover" "datalib_list##registry"}{...}
 {viewerjumpto "Examples" "datalib_list##examples"}{...}
 {viewerjumpto "Stored results" "datalib_list##results"}{...}
-{cmd:help datalib_list}{right:Version 2.1.0}
+{cmd:help datalib_list}{right:Version 2.1.1}
 {hline}
 
 {title:Title}

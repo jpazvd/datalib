@@ -647,7 +647,7 @@ file read `fh' hdr
 file read `fh' row1
 file close `fh'
 
-assert `"`hdr'"' == "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds"
+assert `"`hdr'"' == "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds,root_unc,walk_id"
 display as result "PASS: header names every column"
 
 local _c = strpos(`"`row1'"', ",")
@@ -718,12 +718,14 @@ display as text _dup(80) "="
 
 local slog "`libroot'/.datalib/scans.csv"
 local h2   "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds"
+local h3   "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds,root_unc,walk_id"
 local h1   "scanned_at,user,host,os,stata,datalib,format,n_vintages,seconds"
 local r1a  "2026-09-03T12:00:19,u1,host-a,Windows,17,1.15.0,1,729,182.0"
 local r1b  "2026-09-03T11:28:21,u1,host-a,Windows,17,1.15.0,1,729,177.0"
-local m1a  "2026-09-03T12:00:19,u1,host-a,Windows,Stata 17,1.15.0,1,,729,182.0"
-local m1b  "2026-09-03T11:28:21,u1,host-a,Windows,Stata 17,1.15.0,1,,729,177.0"
+local m1a  "2026-09-03T12:00:19,u1,host-a,Windows,Stata 17,1.15.0,1,,729,182.0,,"
+local m1b  "2026-09-03T11:28:21,u1,host-a,Windows,Stata 17,1.15.0,1,,729,177.0,,"
 local r2   "2026-11-20T09:00:00,u2,host-b,Windows,Stata 17,1.16.0,2,L:/datalib,1074,240.5"
+local m2   "2026-11-20T09:00:00,u2,host-b,Windows,Stata 17,1.16.0,2,L:/datalib,1074,240.5,,"
 
 * Reads the whole log into lines `l0' (header) ... and counts them in `nl'.
 capture program drop _t15b_read
@@ -750,14 +752,14 @@ file close `pw'
 _dtlb_catalog, scan path("`libroot'")
 _t15b_read "`slog'"
 assert r(n) == 4
-assert `"`r(l0)'"' == "`h2'"
+assert `"`r(l0)'"' == "`h3'"
 assert `"`r(l2)'"' == "`m1a'"
 assert `"`r(l3)'"' == "`m1b'"
 forvalues i = 0/3 {
     local _l `"`r(l`i')'"'
-    assert length(`"`_l'"') - length(subinstr(`"`_l'"', ",", "", .)) == 9
+    assert length(`"`_l'"') - length(subinstr(`"`_l'"', ",", "", .)) == 11
 }
-display as result "PASS: format-1 rows moved to the format-2 columns by name"
+display as result "PASS: format-1 rows moved to the current columns by name"
 
 *-- (2) a log an earlier build already damaged -----------------------------------
 file open `pw' using "`slog'", write text replace
@@ -766,8 +768,8 @@ file close `pw'
 _dtlb_catalog, scan path("`libroot'")
 _t15b_read "`slog'"
 assert r(n) == 5
-assert `"`r(l0)'"' == "`h2'"
-assert `"`r(l2)'"' == "`r2'"
+assert `"`r(l0)'"' == "`h3'"
+assert `"`r(l2)'"' == "`m2'"
 assert `"`r(l3)'"' == "`m1a'"
 assert `"`r(l4)'"' == "`m1b'"
 display as result "PASS: a damaged log is repaired; the row that fits no layout is dropped"
@@ -786,7 +788,7 @@ file close `vh'
 assert "`stampv'" != ""
 _t15b_read "`slog'"
 local _r1 `"`r(l1)'"'
-assert length(`"`_r1'"') - length(subinstr(`"`_r1'"', ",", "", .)) == 9
+assert length(`"`_r1'"') - length(subinstr(`"`_r1'"', ",", "", .)) == 11
 assert ustrregexm(`"`_r1'"', "^(?:[^,]*,){5}([^,]*),")
 assert "`=ustrregexs(1)'" == "`stampv'"
 display as result "PASS: the new row records datalib `stampv', the version of the file that wrote it"
@@ -808,6 +810,150 @@ capture frame drop dtlb_catalog
 capture _dtlb_catalog, load path("`repo'/qa/fixtures")
 assert r(loaded) == 0
 display as result "PASS: refused to serve the library catalogue for a different root"
+
+*===============================================================================
+* TEST 16b — the catalogue holds no absolute path, and reads under any root
+*===============================================================================
+* 2.1.2. Up to 2.1.1 every row carried the scanner's absolute path, and the
+* loader refused a library copy whose first path did not start with the root
+* it was asked about. So a shared library reached as L: by one person and as
+* \\server\share by another served its catalogue to whoever scanned last and
+* made everyone else do a full rescan, each time.
+* Now rows carry relpath and walk_id, the library copy is trusted by WHERE it
+* sits, and path is rebuilt from the root the reader gave. The per-user
+* mirror, whose name is derived and can collide, must still prove its root
+* through its own scan log. An older file with absolute paths is converted
+* where its paths lie under this root, and refused where they do not.
+*===============================================================================
+display _newline as text _dup(80) "="
+display as text "TEST 16b — relative catalogue: any root reads it, a stranger's mirror does not"
+display as text _dup(80) "="
+
+*-- (a) the file as written ------------------------------------------------------
+tempname ch
+file open `ch' using "`libroot'/.datalib/catalog.csv", read text
+file read `ch' chdr
+file close `ch'
+local chdr = subinstr(`"`chdr'"', char(13), "", .)
+assert strpos(",`chdr',", ",relpath,") > 0
+assert strpos(",`chdr',", ",walk_id,") > 0
+assert strpos(",`chdr',", ",path,")    == 0
+
+tempname sh
+file open `sh' using "`libroot'/.datalib/scans.csv", read text
+file read `sh' shdr
+file read `sh' srow
+file close `sh'
+assert ustrregexm(`"`srow'"', ",([^,]*)$")
+local log_walk = ustrregexs(1)
+assert "`log_walk'" != ""
+
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+assert r(loaded) == 1
+frame dtlb_catalog {
+    quietly count
+    local n16 = r(N)
+    assert `n16' > 0
+    assert strpos(relpath, ":") == 0 & substr(relpath, 1, 1) != "/"
+    assert walk_id == "`log_walk'"
+}
+display as result "PASS: rows carry relpath and the walk_id of the scan that wrote them; no absolute path"
+
+*-- (b) the library copy, read under another root ----------------------------------
+local t16   "`c(tmpdir)'/dltest16b"
+local moved "`t16'/moved"
+capture mkdir "`t16'"
+capture mkdir "`moved'"
+capture mkdir "`moved'/.datalib"
+copy "`libroot'/.datalib/catalog.csv" "`moved'/.datalib/catalog.csv", replace
+copy "`libroot'/.datalib/scans.csv"   "`moved'/.datalib/scans.csv",   replace
+local ms = subinstr("`moved'", "\", "/", .)
+
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`moved'")
+assert r(loaded) == 1
+assert `"`r(source)'"' == "library"
+frame dtlb_catalog {
+    quietly count
+    assert r(N) == `n16'
+    assert path == "`ms'/" + relpath
+}
+display as result "PASS: a library copy written under another root loads here, paths rebuilt for this root"
+
+*-- (c) an older file: absolute paths, no relpath -----------------------------------
+* Written as 2.1.1 wrote it, but with backslashes: case and separators mean
+* nothing to Windows, so they must not decide whether a file is ours.
+capture frame drop t16old
+frame copy dtlb_catalog t16old
+frame t16old {
+    drop relpath walk_id
+    replace path = subinstr(path, "/", "\", .)
+    quietly export delimited using "`moved'/.datalib/catalog.csv", replace
+}
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`moved'")
+assert r(loaded) == 1
+frame dtlb_catalog {
+    quietly count
+    assert r(N) == `n16'
+    assert relpath == substr(path, strlen("`ms'") + 2, .)
+    assert strpos(relpath, ":") == 0 & substr(relpath, 1, 1) != "/"
+    assert walk_id == ""
+}
+display as result "PASS: an older catalogue under this root is converted to relpath on the way in"
+
+frame t16old {
+    replace path = "Z:/elsewhere/library/" + substr(path, strlen("`ms'") + 2, .)
+    quietly export delimited using "`moved'/.datalib/catalog.csv", replace
+}
+capture frame drop dtlb_catalog
+capture _dtlb_catalog, load path("`moved'")
+assert r(loaded) == 0
+display as result "PASS: an older catalogue whose paths lie under another root is refused"
+frame drop t16old
+
+*-- (d) the per-user mirror must name this root in its own log ---------------------
+* The library holds no catalogue, so the mirror is the only candidate, and its
+* name is derived from the root. A mirror whose log names another root is the
+* collision TEST 16 guards, now proved by the log because rows are relative.
+* Done on the fixture library, whose mirror path a scan reports (the routine
+* that derives it is private to the ado); the library is rescanned after.
+capture erase "`moved'/.datalib/catalog.csv"
+capture erase "`moved'/.datalib/scans.csv"
+quietly _dtlb_catalog, scan path("`libroot'")
+local l_loccsv  `"`r(loccsv)'"'
+assert `"`l_loccsv'"' != ""
+local l_locinfo = substr(`"`l_loccsv'"', 1, strlen(`"`l_loccsv'"') - 4) + ".scans.csv"
+confirm file `"`l_locinfo'"'
+local lr = subinstr("`libroot'", "\", "/", .)
+erase "`libroot'/.datalib/catalog.csv"
+erase "`libroot'/.datalib/scans.csv"
+
+tempname mh
+file open `mh' using `"`l_locinfo'"', write text replace
+file write `mh' "`h3'" _n "2026-12-13T10:00:00,u,h,Windows,Stata 17,2.1.2,3,Z:/another/library,`n16',1.0,," _n
+file close `mh'
+capture frame drop dtlb_catalog
+capture _dtlb_catalog, load path("`libroot'")
+assert r(loaded) == 0
+display as result "PASS: a mirror whose scan log names another root is refused"
+
+file open `mh' using `"`l_locinfo'"', write text replace
+file write `mh' "`h3'" _n "2026-12-13T10:00:00,u,h,Windows,Stata 17,2.1.2,3,`libroot',`n16',1.0,," _n
+file close `mh'
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+assert r(loaded) == 1
+assert strpos(`"`r(source)'"', "local mirror") == 1
+frame dtlb_catalog: assert path == "`lr'/" + relpath
+display as result "PASS: the same mirror naming this root is served"
+
+quietly _dtlb_catalog, scan path("`libroot'")
+capture rmdir "`moved'/.datalib"
+capture rmdir "`moved'"
+capture rmdir "`t16'"
+capture frame drop dtlb_catalog
 
 *===============================================================================
 * TEST 12b — the three shapes of the marker, and who may change one
@@ -1023,6 +1169,190 @@ capture rmdir "`named'/.datalib"
 capture rmdir "`named'"
 capture rmdir "`t12c'"
 capture frame drop dtlb_catalog
+
+*===============================================================================
+* TEST 12e — a catalogue that could not be saved says so, and can still be kept
+*===============================================================================
+* REGRESSION (2.1.1). On a read-only L: (JP, 12 Dec 2026) -datalib- printed
+* "Inventory: just scanned" and nothing else, while the shared catalogue had
+* not been written. The writer recorded saved_lib==0; no caller read it, and
+* the callers that users reach -- datalib list, the datalib search -- run the
+* scan under -capture- / -capture quietly-, which would have swallowed a note
+* anyway.
+*
+* A read-only drive cannot be made portably from a do-file, so the export is
+* made to fail the way it fails there: a DIRECTORY sits where the file must
+* go, and -export delimited ..., replace- returns an error. Same for the
+* per-user copy, at the path the scan itself reports in r(loccsv).
+*
+* Asserted: the words (from captured logs, on tokens that cannot wrap), the
+* r() a caller relies on, that the recovery line the note prints really
+* writes a readable catalogue, that the search path keeps the frame it names
+* after dropping its own, and that a clean rescan clears the leftover frame.
+*===============================================================================
+display _newline as text _dup(80) "="
+display as text "TEST 12e — a failed save is said, with the way to keep the catalogue"
+display as text _dup(80) "="
+
+local t12e "`c(tmpdir)'/dltest12e"
+local lib12e "`t12e'/datalib"
+capture rmdir "`lib12e'/.datalib/catalog.csv"
+capture erase "`lib12e'/.datalib/scans.csv"
+capture rmdir "`lib12e'/.datalib"
+capture rmdir "`lib12e'/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M"
+capture rmdir "`lib12e'/XAA/XAA_2015_XHS"
+capture rmdir "`lib12e'/XAA"
+capture rmdir "`lib12e'"
+capture erase "`t12e'/alt/catalog.csv"
+capture rmdir "`t12e'/alt"
+capture rmdir "`t12e'"
+capture mkdir "`t12e'"
+capture mkdir "`lib12e'"
+capture mkdir "`lib12e'/XAA"
+capture mkdir "`lib12e'/XAA/XAA_2015_XHS"
+capture mkdir "`lib12e'/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M"
+capture mkdir "`lib12e'/.datalib"
+capture mkdir "`lib12e'/.datalib/catalog.csv"
+mata: st_local("blk12e", strofreal(direxists(st_local("lib12e") + "/.datalib/catalog.csv")))
+assert "`blk12e'" == "1"
+
+* (a) direct scan: the shared copy fails, the local one is written
+capture frame drop dtlb_catalog
+capture frame drop dtlb_catalog_unsaved
+tempfile cap12e
+quietly log using "`cap12e'", replace text name(cap12e)
+_dtlb_catalog, scan path("`lib12e'")
+local e_slib  = r(saved_lib)
+local e_sloc  = r(saved_local)
+local e_note  = r(save_note)
+local e_librc = r(lib_rc)
+local e_unsv  `"`r(unsaved)'"'
+local e_loc   `"`r(loccsv)'"'
+local e_nv    = r(n_versions)
+quietly log close cap12e
+
+assert `e_slib' == 0
+assert `e_sloc' == 1
+assert `e_note' == 1
+assert `e_librc' != 0
+assert `"`e_unsv'"' == "dtlb_catalog_unsaved"
+assert `e_nv' == 1
+
+local said12e = 0
+local keep12e = 0
+tempname f12e
+file open `f12e' using "`cap12e'", read text
+file read `f12e' l12e
+while r(eof)==0 {
+    if strpos(`"`macval(l12e)'"', "Note:")                local said12e = `said12e' + 1
+    if strpos(`"`macval(l12e)'"', "dtlb_catalog_unsaved") local keep12e = `keep12e' + 1
+    file read `f12e' l12e
+}
+file close `f12e'
+assert `said12e' > 0
+assert `keep12e' > 0
+display as result "PASS: a shared copy that could not be written is said, with r() for callers"
+
+* (b) the recovery line the note prints really writes a usable catalogue
+capture frame dtlb_catalog_unsaved: describe, short
+assert _rc == 0
+frame dtlb_catalog_unsaved: quietly count
+assert r(N) == `e_nv'
+capture mkdir "`t12e'/alt"
+frame dtlb_catalog_unsaved: export delimited using "`t12e'/alt/catalog.csv", replace
+capture frame drop t12e_back
+frame create t12e_back
+frame t12e_back: quietly import delimited using "`t12e'/alt/catalog.csv", clear varnames(1)
+frame t12e_back: quietly count
+assert r(N) == `e_nv'
+frame t12e_back: confirm variable country year survey version relpath walk_id
+frame drop t12e_back
+display as result "PASS: the frame the note names exports to another folder and reads back"
+
+* (c) through the datalib search, which scans under -capture quietly- and
+*     then drops dtlb_catalog: the note still reaches the user, and the frame
+*     it names is still there.
+local keepdl `"${datalib}"'
+global datalib "`lib12e'"
+capture frame drop dtlb_catalog_unsaved
+tempfile cap12e2
+quietly log using "`cap12e2'", replace text name(cap12e2)
+capture noisily datalib, country(XAA)
+local rc12e = _rc
+quietly log close cap12e2
+global datalib `"`keepdl'"'
+assert `rc12e' == 0
+local said12e2 = 0
+file open `f12e' using "`cap12e2'", read text
+file read `f12e' l12e
+while r(eof)==0 {
+    if strpos(`"`macval(l12e)'"', "Note:")                local said12e2 = `said12e2' + 1
+    file read `f12e' l12e
+}
+file close `f12e'
+assert `said12e2' > 0
+capture frame dtlb_catalog_unsaved: describe, short
+assert _rc == 0
+display as result "PASS: datalib's quiet scan still says it, and keeps the frame it names"
+
+* (d) the per-user copy fails too: a warning, naming DATALIB_CONFIG_DIR
+local e_logs = subinstr(`"`e_loc'"', ".csv", ".scans.csv", 1)
+capture erase `"`e_loc'"'
+capture mkdir `"`e_loc'"'
+mata: st_local("blk12e2", strofreal(direxists(st_local("e_loc"))))
+assert "`blk12e2'" == "1"
+capture frame drop dtlb_catalog
+tempfile cap12e3
+quietly log using "`cap12e3'", replace text name(cap12e3)
+_dtlb_catalog, scan path("`lib12e'")
+local e_sloc2 = r(saved_local)
+local e_locrc = r(loc_rc)
+quietly log close cap12e3
+assert `e_sloc2' == 0
+assert `e_locrc' != 0
+local warn12e = 0
+local env12e = 0
+file open `f12e' using "`cap12e3'", read text
+file read `f12e' l12e
+while r(eof)==0 {
+    if strpos(`"`macval(l12e)'"', "Warning:")           local warn12e = `warn12e' + 1
+    if strpos(`"`macval(l12e)'"', "DATALIB_CONFIG_DIR") local env12e = `env12e' + 1
+    file read `f12e' l12e
+}
+file close `f12e'
+assert `warn12e' > 0
+assert `env12e' > 0
+display as result "PASS: a per-user copy that could not be written is a warning that says what to do"
+
+* (e) once both can be written, a rescan is silent and clears the leftover
+capture rmdir `"`e_loc'"'
+capture rmdir "`lib12e'/.datalib/catalog.csv"
+capture frame drop dtlb_catalog
+_dtlb_catalog, scan path("`lib12e'")
+local e_note3 = r(save_note)
+local e_slib3 = r(saved_lib)
+assert `e_note3' == 0
+assert `e_slib3' == 1
+capture frame dtlb_catalog_unsaved: describe, short
+assert _rc != 0
+display as result "PASS: a clean rescan says nothing and drops the leftover frame"
+
+* leave nothing behind: the scratch tree, and this tree's per-user mirror
+* (the registry lists every *.scans.csv in the cache as a library)
+capture erase `"`e_loc'"'
+capture erase `"`e_logs'"'
+capture erase "`lib12e'/.datalib/catalog.csv"
+capture erase "`lib12e'/.datalib/scans.csv"
+capture rmdir "`lib12e'/.datalib"
+capture rmdir "`lib12e'/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M"
+capture rmdir "`lib12e'/XAA/XAA_2015_XHS"
+capture rmdir "`lib12e'/XAA"
+capture rmdir "`lib12e'"
+capture erase "`t12e'/alt/catalog.csv"
+capture rmdir "`t12e'/alt"
+capture rmdir "`t12e'"
+capture frame drop dtlb_catalog
+capture frame drop dtlb_catalog_unsaved
 
 *===============================================================================
 * TEST 12d — the yaml capability is a VERSION question, not a presence one

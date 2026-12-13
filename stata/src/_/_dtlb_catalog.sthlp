@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.1.0  10Dec2026}{...}
+{* *! version 2.1.2  13Dec2026}{...}
 {hline}
 help for {hi:_dtlb_catalog}{right:datalib helpers}
 {hline}
@@ -21,7 +21,7 @@ Add to Syntax, after the scan line:
 and to Description:
 
 {pstd}
-{cmd:scan} also WRITES the catalogue it built, so one scan serves every later reader. Two copies: the authoritative one beside the library, in its own dot-directory {cmd:<root>/.datalib/} next to the marker -- {cmd:catalog.csv}, the inventory, and {cmd:scans.csv}, the provenance log, newest first -- and a per-user mirror under {cmd:~/.config/datalib_cache/}. Both are CSV so R and Python read them as readily as Stata. On a library whose {cmd:.datalib} is still the legacy marker FILE the shared copy cannot be written; the mirror still is, and the caller is told why. A rescan carries the earlier rows of {cmd:scans.csv} down by column name, so a log begun in an older layout keeps each value under its own column; a row that fits no known layout is dropped. The {cmd:datalib} column is read from the running {cmd:_dtlb_catalog.ado}'s own version stamp.
+{cmd:scan} also WRITES the catalogue it built, so one scan serves every later reader. Two copies: the authoritative one beside the library, in its own dot-directory {cmd:<root>/.datalib/} next to the marker -- {cmd:catalog.csv}, the inventory, and {cmd:scans.csv}, the provenance log, newest first -- and a per-user mirror under {cmd:~/.config/datalib_cache/}. Both are CSV so R and Python read them as readily as Stata. On a library whose {cmd:.datalib} is still the legacy marker FILE the shared copy cannot be written; the mirror still is, and the caller is told why. When either copy cannot be written -- a read-only drive, a folder without write access -- the scan says which file failed and with what error code, keeps the catalogue in memory in frame {cmd:dtlb_catalog_unsaved}, and shows the line that saves it elsewhere: {cmd:frame dtlb_catalog_unsaved: export delimited using "}{it:folder}{cmd:/catalog.csv", replace}. {cmd:datalib} and {cmd:datalib list}, which run the scan quietly, print the same note: the scan returns {cmd:r(save_note)}, {cmd:r(saved_lib)}, {cmd:r(saved_local)}, {cmd:r(lib_rc)}, {cmd:r(loc_rc)}, {cmd:r(libcsv)}, {cmd:r(loccsv)} and {cmd:r(unsaved)}, and the caller passes them to {cmd:_dtlb_catalog, savenote}. A rescan carries the earlier rows of {cmd:scans.csv} down by column name, so a log begun in an older layout keeps each value under its own column; a row that fits no known layout is dropped. The {cmd:datalib} column is read from the running {cmd:_dtlb_catalog.ado}'s own version stamp. Neither file holds an absolute path (since 2.1.2): each row carries {cmd:relpath}, its folder relative to the root, and {cmd:walk_id}, the scan that wrote it, and {cmd:load} rebuilds {cmd:path} from the root it is given. So a library reached as {cmd:L:} on one machine and by its network name on another serves both the same shared catalogue. The shared copy is trusted because of where it sits; the per-user mirror, whose name is derived from the root and can collide, is served only when the root in its own {cmd:scans.csv} is this root. A catalogue written by 2.1.1 or earlier, with absolute paths, is still read where every path lies under this root, and refused otherwise. Versions before 2.1.2 cannot read a 2.1.2 catalogue and rescan instead.
 
 {pstd}
 {cmd:load} serves that persisted catalogue into frame {cmd:dtlb_catalog} without walking the library. The mirror is used when its scan stamp matches the library's, or when the library carries no catalogue at all; otherwise the library copy is read. A loaded mirror is verified against the paths inside it before it is served. Returns {cmd:r(loaded)}, {cmd:r(age_days)}, {cmd:r(source)} ({cmd:library}, {cmd:local mirror}, {cmd:local mirror (library holds no catalogue)} or {cmd:local mirror (library not reachable)}) and {cmd:r(stamp)}.
@@ -72,12 +72,27 @@ and to Description:
 {p 8 16 2}
 {cmd:_dtlb_catalog}{cmd:,} {opt clearcache}
 
+{p 8 16 2}
+{cmd:_dtlb_catalog}{cmd:,} {opt savenote} [{opt path(root)} {opt savedlib(0|1)} {opt savedlocal(0|1)} {opt markerfile(0|1)} {opt notalib(0|1)} {opt saverc(#)} {opt librc(#)} {opt locrc(#)} {opt libcsv(file)} {opt loccsv(file)} {opt unsaved(frame)}]
+
+{pstd}
+{opt savenote} prints the note a scan prints about where its catalogue went,
+for a caller that ran {cmd:scan} under {cmd:capture} or {cmd:quietly} and so
+never saw it. Each option takes the {cmd:r()} value of the same meaning that
+{cmd:scan} returned: {opt savedlib()} and {opt savedlocal()} are
+{cmd:r(saved_lib)} and {cmd:r(saved_local)}; {opt markerfile()} and
+{opt notalib()} are {cmd:r(marker_file)} and {cmd:r(not_a_library)};
+{opt saverc()}, {opt librc()} and {opt locrc()} are {cmd:r(save_rc)},
+{cmd:r(lib_rc)} and {cmd:r(loc_rc)}; {opt libcsv()}, {opt loccsv()} and
+{opt unsaved()} are {cmd:r(libcsv)}, {cmd:r(loccsv)} and {cmd:r(unsaved)}.
+{cmd:datalib} and {cmd:datalib list} call it when {cmd:r(save_note)} is 1.
+
 {title:Description}
 
 {pstd}
 {cmd:scan} walks the local archive at {cmd:${datalib}} (or {opt path()})
 and builds the frame {cmd:dtlb_catalog}, one row per master or adaptation vintage, parsing {cmd:datalib.yaml} metadata where the YAML library ({cmd:yaml} 2.0.0 or later) is available. With {cmd:yaml} 3.0.0 or later it reads with {cmd:yaml read, fastread}, the default parser written in Mata (same rows, faster, and no line expanded as a Stata macro); with 2.x it uses the default parser. Re-entry is {it:rebuild, not append}. {cmd:list} without {opt catalog()} filters and prints that frame.
-{pstd} {bf:Two catalogues, two frames.} {cmd:list} {it:with} {opt catalog()} queries a remote NADA deployment instead, and builds {cmd:dtlb_apicatalog} -- a different frame with a different shape. The local frame carries 13 columns describing directories that exist on your disk; the remote one carries those same 13 plus {cmd:idno}, {cmd:title}, {cmd:source} and {cmd:url} -- 17 in all -- with {cmd:path} empty because there is no local file to point at.
+{pstd} {bf:Two catalogues, two frames.} {cmd:list} {it:with} {opt catalog()} queries a remote NADA deployment instead, and builds {cmd:dtlb_apicatalog} -- a different frame with a different shape. The local frame carries 15 columns describing directories that exist on your disk ({cmd:path}, rebuilt for this machine, plus {cmd:relpath} and {cmd:walk_id}); the remote one carries the 13 they share plus {cmd:idno}, {cmd:title}, {cmd:source} and {cmd:url} -- 17 in all -- with {cmd:path} empty because there is no local file to point at.
 
 {pstd}
 {opt registry} answers "which libraries has this installation ever scanned"

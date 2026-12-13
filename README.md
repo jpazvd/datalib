@@ -1,6 +1,15 @@
 # datalib
 
-Survey microdata as a versioned asset · command: `datalib` · Stata · Python · R
+[![Tag](https://img.shields.io/github/v/tag/jpazvd/datalib?label=tag)](https://github.com/jpazvd/datalib/releases)
+[![Stata 16+](https://img.shields.io/badge/Stata-16+-1a5276.svg)](https://www.stata.com/)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
+[![R](https://img.shields.io/badge/R-package-276DC3.svg)](https://www.r-project.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Folder standard: IHSN](https://img.shields.io/badge/folders-IHSN%20standard-0b7a75.svg)](https://www.ihsn.org/)
+
+**Trilingual Stata, Python and R library for keeping survey microdata as a
+versioned, citable asset: deposit, discover, load and validate survey-versions
+in the IHSN / World Bank Microdata Library folder standard**
 
 **`datalib` treats survey microdata the way version control treats code** —
 committed, reviewed, integrity-checked, citable.
@@ -29,6 +38,22 @@ its paths from configuration, and the two deployments differ only in what they
 put on disk. Treat it as a **worked example of how to build a microdata
 archive** as much as a package to install: the conventions are the point, and
 they are legible whether or not you run this code.
+
+**One vocabulary in three languages.** Every language has the same three verbs —
+`get` to load a survey-version by its coordinates, `put` to deposit one under the
+standard, `check` to validate an archive — with the same option names and values,
+and `datalib` itself as the front door. Behind them, a scan records what a
+library holds in a catalogue saved beside the library and in a per-user copy, so
+the next question is answered without walking the shares again.
+
+| Component | Folder | Install | Requires |
+|---|---|---|---|
+| Stata | [`stata/src/`](stata/src/) | `net install datalib, from(https://raw.githubusercontent.com/jpazvd/datalib/main/)` | Stata 16 or later; optionally [`yaml`](https://github.com/jpazvd/yaml) 2.0.0 or later for richer catalogue metadata (3.0.0 reads it faster) |
+| Python | [`python/`](python/) | `pip install -e python/` from a clone | Python 3.9 or later |
+| R | [`R/`](R/) | from a clone: `source()` the files, as in [Quick start](#quick-start) (packaging in progress) | R with `haven`, `yaml` and `fs` |
+
+The version shipped is the [latest tag](https://github.com/jpazvd/datalib/releases);
+every change is recorded in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Contents
 
