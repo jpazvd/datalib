@@ -6616,3 +6616,34 @@ Install:   digest 644db65381837bcd7b5f4bae7c4fad54e12ad3db89b0328db75706f7aad421
 Result:    GATE GREEN
 Logs:      qa/logs/<suite>.log
 ==============================================================================
+
+==============================================================================
+Test Run:  14 Dec 2026
+Started:   22:03:31
+Ended:     22:06:10
+Duration:  2m 39s
+Branch:    fix/cache-parent-dir
+Version:   2.2.1
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    879
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 85 checks
+  - CATALOG passed 125 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest 3c7ce5d762ecdc248c36890e1e6616e51325b9b9a0907d40223db8a4766c19b6
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================

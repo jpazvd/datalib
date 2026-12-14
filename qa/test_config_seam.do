@@ -791,6 +791,9 @@ vhascfg integrations
 chk, cond(`r(hit)') msg("CFG-90h ...and the integrations section")
 vhascfg catalogue cache
 chk, cond(`r(hit)') msg("CFG-90i ...and the cache section")
+* #214: datalib's own folder (~/.datalib) is named, so a missing one is seen.
+vhascfg own folder on this machine
+chk, cond(`r(hit)') msg("CFG-90k ...naming datalib's home folder (#214)")
 
 * NO CREDENTIAL IS EVER PRINTED. The ipums row says whether a key is set, never
 * what it is. A configuration report that echoes a secret turns every pasted

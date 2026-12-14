@@ -1,6 +1,7 @@
 *******************************************************************************
 * _dtlb_catalog
-*! v2.2.5 14Dec2026  a saved catalogue or index read into memory, re-rooted on this machine (read, indexread); the SHA-256 is compared; root() first, and a folder must hold the copy's id
+*! v2.2.6 14Dec2026  the per-user folder is made with its parents, so a machine with no ~/.datalib keeps its copy (#214)
+* v2.2.5 14Dec2026  a saved catalogue or index read into memory, re-rooted on this machine (read, indexread); the SHA-256 is compared; root() first, and a folder must hold the copy's id
 * v2.2.4 14Dec2026  the index saved beside the library and per user (indexsave, indexlast); a narrowed walk is not complete
 * v2.2.3 14Dec2026  a failed read-back is reported as one; a refused copy falls back to the other; a newer per-user copy is served; / roots are absolute
 * v2.2.2 13Dec2026  per-user copies in ~/.datalib/catalog_cache, or catalog_cache: / $datalib_catalog_cache
@@ -2257,6 +2258,31 @@ end
 
 
 *===============================================================================
+* _dtlb_catalog_mkdirp : a folder and every missing parent (2.2.1, #214)
+*===============================================================================
+* Stata's -mkdir- makes one level. The per-user folder is two or three levels
+* below the home folder (~/.datalib/catalog_cache, then index/<key> for the
+* index), and on a machine that has never used ~/.datalib the first -mkdir-
+* failed; -capture- hid it and the write that followed failed with r(603), so
+* the per-user copy was never kept. Every prefix is tried in turn, shallowest
+* first; one that exists (r(693)) or cannot be made (a drive, a UNC server)
+* is passed over, and the write that follows reports any real failure.
+*===============================================================================
+program define _dtlb_catalog_mkdirp
+    version 16
+    args dir
+    local dir = subinstr(`"`dir'"', "\", "/", .)
+    local n = length(`"`dir'"')
+    forvalues i = 2/`n' {
+        if (substr(`"`dir'"', `i', 1)=="/") {
+            capture mkdir `"`=substr(`"`dir'"', 1, `i'-1)'"'
+        }
+    }
+    capture mkdir `"`dir'"'
+end
+
+
+*===============================================================================
 * _dtlb_catalog_cachehome : the folder the per-user copies go to (2.2.0)
 *===============================================================================
 * In order:
@@ -3533,7 +3559,7 @@ program define _dtlb_catalog_save, rclass
         }
     }
 
-    capture mkdir `"`locdir'"'
+    _dtlb_catalog_mkdirp `"`locdir'"'
     * THE FIRST SAVE UNDER A KEY (2.2.0) takes over the copy that was named by
     * the root: its log is carried into the keyed one, so the history of this
     * library on this machine survives the rename, and the old pair is removed
@@ -3993,9 +4019,7 @@ program define _dtlb_catalog_indexsave, rclass
 
     * ---- per user, always ---------------------------------------------------
     local loccsv `"`idxloc'/`name'.csv"'
-    capture mkdir `"`locdir'"'
-    capture mkdir `"`locdir'/index"'
-    capture mkdir `"`idxloc'"'
+    _dtlb_catalog_mkdirp `"`idxloc'"'
     _dtlb_catalog_indexput, frame(`fr') csv(`"`loccsv'"') walkid(`"`walk_id'"') ///
         head(`"`shead'"') log(`"`idxloc'/scans.csv"') row(`"`row'"')         ///
         header(`"`header'"') full(`full') base(`"`idxloc'/`base'"')

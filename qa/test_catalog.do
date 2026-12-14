@@ -2320,6 +2320,36 @@ capture confirm file "`t12h'/new/index/keep.txt"
 assert _rc == 0
 display as result "PASS: clearcache empties both folders and leaves subfolders alone"
 
+* (f) #214: a per-user folder whose parents do not exist yet is made, parents
+* and all. 2.2.0 ran -capture mkdir- on the folder alone: on a machine with no
+* ~/.datalib it failed silently and the copy was never kept (r(603)). The
+* gate's scratch folder always existed, which is why no test saw it.
+global datalib_catalog_cache "`t12h'/deep/a/b"
+capture frame drop dtlb_catalog
+_dtlb_catalog, scan path("`lib12h'")
+local f_sloc  = r(saved_local)
+local f_locrc = r(loc_rc)
+local f_loc   `"`r(loccsv)'"'
+assert `f_sloc' == 1
+assert `f_locrc' == 0
+assert substr(`"`f_loc'"', 1, strlen("`t12h'/deep/a/b/")) == "`t12h'/deep/a/b/"
+confirm file `"`f_loc'"'
+display as result "PASS: the catalogue's per-user copy is saved under parents that did not exist (#214)"
+
+local lib12f "`t12h'/libf"
+quietly datalib_makelib, path("`lib12f'") families(qa) seed(7) replace
+global datalib_catalog_cache "`t12h'/deep2/c"
+tempfile cap12f
+quietly log using "`cap12f'", replace text name(cap12f)
+datalib_index, root("`lib12f'") clear maxnodes(5000)
+local f_isloc = r(saved_local)
+local f_iloc  `"`r(loccsv)'"'
+quietly log close cap12f
+assert `f_isloc' == 1
+assert substr(`"`f_iloc'"', 1, strlen("`t12h'/deep2/c/index/")) == "`t12h'/deep2/c/index/"
+confirm file `"`f_iloc'"'
+display as result "PASS: the index's per-user copy is saved under parents that did not exist (#214)"
+
 global datalib_catalog_cache `"`keepcc'"'
 global DTLB_CC_OLDDIR `"`keepod'"'
 capture frame drop dtlb_catalog
