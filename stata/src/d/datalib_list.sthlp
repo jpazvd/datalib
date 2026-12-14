@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.1.0  12Dec2026
+{* *! version 2.2.2  13Dec2026
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_study" "help datalib_study"}{...}
 {vieweralsosee "datalib_browse" "help datalib_browse"}{...}
@@ -12,7 +12,7 @@
 {viewerjumpto "The registry, and what it does not cover" "datalib_list##registry"}{...}
 {viewerjumpto "Examples" "datalib_list##examples"}{...}
 {viewerjumpto "Stored results" "datalib_list##results"}{...}
-{cmd:help datalib_list}{right:Version 2.1.1}
+{cmd:help datalib_list}{right:Version 2.2.2}
 {hline}
 
 {title:Title}

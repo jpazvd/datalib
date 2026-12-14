@@ -8,7 +8,7 @@
 {viewerjumpto "Options" "datalib_explorer##options"}{...}
 {viewerjumpto "Examples" "datalib_explorer##examples"}{...}
 {viewerjumpto "Stored results" "datalib_explorer##results"}{...}
-{cmd:help datalib_explorer}{right:Version 2.1.0}
+{cmd:help datalib_explorer}{right:Version 2.2.0}
 {hline}
 
 {marker syntax}{...}
@@ -203,7 +203,7 @@ root have already been renamed to the grammar:{p_end}
 
 {pstd}
 The {cmd:r()} surface is as much the point as the display: it is enough to walk a tree
-programmatically, summarise it, or hand a path to {helpb _dlw}.
+programmatically, summarise it, or hand a path to {helpb _dtlb_load}.
 
 {pstd}
 {cmd:datalib, explorer} stores the following in {cmd:r()}:

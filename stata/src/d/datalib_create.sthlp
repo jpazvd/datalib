@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.1.0  12Dec2026
+{* *! version 2.2.0  14Dec2026
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_api" "help datalib_api"}{...}
 {viewerjumpto "Syntax" "datalib_create##syntax"}{...}
@@ -9,23 +9,14 @@
 {viewerjumpto "The folder plan" "datalib_create##plan"}{...}
 {viewerjumpto "Examples" "datalib_create##examples"}{...}
 {viewerjumpto "Stored results" "datalib_create##results"}{...}
-{cmd:help datalib_create}{right:Version 2.1.0}
+{cmd:help datalib_create}{right:Version 2.2.0}
 {hline}
 
 {marker syntax}{...}
 {title:Syntax}
 
 {p 8 17 2}
-{cmd:datalib create}
-{cmd:,}
-{opt country(CCC)}
-{opt year(YYYY)}
-{opt survey(SSSS)}
-[{it:options}]
-
-{p 8 17 2}
 {cmd:datalib create}{cmd:,} {opt country(CCC)} {opt year(YYYY)} {opt survey(SSSS)}
-[{it:options}]  -- i.e. move the comma after `create`, matching how datalib_study.sthlp:27 spells `datalib study,`.
 [{it:options}]
 
 {synoptset 26 tabbed}{...}
@@ -250,8 +241,8 @@ The plan is data, not code, and names {it:leaves}: {cmd:Data/}, {cmd:Doc/} and
 {p2colreset}{...}
 
 {pstd}
-{bf:The three} {cmd:r(data_*)} {bf:macros are path constructors, not existence
-claims} -- they are returned for any resolved vintage, matching what the R and
+{bf:The three} {cmd:r(data_*)} {bf:macros are path constructors,}
+{bf:not existence claims} -- they are returned for any resolved vintage, matching what the R and
 Python legs return, and a plan that omits {cmd:Data/R} does not create it. Read
 {cmd:r(subfolders)} for what this call actually made.
 

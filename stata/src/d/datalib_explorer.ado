@@ -1,7 +1,8 @@
 *******************************************************
 ** datalib_explorer
 * Joao Pedro Azevedo and Minh Cong Nguyen
-*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
+*! v2.2.0 13Dec2026  points at _dtlb_load, not the removed _dlw
+* v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.12.3
 *******************************************************
 * Navigate an ARBITRARY folder tree, and return everything about the current node
@@ -34,7 +35,7 @@
 * RETURN SURFACE
 *
 * The point of the command is as much the r() surface as the display: enough to walk
-* the tree programmatically, summarise it, or feed it to -_dlw-. Lists are returned
+* the tree programmatically, summarise it, or feed it to -_dtlb_load-. Lists are returned
 * COMPOUND-QUOTED element by element ("a" "b c" "d"), because 21% of the staging tree's
 * top-level folders contain a space and an unquoted space-delimited macro would split
 * them. Read them back with:  foreach d of local dirs { ... }

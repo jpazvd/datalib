@@ -70,7 +70,7 @@ commands:
             explorer, filename, files, harmonization, index, latest, library, master,
             maxdepth, maxitems, maxnodes, module, nofiles, nomerge, nowarning, page,
             path, pattern, perpage, programs, replace, saving, sizes, subfoldr,
-            nav, survey, va, vm, wrk, year]
+            nav, survey, use, using, va, vm, wrk, year]
     # The R and Python legs expose the load half of this as a verb, not as a
     # command with a navigation surface: there is no console hyperlink outside
     # Stata, so subfoldr/data/doc/programs have no counterpart to carry.
@@ -81,7 +81,7 @@ commands:
     r: [root, user, config, configdir, report]
     python: [root, user, config, configdir, report]
   datalib_config:
-    stata: [clearcache, config, configdir, create, edit, libraries, list, open, quietly, retryvolumes, root, user]
+    stata: [clearcache, config, configdir, create, edit, libraries, libraryid, list, new, open, quietly, retryvolumes, root, user]
     r: [user, config, configdir]
     python: [user, config, configdir]
   datalib_makelib:
@@ -156,9 +156,9 @@ commands:
     r: [country, year, survey, section, kind, collection, master_version, adaptation_version, root, pattern]
     python: [country, year, survey, section, kind, collection, master_version, adaptation_version, pattern, root]
   datalib_catalog:
-    stata: [clear, country, root]
+    stata: [clear, country, refresh, root, using]
     r: []
-    python: []
+    python: [country, root, refresh, using]
   datalib_load:
     stata: [adaptation_version, clear, collection, country, debug, filename, kind, master_version, modules, nomerge, root, survey, year]
     r: [country, year, survey, modules, collection, kind, master_version, adaptation_version, filename, merge, root, verbose]
@@ -168,9 +168,9 @@ commands:
     r: []
     python: []
   datalib_index:
-    stata: [clear, dirs, maxdepth, maxnodes, path, pattern, replace, root, saving, sizes]
+    stata: [clear, dirs, maxdepth, maxnodes, path, pattern, replace, root, saving, sizes, use, using]
     r: []
-    python: []
+    python: [path, root, use, using]
   datalib_explorer:
     stata: [files, maxitems, nofiles, page, path, perpage, root, sizes]
     r: []
@@ -287,7 +287,7 @@ r_helpers:
 # ---------------------------------------------------------------------------
 helpers:
   _dtlb_adaptcheck: [path]
-  _dtlb_catalog: [adaptation, all, aversion, catalog, clear, clearcache, country, fid, files, idno, libcsv, librc, list, load, loccsv, locrc, markerfile, max_rows, nofetch, notalib, path, ps, metaformat, registry, registryhome, replace, resources, savedlib, savedlocal, savenote, saverc, saving, scan, sk, startpage, study, survey, unsaved, vardetail, variables, version, vid, year]
+  _dtlb_catalog: [adaptation, all, aversion, bytes, cachedir, catalog, cfgfile, clear, clearcache, complete, country, dirs, fid, files, idno, indexlast, indexread, indexsave, libcsv, librc, libstep, list, load, loccsv, locrc, locstep, markerfile, max_rows, maxdepth, maxnodes, metaformat, ndirs, nfiles, nnodes, nofetch, notalib, path, pattern, ps, read, registry, registryhome, replace, resources, root, savedlib, savedlocal, savenote, saverc, saving, scan, scanned, seconds, sharedwith, sidecar, sizes, sk, startpage, stoppedby, study, survey, unsaved, using, vardetail, variables, version, vid, year]
   _dtlb_catalogregistry: [acceptauth, get, nofetch, registryhome]
   _dtlb_check: [country, path, strict, survey]
   _dtlb_ctrycheck: [adaptation, master, path]
@@ -299,7 +299,6 @@ helpers:
   _dtlb_mkdir: [adaptation, check, collection, country, debug, harmonization, latest, master, mkdir, module, overwrite, path, survey, va, vm, year]
   _dtlb_modspec: [collection, dir, module, stem]
   _dtlb_put: [collection, country, module, nocheck, nostrict, original, overwrite, path, replace, root, survey, va, vm, year]
-  _dtlb_show: [cell, col, format, frame, linkcmd, maxcols, nolinks, row, title]
   _dtlb_svycheck: [adaptation, country, master, path, survey, year]
   _dtlb_vcheck: [path]
 
@@ -485,7 +484,7 @@ stata_option_modes:
     passthrough: [path, library, files, nofiles, sizes, maxitems, perpage, page]
   index:
     command: datalib_index
-    passthrough: [path, library, dirs, sizes, clear, maxdepth, maxnodes, pattern, saving, replace]
+    passthrough: [path, library, dirs, sizes, clear, maxdepth, maxnodes, pattern, saving, replace, use, using]
 
 # Names that are BOTH a subcommand and an option. Inherited from upstream, not
 # chosen here, and carried explicitly so the disjointness test can stay strict
@@ -510,15 +509,6 @@ source_stages: [argument, global, env, config_generic, config_package, discovere
 # outlives the file it exempts.
 # ---------------------------------------------------------------------------
 unreachable:
-  _adaptcheck: &deprecation-stub >-
-    Deprecation stub for the pre-v1.0 name; forwards to the _dtlb_ prefixed
-    command with a one-time per-session warning. Its ONLY caller is a user's
-    existing do-file, which is the point and is invisible to a grep of this
-    repository. Scheduled for removal in v2.0.
-  _ctrycheck: *deprecation-stub
-  _mkdir: *deprecation-stub
-  _svycheck: *deprecation-stub
-  _vcheck: *deprecation-stub
   __dtlb_ipums_api_read: >-
     A transport with no caller yet. _dtlb_ipums_extract is a skeleton and does
     not use it; the submit-poll-download workflow is the caller, and this entry

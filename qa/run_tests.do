@@ -63,13 +63,21 @@ local repo = subinstr(`"`c(pwd)'"', "\", "/", .)
 * says so rather than silently running everything.
 local target = trim(upper(`"`0'"'))
 
+*-- one scratch folder for this run --------------------------------------------
+* Every suite of this gate builds under it, so a second gate running at the
+* same time -- another worktree, another session -- cannot touch its trees
+* (qa/_qa_scratch.do). Removed at the end of the run.
+global DTLB_QA_TMP
+include "qa/_qa_scratch.do"
+local qa_scratch `"${DTLB_QA_TMP}"'
+
 *-- the registry ---------------------------------------------------------------
 * name | file | families | what it asks
 * Kept in four parallel lists rather than a matrix because these are strings and
 * -clear all- inside a suite would drop a matrix.
 local S_name  `" "SMOKE" "CHECKERS" "CONFIG" "CATALOG" "NADA" "NADAVERB" "DISPATCH" "SEARCH" "LOADDEF" "CONFORM" "INSTALL" "DET" "INT" "DOC" "VIEWS" "CLONE" "'
 local S_file  `" "run_smoke" "test_checkers" "test_config_seam" "test_catalog" "test_nada" "test_nada_verbs" "test_dispatch" "test_search" "test_loaddefaults" "test_conformance" "verify_install" "test_det" "test_integration" "test_help_examples" "test_views" "test_clone" "'
-local S_fam   `" "NA-1..NA-8" "C1..C8" "R/D/P/W/L" "CAT-1..CAT-6" "NADA-0..NADA-22" "NADAV-0..NADAV-25" "DSP-1..DSP-8" "SRCH-1..SRCH-11" "LD-1..LD-6" "CONF-R/L/E" "V1..V25" "DET-01..07" "INT-01..04" "DOC-01..03" "VIEW-1..11" "CLN-1..CLN-12" "'
+local S_fam   `" "NA-1..NA-8" "C1..C8" "R/D/P/W/L" "CAT-1..CAT-6" "NADA-0..NADA-22" "NADAV-0..NADAV-25" "DSP-1..DSP-8" "SRCH-1..SRCH-11" "LD-1..LD-11" "CONF-R/L/E" "V1..V25" "DET-01..07" "INT-01..04" "DOC-01..03" "VIEW-1..11" "CLN-1..CLN-12" "'
 local S_asks  `" "do the internals behave in place" "do the checkers classify vintages" "does the config seam resolve" "does the catalog scan and filter" "is the catalogue client invariant to library configuration, and does it write" "does every verb parse both a planted-hazard fixture and a real captured response" "does the dispatcher route and guard" "does a partial spec answer, and is nothing ignored" "what a full specification loads" "do the shared golden cases (tests/cases_*.csv) pass in Stata" "does the packaged install work" "pinned inputs, pinned answers" "does the vendored yaml still satisfy us" "does the documentation match the code" "do the display verbs put it on the screen" "is every cloned file checked against the manifest" "'
 
 *-- INSTALL is driven by PowerShell, not by -do- --------------------------------
@@ -505,6 +513,17 @@ if ("`target'"=="") {
 else {
     di as text "(single-suite run -- history not appended)"
 }
+
+* The run's scratch folder goes, whatever the verdict: each suite's log says
+* what it saw, and a suite rerun on its own makes a fresh one to inspect.
+capture python: import shutil; shutil.rmtree(r"`qa_scratch'", ignore_errors=True)
+global DTLB_QA_TMP
+* The catalogue cache setting goes back to what the operator had (_qa_scratch.do).
+global datalib_catalog_cache `"${DTLB_QA_CCPREV}"'
+global DTLB_QA_CCPREV
+global DTLB_QA_CCSET
+global DTLB_CC_OLDDIR
+global DTLB_TEST_CFGFILE
 
 if ("`verdict'"!="GATE GREEN") exit 9
 exit 0

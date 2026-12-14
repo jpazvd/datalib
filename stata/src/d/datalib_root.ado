@@ -2,6 +2,8 @@
 * datalib_root: library-root resolver
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
+*! v2.2.1 14Dec2026  _dl_demo looks in <repo>/examples/demo_library, as its help says; no demo ships
+* v2.2.0 13Dec2026  fold: _dl_demo and _dl_require_stage are subprograms here
 *! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.12.0  2026-09-07
 *******************************************************
@@ -23,7 +25,7 @@
 * DISCOVERY -- runs only when stages 1-5 yield NOTHING AT ALL, i.e. for an
 * operator who has configured nothing:
 *     6 discovered      the first eligible candidate found on disk
-*     7 demo            the demo library bundled with this repository
+*     7 demo            a demo library the operator has built (none ships)
 * Eligibility is decided by _dl_islib (named "datalib", or carrying a .datalib
 * marker, or holding a <CCC>/<CCC>_* pair), so an ordinary directory that
 * happens to exist is never mistaken for a library. Both stages announce
@@ -77,7 +79,8 @@
 *   - upstream discovery looked for a library named "datalib" under ${zDrive}
 *     then a hard-coded Z:/. Both are deployment facts of one installation, not
 *     part of the contract; discovery here searches the working directory and
-*     its ancestors, the operator's home, and finally the bundled demo.
+*     its ancestors, the operator's home, and finally a demo library the
+*     operator has built.
 *   - the config stages (4 and 5) are resolved here. Upstream reaches them only
 *     if getuserconfig has already run and filled ${datalib}, typically from a
 *     startup profile; making the resolver self-contained means a plain -datalib-
@@ -327,7 +330,7 @@ program define datalib_root, rclass
                 }
             }
 
-            * (c) last resort: the demo library bundled with this repository
+            * (c) last resort: a demo library the operator has built
             if (`"`found'"'=="") {
                 _dl_demo
                 if (r(found)==1) {
@@ -385,6 +388,148 @@ program define datalib_root, rclass
         return local root         `"`found'"'
         return local source_stage "`fstage'"
         return scalar descended   = `descended'
+    }
+
+end
+
+
+*===============================================================================
+* _dl_demo -- was stata/src/_/_dl_demo.ado until v2.2.0. Folded here because
+* datalib_root is its only caller; it is now private to this file.
+*===============================================================================
+*******************************************************
+** _dl_demo: locate a demo library the operator has built
+* Author: Joao Pedro Azevedo
+* Co-author: Minh Cong Nguyen (World Bank)
+*  v1.1.0  2026-08-05
+*******************************************************
+* Returns the path of a demo library the operator has already built, or nothing
+* if there is none.
+*
+* THIS COMMAND NEVER CREATES ANYTHING. It looks; it does not build. Two reasons.
+* A resolver that writes when its read fails makes the configuration golden
+* cases non-hermetic, and materialising a library as a side effect of asking
+* "where is my library?" is precisely the kind of surprise this package exists
+* to avoid. When no demo exists, the caller reports how to build one.
+*
+* Searched, in order:
+*   1. <datalib home>/demo   -- ~/.datalib/demo, the place to build one that
+*      every project finds (-datalib makelib, families(demo)
+*      path(~/.datalib/demo)-). makelib's own default, ./datalib, is found by
+*      stage 6 instead.
+*   2. <repo>/examples/demo_library -- resolved relative to the package's own
+*      code (-findfile- locates _dl_islib.ado in <repo>/stata/src/_, then
+*      three levels up), so a working clone that has generated one there
+*      still finds it. .gitignore keeps that folder out of the repository.
+*      Until v2.2.1 this went two levels up, to <repo>/stata, where nothing
+*      is ever built. In an installed copy the folder is not there.
+*
+* NO DEMO SHIPS WITH THE PACKAGE, by design. This package distributes no
+* microdata, synthetic or otherwise; and -net install- could not carry a library
+* anyway, because it places files in the PLUS tree by basename without
+* preserving directories, so a nested tree would arrive flattened. The recipe
+* ships instead of the result: -datalib_makelib, families(demo)-.
+*
+* Returns:
+*   r(path)  the demo library path (forward slashes, no trailing separator),
+*            empty if not found
+*   r(found) 1/0
+*******************************************************
+
+capture program drop _dl_demo
+program define _dl_demo, rclass
+
+    version 15
+
+    quietly {
+        return local path ""
+        return scalar found = 0
+
+        * 1. the conventional home for a generated demo
+        capture __dtlb_userhome
+        if (_rc==0) {
+            local dhome = subinstr(`"`r(datalib_home)'"', "\", "/", .)
+            if (`"`dhome'"'!="") {
+                _dl_islib `"`dhome'/demo"'
+                if (r(islib)==1) {
+                    return local path `"`r(path)'"'
+                    return scalar found = 1
+                    exit
+                }
+            }
+        }
+
+        * 2. a demo generated inside a working clone
+        * Anchor on a file this package is certain to own.
+        capture findfile _dl_islib.ado
+        if (_rc) exit
+        local anchor = subinstr(`"`r(fn)'"', "\", "/", .)
+
+        * <repo>/stata/src/_/_dl_islib.ado -> strip the file, then three
+        * folders (_, src, stata) to reach <repo>
+        local dir = substr(`"`anchor'"', 1, strrpos(`"`anchor'"', "/") - 1)
+        forvalues i = 1/3 {
+            local dir = substr(`"`dir'"', 1, strrpos(`"`dir'"', "/") - 1)
+            if (`"`dir'"'=="") exit
+        }
+
+        local cand `"`dir'/examples/demo_library"'
+        _dl_islib `"`cand'"'
+        if (r(islib)==1) {
+            return local path `"`r(path)'"'
+            return scalar found = 1
+        }
+    }
+
+end
+
+*===============================================================================
+* _dl_require_stage -- was stata/src/_/_dl_require_stage.ado until v2.2.0. Folded here because
+* datalib_root is its only caller; it is now private to this file.
+*===============================================================================
+*******************************************************
+** _dl_require_stage: assert where the library root came from
+* Author: Joao Pedro Azevedo
+* Co-author: Minh Cong Nguyen (World Bank)
+*  v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
+*  v1.1.0  2026-08-05
+*******************************************************
+* Backs -datalib_root, require()-. A do-file that must run against a named
+* archive can say so in one line, instead of discovering on someone else's
+* machine that it read a different library and produced differently-valued but
+* identically-shaped output.
+*
+*   require(configured)  the root came from a stage the operator named:
+*                        argument, global, env, config_generic, config_package
+*   require(<stage>)     the root came from exactly that stage; several may be
+*                        listed, space-separated
+*
+* An empty require() asserts nothing.
+*******************************************************
+
+capture program drop _dl_require_stage
+program define _dl_require_stage
+
+    version 15
+
+    syntax , STAGE(string) [ REQUIRE(string) ]
+
+    if (`"`require'"'=="") exit
+
+    local want `"`require'"'
+    if (trim(`"`require'"')=="configured") {
+        local want "argument global env config_generic config_package"
+    }
+
+    local ok 0
+    foreach w of local want {
+        if ("`w'"=="`stage'") local ok 1
+    }
+
+    if (`ok'==0) {
+        noi di as err `"{p}The datalib root resolved from stage {bf:`stage'}, but this script requires {bf:`require'}.{p_end}"'
+        noi di as err `"{p}Name the library explicitly — {bf:datalib root, root(}{it:path}{bf:) set} — or add a {bf:datalib:} key to your configuration block.{p_end}"'
+        exit 198
     }
 
 end

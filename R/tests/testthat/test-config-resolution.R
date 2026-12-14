@@ -101,8 +101,13 @@ test_that("CFG-07 an empty datalib: value counts as absent", {
 
 test_that("CFG-08 nothing configured is an error, not a guess", {
   d <- withr::local_tempdir()
-  clean_env(expect_error(datalib_root(user = USER, configdir = d),
-                         class = "datalib_error_root_unset"))
+  e <- clean_env(tryCatch(datalib_root(user = USER, configdir = d),
+                          error = function(e) e))
+  # the class vector the taxonomy declares, the general classes kept after it
+  expect_s3_class(e, "datalib_error_root_unset")
+  expect_s3_class(e, "datalib_error_input")
+  expect_s3_class(e, "datalib_error")
+  expect_identical(e$stata_rc, 198L)
 })
 
 test_that("CFG-09 DATALIB_CONFIG pins one file and turns the fallback off", {
@@ -166,6 +171,9 @@ test_that("typed conditions distinguish a missing file from a missing block", {
   write_cfg(d, "user_config.yml", "somebodyelse:\n  datalib: F:/theirs\n")
   clean_env(expect_error(datalib_config(user = USER, configdir = d),
                          class = "datalib_error_user_missing"))
+  # both keep the general class every datalib condition carries
+  clean_env(expect_error(datalib_config(user = USER, configdir = d),
+                         class = "datalib_error"))
 })
 
 test_that("dl_root keeps its original return shape", {

@@ -1,0 +1,34 @@
+format: 1
+kind: "index"
+walk_id: "20261201T091500_HOST-A"
+created: "2026-12-01T09:15:00"
+host: "HOST-A"
+user: "qa"
+os: "Windows"
+platform: "Stata 17"
+datalib: "2.2.0"
+library:
+  id: "5e1f7a2c-0b3d-4c6e-9f81-a2b4c6d8e0f1"
+  name: "portable"
+  root: "X:/lib"
+  root_unc: "//host-a.invalid/share/lib"
+walk:
+  path: "."
+  maxdepth: 0
+  maxnodes: 400
+  pattern: "*"
+  sizes: false
+  dirs: false
+  complete: true
+  stopped_by: ""
+  nodes: 14
+  n_files: 5
+  n_dirs: 13
+  bytes: -1
+  seconds: 1.2
+file:
+  name: "index.csv"
+  rows: 5
+  bytes: 684
+  sha256: "75eefd7c01d40b0190af3df6dc442150c09c33e9bfc3d8b02e03024065022a4d"
+  columns: ["walk_id", "relpath", "parent", "name", "ext", "depth", "is_dir", "bytes", "looks_grammar"]

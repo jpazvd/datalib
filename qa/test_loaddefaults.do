@@ -9,6 +9,8 @@
 *   LD-4  no master, several adaptations -> refuse to guess, list them
 *   LD-5  -master- and -collection()- together -> refuse, they contradict
 *   LD-6  the r() contract survives -quietly- (the channel a script reads)
+*   LD-10 a vintage deposited without a module loads its one <stem>.dta (#201)
+*   LD-11 a vintage with no data file at all is rc 601, never an empty rc 0
 *
 * FIXTURES ARE DERIVED, NOT FORGED. Each no-master tree is built by
 * datalib_makelib and then has its master vintages removed, so what remains is
@@ -49,7 +51,8 @@ quietly datalib_makelib, path("`NOM'") families(demo) replace quietly
 * XAA_2015_XHS ships v01_M, v02_M and v01_M_v01_A_HCL. Drop the two masters and
 * the adaptation is all that is left -- the case LD-2 to LD-4 are about.
 foreach v in v01 v02 {
-    capture quietly __dtlb_rmdir "`NOM'/XAA/XAA_2015_XHS/XAA_2015_XHS_`v'_M"
+    * (__dtlb_rmdir did this until v2.2.0, when it became private to ibge.ado.)
+    capture python: import shutil; shutil.rmtree(r"`NOM'/XAA/XAA_2015_XHS/XAA_2015_XHS_`v'_M")
 }
 
 *===============================================================================
@@ -291,6 +294,66 @@ else if (`said9' != 0) {
     local nfail = `nfail' + 1
 }
 else display as result "PASS: LD-9 nothing is explained when the caller supplied it"
+
+*===============================================================================
+display as text _dup(80) "="
+display as text "LD-10 -- a vintage deposited without a module loads its one file (#201)"
+display as text _dup(80) "="
+*===============================================================================
+* -datalib put- with no module() writes <stem>.dta. The loader used to find no
+* module token in it, loop over an empty module list and return rc 0 with
+* NOTHING loaded -- the caller's data left in memory. So the data in memory
+* before each load here is a one-variable sentinel the load must replace.
+local NOMOD "`base'_ld/nomodule"
+capture mkdir "`NOMOD'"
+sysuse auto, clear
+keep make price mpg
+quietly datalib put, country(XAA) year(2020) survey(XNM) root("`NOMOD'")
+global datalib "`NOMOD'"
+global datalib_checked "`NOMOD'"
+foreach how in default vm1 {
+    local vmopt = cond("`how'"=="vm1", "vm(1)", "")
+    sysuse auto, clear
+    keep foreign
+    capture datalib, country(XAA) year(2020) survey(XNM) `vmopt' clear
+    local rc10 = _rc
+    local f10 "`r(filename1)'"
+    local m10 "`r(modules)'"
+    local id10 : char _dta[datalib_idno]
+    capture confirm variable price, exact
+    local hasprice = (_rc==0)
+    capture confirm variable ctrycode, exact
+    local hasctry = (_rc==0)
+    if (`rc10' != 0) {
+        display as error "FAIL: LD-10 (`how') the load errored (rc `rc10')"
+        local nfail = `nfail' + 1
+    }
+    else if (_N != 74) | (!`hasprice') | (!`hasctry') {
+        display as error "FAIL: LD-10 (`how') the deposited file did not arrive (N=`=_N', price `hasprice', ctrycode `hasctry')"
+        local nfail = `nfail' + 1
+    }
+    else if ("`f10'" != "XAA_2020_XNM_v01_M.dta") | ("`m10'" != "") | ("`id10'" != "XAA_2020_XNM_v01_M") {
+        display as error "FAIL: LD-10 (`how') r(filename1)=`f10', r(modules)=`m10', datalib_idno=`id10'"
+        local nfail = `nfail' + 1
+    }
+    else display as result "PASS: LD-10 (`how') XAA_2020_XNM_v01_M.dta loaded, provenance stamped"
+}
+
+*===============================================================================
+display as text _dup(80) "="
+display as text "LD-11 -- a vintage with no data file at all is an error, not rc 0"
+display as text _dup(80) "="
+*===============================================================================
+erase "`NOMOD'/XAA/XAA_2020_XNM/XAA_2020_XNM_v01_M/Data/Stata/XAA_2020_XNM_v01_M.dta"
+sysuse auto, clear
+keep foreign
+capture datalib, country(XAA) year(2020) survey(XNM) clear
+local rc11 = _rc
+if (`rc11' != 601) {
+    display as error "FAIL: LD-11 expected rc 601 for an empty Data/Stata, got rc `rc11' (k=`=c(k)')"
+    local nfail = `nfail' + 1
+}
+else display as result "PASS: LD-11 an empty vintage is rc 601"
 
 *===============================================================================
 display _newline as text _dup(80) "="

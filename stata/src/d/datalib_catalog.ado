@@ -1,27 +1,42 @@
 *******************************************************
-* datalib_catalog: contract v1 catalog — one-pass tree scan -> dataset
+* datalib_catalog: the library's catalogue as the dataset in memory
 * Author: Joao Pedro Azevedo
-*! Version: 1.12.2      Date: <2026-09-07>
-* Scans the library and REPLACES the data in memory with one row per
-* survey-vintage: country year survey kind master_version adaptation_version
-* collection survey_folder vintage_folder. Requires -clear-.
+*! Version: 2.2.0      Date: <2026-12-14>
+* 2.2.0: reads the catalogue saved beside the library, or this user's copy,
+*   instead of walking the tree on every call (plan section 6.2). -refresh-
+*   scans again and saves what it found; using() reads a catalogue file and
+*   finds this machine's root for it. With no saved copy it says so and names
+*   the scan: it never starts one the user did not ask for.
+* One row per survey-vintage: country year survey kind master_version
+* adaptation_version collection survey_folder vintage_folder, as before,
+* then relpath, abspath, has_yaml, producer, license and modules. Requires
+* -clear-. The work is done by _dtlb_catalog, read; this command words it.
 *******************************************************
 
 capture program drop datalib_catalog
 program define datalib_catalog, rclass
 
-    version 15
+    version 16
 
-    syntax , clear [ root(string) country(string) ]
+    syntax , clear [ root(string) country(string) REFresh using(string) ]
 
-    quietly {
+    if ("`refresh'"!="" & `"`using'"'!="") {
+        di as err "{p}{bf:refresh} scans the library and {bf:using()} reads a file: choose one.{p_end}"
+        exit 198
+    }
+    local given `"`root'"'
+    if (`"`root'"'=="") local root "${datalib}"
+    if (`"`root'"'=="") local root : environment DATALIB_ROOT
+    if (`"`root'"'=="" & `"`using'"'=="") {
+        di as err "datalib root not set: pass root(), set global datalib, or set DATALIB_ROOT."
+        exit 198
+    }
+    local country = upper(trim("`country'"))
+    * The scan to name when there is no saved copy, spelled as typed.
+    local rfx "datalib catalog, clear refresh"
+    if (`"`given'"'!="") local rfx `"datalib catalog, clear refresh root(`given')"'
 
-        if ("`root'"=="") local root "${datalib}"
-        if ("`root'"=="") local root : environment DATALIB_ROOT
-        if ("`root'"=="") {
-            di as err "datalib root not set: pass root(), set global datalib, or set DATALIB_ROOT."
-            exit 198
-        }
+    if ("`refresh'"!="") {
         * not_found legitimately reaches 601 when the library itself is absent
         * (config/grammar.md section 6); this makes that deliberate.
         mata: st_local("_dlok", strofreal(direxists(st_local("root"))))
@@ -29,69 +44,131 @@ program define datalib_catalog, rclass
             di as err "datalib library root not found: `root'."
             exit 601
         }
-
-        local country = upper(trim("`country'"))
-
-        tempname ph
-        tempfile cat
-        postfile `ph' str12 country int year str24 survey str12 kind ///
-            byte master_version byte adaptation_version str24 collection ///
-            str80 survey_folder str120 vintage_folder using `cat', replace
-
-        if ("`country'"!="") local clist : dir "`root'/" dirs "`country'"
-        else                 local clist : dir "`root'/" dirs "*"
-        foreach c in `clist' {
-            * Machinery, not a country. datalib keeps its catalogue cache in a
-            * dot-directory at the library root, and a leading dot is never an
-            * ISO3 code, so it is skipped here rather than reported as data.
-            if (substr("`c'", 1, 1)==".") continue
-            local C = upper("`c'")
-            local slist : dir "`root'/`c'" dirs "*_*_*"
-            foreach s in `slist' {
-                local S = upper("`s'")
-                local yr = real(word(subinstr("`S'","_"," ",.),2))
-                local sv = word(subinstr("`S'","_"," ",.),3)
-                local vlist : dir "`root'/`c'/`s'" dirs "`s'_*"
-                foreach v in `vlist' {
-                    local V = upper("`v'")
-                    local toks = subinstr("`V'","_"," ",.)
-                    local wc = wordcount("`toks'")
-                    if (`wc'==5) & (word("`toks'",5)=="M") {
-                        local vm = real(substr(word("`toks'",4),2,.))
-                        post `ph' ("`C'") (`yr') ("`sv'") ("master") (`vm') (.) ("") ("`S'") ("`V'")
-                    }
-                    else if (`wc'==8) & (word("`toks'",8)!="") {
-                        local vm = real(substr(word("`toks'",4),2,.))
-                        local va = real(substr(word("`toks'",6),2,.))
-                        local cl = word("`toks'",8)
-                        post `ph' ("`C'") (`yr') ("`sv'") ("adaptation") (`vm') (`va') ("`cl'") ("`S'") ("`V'")
-                    }
-                }
-            }
+        * -quietly-: the scan's per-folder progress is a report about the
+        * machine. Its note on where the catalogue went is an answer the user
+        * can act on, so it is reprinted from r(), as -datalib- does (2.1.1).
+        capture quietly _dtlb_catalog, scan path(`"`root'"')
+        if (_rc) {
+            local _src = _rc
+            di as err `"{p}Could not read the library at {bf:`root'} (error r(`_src')).{p_end}"'
+            exit 601
         }
-        postclose `ph'
-        use `cat', clear
-        sort country year survey kind collection master_version adaptation_version
-        return local n = _N
-        return local root "`root'"
-
-        * ------------------------------------------------------------------
-        * SAY WHAT WAS FOUND -- internal/console_feedback_plan.md section 1.
-        * `noi' escapes exactly ONE level of quietly (measured), so a caller
-        * writing `quietly datalib <verb>' still gets silence and no option is
-        * needed. NOT `as input': measured to be echoed even under -quietly-.
-        * The action goes on its own line -- a long root wraps, and a pointer
-        * appended to it loses its tail.
-        * ------------------------------------------------------------------
-        local _n = _N
-        if (`_n' == 0) {
-            noi di as text "  No vintages found under " as result "`root'" as text "."
+        if (r(save_note)==1) {
+            noi _dtlb_catalog, savenote path(`"`r(path)'"')           ///
+                savedlib(`r(saved_lib)') savedlocal(`r(saved_local)') ///
+                markerfile(`r(marker_file)') notalib(`r(not_a_library)') ///
+                saverc(`r(save_rc)') librc(`r(lib_rc)') locrc(`r(loc_rc)') ///
+                libcsv(`"`r(libcsv)'"') loccsv(`"`r(loccsv)'"')       ///
+                unsaved(`"`r(unsaved)'"')                             ///
+                sharedwith(`"`r(shared_with)'"')                      ///
+                libstep(`"`r(lib_step)'"') locstep(`"`r(loc_step)'"')
         }
-        else {
-            local _s = cond(`_n'==1, "vintage", "vintages")
-            noi di as text "  " as result "`_n'" as text " `_s' in memory from " ///
-                as result "`root'"
-        }
+        _dtlb_catalog, read root(`"`root'"') country(`"`country'"') scanned
+    }
+    else if (`"`using'"'!="") {
+        _dtlb_catalog, read using(`"`using'"') root(`"`given'"') country(`"`country'"')
+    }
+    else {
+        _dtlb_catalog, read root(`"`root'"') country(`"`country'"')
     }
 
+    * ------------------------------------------------------------------
+    * NOTHING TO READ. Each case names what was looked for and what to do;
+    * the data in memory is untouched in all of them.
+    * ------------------------------------------------------------------
+    if (r(found)!=1) {
+        if (r(noroot)==1) {
+            local _h `"`r(host)'"'
+            local _r `"`r(recorded_root)'"'
+            local _u `"`r(root_unc)'"'
+            if (`"`_u'"'=="") local _u "no network address recorded"
+            di as err `"{p}This catalogue was made on `_h' from `_r' (`_u'), and no folder on this machine could be shown to be that library.{p_end}"'
+            di as err `"{p}Point at the library with {bf:root()}, or add it to the {bf:libraries:} block of your configuration.{p_end}"'
+            exit 601
+        }
+        if (`"`r(refused_csv)'"'!="") {
+            local _c `"`r(refused_csv)'"'
+            local _y `"`r(refused_yml)'"'
+            local _w `"`r(refused_why)'"'
+            if (`"`_y'"'!="") di as err `"{p}The saved catalogue {bf:`_c'} does not match its sidecar {bf:`_y'}: `_w'.{p_end}"'
+            else              di as err `"{p}{bf:`_c'} could not be read as a catalogue: `_w'.{p_end}"'
+            if (`"`using'"'=="") di as err `"{p}Scan the library again with {bf:`rfx'}.{p_end}"'
+            exit 459
+        }
+        if (`"`using'"'!="") {
+            di as err `"{p}Catalogue file not found: `using'{p_end}"'
+            exit 601
+        }
+        di as err `"{p}No saved catalogue of {bf:`root'}, beside the library or on this machine.{p_end}"'
+        di as err `"{p}Scan it with {bf:`rfx'}: that reads its folders and saves the catalogue for next time.{p_end}"'
+        exit 601
+    }
+
+    * ------------------------------------------------------------------
+    * SAY WHAT WAS READ -- internal/console_feedback_plan.md section 1: how
+    * many, from where, how old, and anything the reader should know before
+    * trusting it. Read into locals first: -return add- empties r().
+    * ------------------------------------------------------------------
+    local n     = r(n)
+    local age   = r(age_days)
+    local reach = r(reachable)
+    local nmiss = r(nmiss)
+    forvalues i = 1/`nmiss' {
+        local m`i' `"`r(miss`i')'"'
+    }
+    local src   `"`r(source)'"'
+    local by    "`r(by)'"
+    local used  `"`r(root)'"'
+    local csv   `"`r(csv)'"'
+    local host  `"`r(host)'"'
+    local rroot `"`r(recorded_root)'"'
+    local made  = substr(`"`r(created)'"', 1, 10)
+    return add
+
+    local _s = cond(`n'==1, "vintage", "vintages")
+    if ("`by'"=="scan") {
+        di as text "  " as result "`n'" as text " `_s' in memory from " as result `"`used'"' ///
+            as text ", scanned now"
+        exit
+    }
+    di as text "  " as result "`n'" as text " `_s' in memory from " as result `"`used'"'
+    if (`age'==0)      local _ag "today"
+    else if (`age'==1) local _ag "yesterday"
+    else if (`age'<.)  local _ag "`age' days ago"
+    else               local _ag "date not recorded"
+    if (`"`made'"'!="") local _ag "`made', `_ag'"
+    if ("`by'"=="library")     local _wh "the catalogue saved beside the library"
+    else if ("`by'"=="mirror") local _wh "your own saved copy"
+    else                       local _wh `"`csv'"'
+    di as text `"  read from `_wh' (scanned `_ag')"'
+    if (strpos(`"`src'"', "not reachable")) {
+        di as text "  The library cannot be reached from here: this is the copy saved when it last could."
+    }
+    _dl_catalog_rndiff `"`rroot'"' `"`used'"'
+    if (`"`host'"'!="" & (lower(`"`host'"')!=lower(`"`c(hostname)'"') | `_rn_diff')) {
+        di as text `"  scanned on `host' from `rroot'; read here under `used'"'
+    }
+    if (!`reach') {
+        di as text `"  Note: `used' cannot be reached from here; {bf:abspath} shows where its folders would be."'
+    }
+    forvalues i = 1/`nmiss' {
+        di as text `"  Note: `m`i'' is in the catalogue but not under `used'."'
+    }
+    if (`nmiss'>0) di as text `"  If the library has changed, scan it again with {bf:`rfx'}."'
+end
+
+* Are two spellings of a root different? Sets _rn_diff in the caller.
+capture program drop _dl_catalog_rndiff
+program define _dl_catalog_rndiff
+    args a b
+    local a = lower(subinstr(`"`a'"', "\", "/", .))
+    local b = lower(subinstr(`"`b'"', "\", "/", .))
+    while (substr(`"`a'"', -1, 1)=="/" & strlen(`"`a'"')>1) {
+        local a = substr(`"`a'"', 1, strlen(`"`a'"')-1)
+    }
+    while (substr(`"`b'"', -1, 1)=="/" & strlen(`"`b'"')>1) {
+        local b = substr(`"`b'"', 1, strlen(`"`b'"')-1)
+    }
+    local d = (`"`a'"'!=`"`b'"')
+    c_local _rn_diff `d'
 end

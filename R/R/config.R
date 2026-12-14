@@ -100,19 +100,16 @@ datalib_config <- function(user = NULL, config = NULL, configdir = NULL) {
   }
 
   if (!seen_any) {
-    stop(structure(
-      class = c("datalib_error_config_missing", "error", "condition"),
-      list(message = paste0(
-        "No configuration file found at: ", files[1],
-        ". A template lives in the repository under config/",
-        .DL_GENERIC_FILE, "."), call = NULL)))
+    dl_stop("datalib_error_config_missing", paste0(
+      "No configuration file found at: ", files[1],
+      ". A template lives in the repository under config/",
+      .DL_GENERIC_FILE, "."), call = NULL, stata_rc = 601L)
   }
   if (is.null(block)) {
-    stop(structure(
-      class = c("datalib_error_user_missing", "error", "condition"),
-      list(message = paste0(
-        "Configuration found at ", files[1],
-        ", but it has no block for user '", user, "'."), call = NULL)))
+    dl_stop("datalib_error_user_missing", paste0(
+      "Configuration found at ", files[1],
+      ", but it has no block for user '", user, "'."),
+      call = NULL, stata_rc = 459L)
   }
 
   if (nzchar(root) && !identical(root, block$datalib)) {
@@ -156,10 +153,11 @@ datalib_root <- function(root = NULL, user = NULL, config = NULL,
     return(finish(block$datalib, .dl_stage_for(block$file), block$file))
   }
 
-  stop(structure(
-    class = c("datalib_error_root_unset", "error", "condition"),
-    list(message = paste0(
-      "datalib root not set; pass root=, set DATALIB_ROOT, or add a 'datalib' ",
-      "key to your block in ~/.config/", .DL_GENERIC_FILE,
-      " (template: config/", .DL_GENERIC_FILE, ")."), call = NULL)))
+  # root_unset is an input error too (config/error_taxonomy.csv), and every
+  # class keeps datalib_error after it, as utils-errors.R builds them all.
+  dl_stop(c("datalib_error_root_unset", "datalib_error_input"), paste0(
+    "datalib root not set; pass root=, set DATALIB_ROOT, or add a 'datalib' ",
+    "key to your block in ~/.config/", .DL_GENERIC_FILE,
+    " (template: config/", .DL_GENERIC_FILE, ")."),
+    call = NULL, stata_rc = 198L)
 }

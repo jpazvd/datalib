@@ -47,7 +47,11 @@ if (-not (Test-Path (Join-Path $repo "datalib.pkg"))) {
 # Run from a scratch cwd. Stata puts "." on the adopath, so running from the
 # repo root would risk resolving code out of the working tree and quietly
 # defeat the point of the test.
-$work = Join-Path ([System.IO.Path]::GetTempPath()) "datalib_verify_run"
+#
+# Named for this process, not fixed: the temp folder is shared by every run on
+# the machine, and a fixed name let a second run delete the first one's folder
+# halfway through (qa/_qa_scratch.do has the history).
+$work = Join-Path ([System.IO.Path]::GetTempPath()) ("datalib_verify_run_" + $PID)
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 
@@ -61,9 +65,9 @@ New-Item -ItemType Directory -Force -Path $work | Out-Null
 Set-Content -Path (Join-Path $work "profile.do") -Encoding utf8 `
     -Value "* intentionally empty: isolates the acceptance test from the operator's startup profile"
 
-# Clear any install root left by a previous run, so V2 tests a fresh install.
-$instRoot = Join-Path ([System.IO.Path]::GetTempPath()) "datalib_verify_ado"
-if (Test-Path $instRoot) { Remove-Item -Recurse -Force $instRoot }
+# The install root is no longer cleared here: verify_install.do builds it in a
+# scratch folder of its own for every run (qa/_qa_scratch.do), so V2 always
+# tests a fresh install and no other run's root is ever touched.
 
 # The shipped-content digest, stamped into the log so qa/run_tests.do can tell
 # whether this run still describes the tree being gated. VERSION alone cannot:
@@ -129,6 +133,8 @@ Write-Host "PASS: $pass   FAIL: $fail"
 if ($fail -eq 0 -and $done) {
     Write-Host "ACCEPTANCE PASSED - the installed package works." -ForegroundColor Green
     Write-Host "Full log: $log"
+    # Passed: the scratch cwd has nothing left to show. Kept on failure.
+    Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
     exit 0
 }
 

@@ -1,6 +1,6 @@
 Package: datalib
 Title: Access the IHSN-Organized Survey Microdata Archive
-Version: 2.1.2
+Version: 2.2.0
 Authors@R:
     c(person("Joao Pedro", "Azevedo", email = "jpazevedo@unicef.org",
              role = c("aut", "cre"), comment = "UNICEF"),

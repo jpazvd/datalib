@@ -1,0 +1,24 @@
+format: 1
+kind: "catalog"
+walk_id: "20261201T090000_HOST-A"
+created: "2026-12-01T09:00:00"
+host: "HOST-A"
+user: "qa"
+os: "Windows"
+platform: "Stata 17"
+datalib: "2.2.0"
+library:
+  id: "5e1f7a2c-0b3d-4c6e-9f81-a2b4c6d8e0f1"
+  name: "portable"
+  root: "X:/lib"
+  root_unc: "//host-a.invalid/share/lib"
+walk:
+  complete: true
+  n_vintages: 4
+  seconds: 0.4
+file:
+  name: "catalog.csv"
+  rows: 4
+  bytes: 507
+  sha256: "51fe0caa793738e8b8734b3038c8c7bf18a6f6cc9e19abe3fd77bfead6ed3a37"
+  columns: ["country", "year", "survey", "version", "kind", "adaptation", "aversion", "relpath", "has_yaml", "producer", "license", "modules", "library", "walk_id"]

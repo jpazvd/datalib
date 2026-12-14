@@ -9,7 +9,7 @@ convention.
 
 | Setting | Env var | Role | Example |
 |---|---|---|---|
-| raw staging | `RAWDATA` / `${rawdata}` | downloads as received (INEP, IBGE FTP) | `F:/data` |
+| raw staging | `RAWDATA` / `${rawdata}` | downloads as received (INEP, IBGE FTP); a pipeline convention (`profile_datalib.do`, `pipelines/`) that the package itself never reads | `F:/data` |
 | **curated archive** | **`DATALIB_ROOT` / `${datalib}`** | the organized IHSN library | `F:/datalib` |
 
 Nothing is hardcoded. Every tool resolves the archive root through the same
@@ -75,19 +75,21 @@ credentials in a file people share.
 <DATALIB_ROOT>/
   <CCC>/                                    ISO3 country code
     <CCC_YYYY_SSSS>/                        survey folder
-      <CCC_YYYY_SSSS_vMM_M>/                MASTER      (required, >=1)
-        Data/Original   Data/Stata   Data/Other   Doc   Programs
-      <CCC_YYYY_SSSS_vMM_M_vAA_A_CLCT>/     HARMONIZED  (0 or more)
-        Data/Original   Data/Stata   Data/Other   Doc   Programs
+      <CCC_YYYY_SSSS_vNN_M>/                MASTER      (required, >=1)
+        Data/{Original,Stata,SPSS,R,Other}   Doc/{Questionnaires,Reports,Technical}   Programs
+      <CCC_YYYY_SSSS_vNN_M_vAA_A_CLCT>/     HARMONIZED  (0 or more)
+        Data/{Original,Stata,SPSS,R,Other}   Doc/{Questionnaires,Reports,Technical}   Programs
 ```
 
 - **CCC** — ISO3 country code (uppercase). **YYYY** — year data collection started.
 - **SSSS** — survey acronym (uppercase; e.g. `MICS`, `DHS`, `SAEB`, `PNAD`).
-- **vMM** — master version (`01`, `02`, …). **vAA** — adaptation version.
+- **vNN** — master version (`01`, `02`, …). **vAA** — adaptation version.
+- The subfolders are the `default` plan in `config/folderplan.yml`; every one is
+  created even when empty.
 - **CLCT** — harmonization/collection code (e.g. `GMD`, `HLT`, `EDU`).
 - **Data/dat** — a MASTER may also hold `Data/dat` (lower-case `dat`, as IPUMS
   MICS tooling writes it): original fixed-width `.dat` files. datalib lists it
-  but never creates it; whatever files the `.dat` files makes the folder
+  but never creates it; whatever writes the `.dat` files creates the folder
   (`datalib put` does not write there). List it on the master:
   `datalib files ..., kind(master) section(data-dat)`; without `kind(master)`
   the default resolution goes to an adaptation.
@@ -96,7 +98,7 @@ credentials in a file people share.
 
 ```
 <DATALIB_ROOT>/.datalib/
-  marker          what this library is (`demo: true`, `readonly: 1`)
+  marker          what this library is (`demo: true` and `id:` on a built demo; `readonly: 1` on a read-only one)
   catalog.csv     the shared catalogue cache, written by a scan
   scans.csv       who scanned it, from where, with what, and when -- newest first
 ```
@@ -110,13 +112,14 @@ into `.datalib/marker` when it rebuilds a library it owns, and a scan of such a
 library keeps its catalogue in the per-user mirror only and says why the shared
 copy is missing -- a scan never restructures an archive it did not create. The
 per-user mirror
-of the catalogue (`~/.config/datalib_cache/` today) is a separate matter and is
-not part of this layout.
+of the catalogue (`~/.datalib/catalog_cache/` since 2.2.0, or the folder set by
+`catalog_cache:` in `datalib_config.yml`) is a separate matter and is not part
+of this layout.
 
 ## MASTER vs HARMONIZED (the core rule)
 
 - **MASTER** (`_M`) = the original data **as provided by the producer**. It is
-  **immutable** once archived — never overwrite; publish a new `vMM` instead.
+  **immutable** once archived — never overwrite; publish a new `vNN` instead.
 - **HARMONIZED** (`_A_CLCT`) = an adaptation/collection derived from a master,
   stored in its **own sibling folder** — never mixed into the master.
 
@@ -137,7 +140,7 @@ file inside a `_M` folder (or vice-versa) is a violation.
 | Operation | Meaning |
 |---|---|
 | **get** | resolve the path for `(country, year, survey[, module, collection, version, latest])` and load the dataset |
-| **put** | deposit a dataset: build the IHSN skeleton, write `<version>[_<module>].dta`, preserve the raw `Original` (master only), generate DDI + Dublin Core + codebook, then `check` |
+| **put** | deposit a dataset: build the IHSN skeleton, write `<version>[_<module>].dta`, preserve the raw `Original` (master only), generate DDI + Dublin Core + codebook (Python only, today), then `check` |
 | **check** | validate an archive (or one survey) against this spec; return the list of violations |
 
 `put` is where compliance is **enforced**: it refuses to overwrite an archived
@@ -157,9 +160,9 @@ The canonical options are:
 | `survey` | survey acronym | e.g. `MICS` |
 | `module` | dataset within a version | e.g. `adult` (optional) |
 | `collection` | harmonization code ⇒ HARMONIZED | e.g. `GMD` (omit ⇒ MASTER) |
-| `vm` / `va` | master / adaptation version | integer, default `1` |
-| `latest` | resolve the highest version | boolean, default off |
-| `root` | archive root | path; default from `DATALIB_ROOT` |
+| `vm` / `va` | master / adaptation version | integer; `get`: the latest vintage (announced), `put`: `1` |
+| `latest` | let `year` (and `survey`) default to the latest on disk | boolean, default off |
+| `root` | archive root | path; default: the resolution chain above |
 | `overwrite` | replace an archived file | boolean, default off (MASTER immutable) |
 | `strict` | validate (check) after `put` | boolean, default **on** |
 | `original` | raw file preserved in `Data/Original` | path (MASTER only) |
@@ -167,7 +170,7 @@ The canonical options are:
 
 Native-idiom **aliases** are accepted where a language has a strong convention
 (Stata: `path()`=`root()`, `replace`=`overwrite`, `nostrict`=`strict` off), but the
-canonical name always works in all three.
+canonical name works in all three, except where the parity note below says otherwise.
 
 ```
 Stata   datalib get,   country(BRA) year(2019) survey(MICS) collection(GMD) module(adult) clear
@@ -181,9 +184,11 @@ R       datalib_get(country="BRA", year=2019, survey="MICS", collection="GMD", m
         datalib_check(root="F:/datalib")
 ```
 
-> Parity is a work in progress: `datalib put` already accepts the canonical names; the
-> remaining reconciliation (align `get`'s root option across languages, add
-> `original`/`ddi` to R, and a shared cross-language parity test-suite) is tracked in
+> Parity is a work in progress: `datalib put` accepts the canonical names except `ddi`
+> and `strict` (it takes `nostrict`/`nocheck`); Stata `check` takes `path()`, not
+> `root()`; R `datalib_put` has no `original` or `ddi`. The remaining reconciliation
+> (align `get`'s root option across languages, add `original`/`ddi` to R, and a
+> shared cross-language parity test-suite) is tracked in
 > internal/update_plan_2026-07-04_oldrepo.md.
 
 ### Local copies: clone (same in all three languages)
@@ -238,5 +243,5 @@ Each version folder carries, alongside its data:
 - `<id>.dc.xml` — Dublin Core (discovery metadata)
 - `Doc/<id>_codebook.md` — human-readable codebook
 
-These are generated by `put` (or `generate_ddi.py` / a future R equivalent) so the
-data is documented at deposit time.
+These are generated by the Python `put` (`ddi=True`) or `generate_ddi.py`, so the
+data is documented at deposit time; the Stata and R `put` do not write them yet.

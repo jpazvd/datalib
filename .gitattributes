@@ -22,3 +22,7 @@
 # later. The fixture now ships publicly, so the correctness of what a user
 # downloads should not rest on that.
 *.dta binary
+
+# The portable fixture's sidecars record the bytes of the CSV beside them, and a
+# reader refuses a CSV whose bytes differ. Byte for byte, on every machine.
+qa/fixtures/portable/host-a/** -text

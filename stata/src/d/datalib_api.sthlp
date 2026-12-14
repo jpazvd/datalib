@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{cmd:help datalib_api}{right:Version 2.1.0}
+{cmd:help datalib_api}{right:Version 2.2.2}
 {right:Authors: Joao Pedro Azevedo and Minh Cong Nguyen}
 {right:Date: 2026-12-10}
 {hline}
@@ -23,15 +23,21 @@ inputs are case-normalized once, matching is exact, vintages are numeric
 ("latest" = numeric maximum), loaders never mutate data (module loads add only the
 provenance columns; a {cmd:filename()} load is returned exactly as stored), and the
 library root
-resolves from {opt root()} -> {cmd:${datalib}} -> env {cmd:DATALIB_ROOT} ->
-{cmd:user_config.yml} -> {cmd:datalib_config.yml}, and only if all five are
-empty does it fall back to on-disk discovery and then the bundled demo library,
-announcing which it used.
+resolves, in {cmd:datalib root}, from {opt root()} -> {cmd:${datalib}} -> env
+{cmd:DATALIB_ROOT} -> {cmd:user_config.yml} -> {cmd:datalib_config.yml}, and only
+if all five are empty does it fall back to on-disk discovery and then a demo
+library you have built, announcing which it used. The {cmd:datalib_*} commands
+below read {opt root()} (or {opt library()} where they take it), then
+{cmd:${datalib}}, then {cmd:DATALIB_ROOT}, and not the configuration files:
+{cmd:datalib config}, or a call to the front door, fills {cmd:${datalib}} from
+them first.
 The optional {cmd:datalib:} key is read by {cmd:datalib root} itself, from
 {cmd:~/.config/user_config.yml} first and {cmd:~/.config/datalib_config.yml}
 second -- no startup profile and no prior {helpb getuserconfig} call is needed.
-Because it is stage 4/5, a configured root is used only when the global and the
-{cmd:DATALIB_ROOT} environment variable are both empty. Separately,
+Because it is stage 4/5, {cmd:datalib root} uses a configured root only when the
+global and the {cmd:DATALIB_ROOT} environment variable are both empty; the front
+door, which fills the global from the file first when it is empty, does not
+wait for {cmd:DATALIB_ROOT} (see {help datalib##root:help datalib}). Separately,
 {cmd:datalib_config.yml} alone may carry a {cmd:libraries:} block naming
 additional archives by alias; that block is never read from
 {cmd:user_config.yml}.
@@ -47,9 +53,23 @@ path algebra. Returns {cmd:r(vintage_folder)}, {cmd:r(file_stem)},
 {cmd:r(programs)}, resolved
 {cmd:r(master_version)}/{cmd:r(adaptation_version)}, ...{p_end}
 {marker catalog}{...}
-{p2col:{cmd:datalib catalog}}One-pass tree scan -> dataset in memory (requires
+{p2col:{cmd:datalib catalog}}The saved catalogue -> dataset in memory (requires
 {opt clear}): one row per survey-vintage with country, year, survey, kind,
-vintages, collection, folders. {cmd:r(n)}.{p_end}
+vintages, collection, folders, then {cmd:relpath}, {cmd:abspath} (the folder
+on this machine), {cmd:has_yaml}, {cmd:producer}, {cmd:license} and
+{cmd:modules}. It reads the copy saved beside the library, or this user's copy
+when the library is out of reach, and never scans (since 2.2.0; before, it
+scanned every time): with no saved copy it stops with error r(601) and names
+{cmd:datalib catalog, clear refresh}, which scans, saves and reads. A copy
+its sidecar does not describe -- its rows, bytes or walk id, or, where Stata
+has Python, its SHA-256 -- is refused, error r(459). {opt using(file.csv)}
+reads a catalogue saved anywhere, also on another machine, and finds the
+library here: {opt root()} first, when it holds the same library, then the
+root the copy records, by its id, its network address or the
+{cmd:libraries:} block of the configuration (see {helpb _dtlb_catalog}).
+{opt country()} keeps one country. {cmd:char _dta[datalib_*]} records the
+walk, machine, library and the root used. {cmd:r(n)}, {cmd:r(source)},
+{cmd:r(age_days)}, {cmd:r(root)}, {cmd:r(by)}, {cmd:r(walk_id)}.{p_end}
 {marker countries}{...}
 {p2col:{cmd:datalib countries}}{cmd:r(countries)} (sorted), {cmd:r(n)}.{p_end}
 {marker surveys}{...}
@@ -105,7 +125,7 @@ prints nothing. The same listing is printed by {cmd:datalib, ... doc} and
 {cmd:datalib, ... programs}.{p_end}
 {marker load}{...}
 {p2col:{cmd:datalib load}}Load (and merge) modules -- thin wrapper over the
-{cmd:_dlw} engine with contract argument names: {opt modules()},
+{cmd:_dtlb_load} engine with contract argument names: {opt modules()},
 {opt kind(master|adaptation)}, {opt collection()}, {opt master_version()},
 {opt adaptation_version()}, {opt nomerge}, {opt root()}. Also accepts
 {opt filename()} to load one named file instead of registry modules,
@@ -122,20 +142,22 @@ none present is error 601. See
 {help _dtlb_load##join:how modules are joined}.{p_end}
 {p2col:{cmd:datalib create}}Create (or, by default, only report) a vintage
 folder tree -- plan {cmd:default}:
-{it:Data/{Original,Stata,SPSS,R,Other}, Doc/{Questionnaires,Reports,Technical},
-Programs}. {opt plan()} selects {cmd:default}, {cmd:ihsn2014} or {cmd:minimal};
+{it:Data/}{c -(}{it:Original,Stata,SPSS,R,Other}{c )-}{it:, Doc/}{c -(}{it:Questionnaires,Reports,Technical}{c )-}{it:,}
+{it:Programs}. {opt plan()} selects {cmd:default}, {cmd:ihsn2014} or {cmd:minimal};
 {opt data()} and {opt doc()} vary one axis each. The plan is defined once in
 {it:config/folderplan.yml}. Without {opt create} it is side-effect-free.{p_end}
 {p2col:{cmd:datalib config}}Mostly an alias of {helpb getuserconfig}: reads the
 configuration files and publishes the per-operator globals (including
 {cmd:${datalib}} from the optional {cmd:datalib:} key). {opt create} writes a
-block if you have none; {opt edit} opens the file. Four options are handled
+block if you have none; {opt edit} opens the file. These options are handled
 here rather than passed through: {opt list} prints a full report -- every
 configuration file found and which one wins, the libraries this machine knows,
 the catalogue cache and the integrations; {opt libraries} returns the declared
 {cmd:libraries:} block as data ({cmd:r(n)}, {cmd:r(file)}, frame
 {cmd:dtlb_cfglibs}); {opt clearcache} empties the per-user catalogue mirror;
-{opt retryvolumes} forgets volumes recorded unreachable. {opt open()} opens a
+{opt retryvolumes} forgets volumes recorded unreachable; {opt libraryid}
+[{opt root()}] gives an existing library an id, once, and {opt libraryid new}
+gives a copied library an id of its own. {opt open()} opens a
 folder in the file browser. The plain read never writes.{p_end}
 {p2col:{cmd:datalib root}}Resolve the library root in the Stata precedence
 order ({opt root()} -> {cmd:${datalib}} -> env {cmd:DATALIB_ROOT} ->
@@ -148,20 +170,24 @@ returns the candidate as a literal string; R normalises it and Python returns a
 opts into Stata-only disk resolution -- a
 candidate may name the library {it:or} the folder holding it
 ({it:cand}{cmd:/datalib} first, {cmd:r(descended)}=1), a directory that is not a
-library is refused ({helpb _dl_islib}), a configured-but-missing root is an error
+library is refused ({cmd:_dl_islib}), a configured-but-missing root is an error
 rather than being substituted, and, only when stages 1-5 yield nothing at all, a library is discovered on disk
 -- the working directory and its ancestors, then the operator's home
-({cmd:r(source_stage)}={cmd:discovered}), then the bundled demo library
-({cmd:demo}). Eligibility is decided by {helpb _dl_islib}, both stages announce
+({cmd:r(source_stage)}={cmd:discovered}), then a demo library you have built
+({cmd:demo}; none ships with the package). Eligibility is decided by
+{cmd:_dl_islib}, both stages announce
 themselves, neither may fill {cmd:${datalib}}, and discovery is refused
-altogether in batch runs. {opt nodiscover} stops after stage 5.. {opt find} is what {helpb datalib} uses;
-the other wrappers take an exact {opt root()}. See {it:config/grammar.md} sec.7 and
-{it:tests/DIVERGENCES.md}.{p_end}
-{p2col:{cmd:datalib browse}}Stateless navigation: returns the child choices of
-one library node in {cmd:r(choices)} ({opt country()} -> survey folders;
-a survey/vintage {opt path()} -> vintages/sections). {opt nodisplay} suppresses
-the printed list and returns {cmd:r()} only, for programmatic callers;
-{opt root()} names the library.{p_end}
+altogether in batch runs. {opt nodiscover} stops after stage 5. {opt find} is what {helpb datalib} uses;
+the other wrappers take an exact {opt root()}. See {helpb datalib_root:datalib root}
+for every stage and option.{p_end}
+{p2col:{cmd:datalib browse}}Deprecated: use {helpb datalib_list:datalib list}
+and {helpb datalib_study:datalib study}. It still works, and says so once per
+session ({opt nowarning} silences the note). Navigation one level at a time:
+the countries, then a country's surveys ({opt country()}), then a survey's
+vintages ({opt survey()}, {opt year()}); {opt search()} filters,
+{opt library()} names the library, {opt rescan} reads it again and
+{opt nolinks} prints without clickable links. Returns {cmd:r(depth)},
+{cmd:r(hidden)}, {cmd:r(nrows)} and {cmd:r(ncols)}.{p_end}
 {p2colreset}{...}
 
 {title:Examples}
@@ -170,6 +196,8 @@ the printed list and returns {cmd:r()} only, for programmatic callers;
 {phang}{cmd:. datalib resolve, country(ZWE) year(2019) survey(MICS) collection(HLT)}{p_end}
 {phang}{cmd:. datalib load, country(ZWE) year(2019) survey(MICS) collection(HLT) modules(household adult children) clear}{p_end}
 {phang}{cmd:. datalib catalog, clear}{p_end}
+{phang}{cmd:. datalib catalog, clear refresh}{p_end}
+{phang}{cmd:. datalib catalog, clear using("//server/share/lib/.datalib/catalog.csv") root("L:/lib")}{p_end}
 
 {title:Conformance}
 
@@ -196,7 +224,7 @@ design paper as a draft:{p_end}
 
 {p 8 8 2}Azevedo, Joao Pedro and Nguyen, Minh Cong. {it:Harmonized Microdata Access}
 {it:with datalib: A Framework for Survey Data Management in Stata}. 2026.
-Unpublished working draft; not submitted or forthcoming. Kept in {it:paper/} in
+Unpublished working draft; not submitted or forthcoming. Kept in {it:paper1_sj_stata/} in
 {cmd:jpazvd/datalib-dev}.{p_end}
 
 {title:Also see}

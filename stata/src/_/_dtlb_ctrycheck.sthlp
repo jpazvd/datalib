@@ -1,20 +1,20 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.0.3}
-{cmd:help _ctrycheck}{right:Author: Joao Pedro Azevedo}
+{help datalib}{right:Version 2.2.0}
+{cmd:help _dtlb_ctrycheck}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2024-08-15}
 {hline}
 
 {title:Title}
 {p2colset 9 24 22 2}{...}
-{p2col :_ctrycheck}{hline 1} Datalib Country Check Utility.{p_end}
+{p2col :_dtlb_ctrycheck}{hline 1} Datalib Country Check Utility.{p_end}
 {p2colreset}{...}
 
 {title:Syntax}
-Use the current name in the title, syntax and stored-results lines -- {cmd:_dtlb_ctrycheck}, {cmd:path(string)} [{cmd:master} {cmd:adaptation}] -- and add one line under Description: "{cmd:_ctrycheck} is a deprecated alias that forwards here with a one-time per-session notice; it will be removed in v2.0." Apply the same edit to _dtlb_svycheck, _dtlb_vcheck, _dtlb_adaptcheck and _dtlb_mkdir.
+{p 6 16 2}{cmd:_dtlb_ctrycheck}, {cmd:path(string)} [{cmd:master} {cmd:adaptation}]{p_end}
 
 {title:Description}
-{pstd}{cmd:_ctrycheck} checks the countries for which data is archived in the specified directory ({cmd:path}) by extracting unique country codes from the folder names. This utility is particularly useful for managing and verifying country-specific data stored in a structured repository.{p_end}
+{pstd}{cmd:_dtlb_ctrycheck} checks the countries for which data is archived in the specified directory ({cmd:path}) by extracting unique country codes from the folder names. This utility is particularly useful for managing and verifying country-specific data stored in a structured repository.{p_end}
 {pstd}The program identifies and lists unique country codes by evaluating the directory structure and filename patterns. It supports filtering based on {cmd:master} and {cmd:adaptation} file types.{p_end}
 
 {title:Filename Patterns}
@@ -42,16 +42,16 @@ Use the current name in the title, syntax and stored-results lines -- {cmd:_dtlb
 
 {title:Examples}
 {p 6 16 2}Lists all unique country codes found in the {cmd:D:\datalib\} directory.{p_end}
-{p 8 12}{stata "_dtlb_ctrycheck , path(D:\datalib\)" :. _ctrycheck , path(D:\datalib\)}{p_end}
+{p 8 12}{stata "_dtlb_ctrycheck , path(D:\datalib\)" :. _dtlb_ctrycheck , path(D:\datalib\)}{p_end}
 
 {p 6 16 2}Lists all unique country codes found in the {cmd:D:\datalib\BRA\} directory.{p_end}
-{p 8 12}{stata "_dtlb_ctrycheck , path(D:\datalib\BRA\)" :. _ctrycheck , path(D:\datalib\BRA\)}{p_end}
+{p 8 12}{stata "_dtlb_ctrycheck , path(D:\datalib\BRA\)" :. _dtlb_ctrycheck , path(D:\datalib\BRA\)}{p_end}
 
 {p 6 16 2}Lists all unique country codes found in the {cmd:D:\datalib\BRA\BRA_2012_PNADC} directory.{p_end}
-{p 8 12}{stata "_dtlb_ctrycheck , path(D:\datalib\BRA\BRA_2012_PNADC)" :. _ctrycheck , path(D:\datalib\BRA\BRA_2012_PNADC")}{p_end}
+{p 8 12}{stata "_dtlb_ctrycheck , path(D:\datalib\BRA\BRA_2012_PNADC)" :. _dtlb_ctrycheck , path(D:\datalib\BRA\BRA_2012_PNADC")}{p_end}
 
 {title:Saved Results}
-{pstd}{cmd:_ctrycheck} saves the following in {cmd:r()}:{p_end}
+{pstd}{cmd:_dtlb_ctrycheck} saves the following in {cmd:r()}:{p_end}
 {synoptset 20 tabbed}
 {synopthdr:Results}
 {synoptline}

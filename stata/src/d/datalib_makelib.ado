@@ -2,7 +2,8 @@
 * datalib_makelib: build a synthetic microdata library
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
+*! v2.2.0 13Dec2026  the marker carries the library's id
+* v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.15.3 2026-11-22
 *******************************************************
 * Materialises a small, complete datalib library at a path you choose, so that
@@ -125,6 +126,11 @@ program define datalib_makelib, rclass
         * It lives in the library's own dot-directory, <path>/.datalib/, which
         * __dtlb_libdir creates -- converting the file-form marker an earlier
         * build left at that path, so -replace- on an old demo library works.
+        * THE ID SURVIVES A REBUILD (2.2.0). -replace- regenerates the data, but
+        * it is the same library at the same place, and every per-user cache
+        * of it is keyed by its id: a new id would orphan them all.
+        capture __dtlb_libdir, root(`"`path'"')
+        local oldid = cond(_rc, "", `"`r(id)'"')
         __dtlb_libdir, root(`"`path'"') create
         if (r(ok)!=1) {
             noi di as err `"{p}Cannot create the library's {bf:.datalib} directory at: `path'{p_end}"'
@@ -140,7 +146,13 @@ program define datalib_makelib, rclass
         file write `mk' "# drawn from fixed distributions with a pinned seed, so two builds agree," _n
         file write `mk' "# and no value describes any real person or household." _n
         file write `mk' "demo: true" _n
+        if (`"`oldid'"'!="") file write `mk' "id: `oldid'" _n
         file close `mk'
+        * A new library gets its id here, through the one routine that writes
+        * them. A build that cannot write it still builds: the id is what lets
+        * two spellings of the path share a cache, not what makes a library.
+        capture __dtlb_libdir, root(`"`path'"') setid
+        local libid = cond(_rc, "", `"`r(id)'"')
 
         local made 0
         local built ""
@@ -373,6 +385,7 @@ program define datalib_makelib, rclass
 
     return local path     `"`path'"'
     return scalar vintages = `made'
+    return local id       `"`libid'"'
 
 end
 

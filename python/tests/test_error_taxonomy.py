@@ -166,3 +166,42 @@ def test_the_taxonomy_is_well_formed() -> None:
         )
     names = [r["error_name"] for r in rows]
     assert len(names) == len(set(names)), f"duplicate error_name in the taxonomy: {names}"
+
+
+#: The R condition class R itself raises for Break: not ours to build.
+R_BUILTIN_CLASSES = {"interrupt"}
+
+
+def test_the_r_and_python_classes_exist_as_declared() -> None:
+    """``r_py_status`` says whether a row's R classes and Python exception are
+    built: ``raised`` (both legs have them) or ``planned`` (neither has them
+    yet; 2.3.0 builds them, and until then those legs fail with a generic
+    error). The file named five classes nobody raised (review of the 2.2.0
+    help files); this keeps it from promising a class again, and makes the
+    change to ``raised`` part of the commit that builds one."""
+    import builtins
+
+    from datalib import errors
+
+    rsrc = "\n".join(p.read_text(encoding="utf-8")
+                     for p in sorted((ROOT / "R" / "R").glob("*.R")))
+    with TAXONOMY.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    wrong = []
+    for r in rows:
+        st = r["r_py_status"].strip()
+        assert st in ("raised", "planned"), (
+            f"{r['error_name']}: r_py_status must be 'raised' or 'planned', got {st!r}")
+        exc = r["python_exc"].strip()
+        py = hasattr(errors, exc) or hasattr(builtins, exc)
+        rcls = [c for c in r["r_classes"].split() if c not in R_BUILTIN_CLASSES]
+        rin = [f'"{c}"' in rsrc for c in rcls]
+        if st == "raised" and not (py and all(rin)):
+            wrong.append(f"{r['error_name']} is 'raised' but "
+                         + ", ".join([exc] * (not py)
+                                     + [c for c, ok in zip(rcls, rin) if not ok])
+                         + " is not built")
+        if st == "planned" and (py or any(rin)):
+            wrong.append(f"{r['error_name']} is 'planned' but a class it names "
+                         f"is built: say 'raised'")
+    assert not wrong, "\n".join(wrong)

@@ -2,7 +2,9 @@
 * datalib_config: read the operator's datalib configuration
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
+*! v2.2.1 13Dec2026  list: the catalogue cache folder and which setting chose it
+* v2.2.0 13Dec2026  libraryid: give an existing library its id
+* v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.15.5  2026-11-22  the scratch-library note agrees in number: "1 ... is", "n ... are"
 *******************************************************
 * Mostly an alias for -getuserconfig-, under the datalib_* name used by the R
@@ -35,7 +37,90 @@ program define datalib_config, rclass
 
     version 15
 
-    syntax [, USER(string) CONFIG(string) CONFIGDIR(string) QUIETly EDIT CREATE ROOT(string) LIST RETRYVolumes CLEARCache OPEN(string) LIBraries]
+    syntax [, USER(string) CONFIG(string) CONFIGDIR(string) QUIETly EDIT CREATE ROOT(string) LIST RETRYVolumes CLEARCache OPEN(string) LIBraries LIBRARYid NEW]
+
+    * Any call re-reads catalog_cache: from datalib_config.yml next time the
+    * cache folder is asked for (2.2.0): the answer is remembered for the
+    * session, and this command is where someone who edited the file comes.
+    global DTLB_CC_READ
+
+    * ---- libraryid: give an existing library its id, once ------------------
+    * THE ID IS WHAT IDENTIFIES A LIBRARY ACROSS MACHINES (2.2.0): the root as
+    * typed cannot, because one person's L:/datalib is another's network path.
+    * datalib makelib writes one into every new marker; a library built any
+    * other way gets it here, from someone with write access, once. An id that
+    * is there is reported and never replaced -- every per-user cache of the
+    * library is keyed by it. A root this user cannot write to is refused, and
+    * the line to add is printed for someone who can.
+    *
+    * -new- REPLACES IT (review of #191). Copying a library folder copies its
+    * marker, id included, so a copy that is to be a library of its own -- a
+    * subset taken for travel, a test copy -- shares the original's id and,
+    * with it, the original's per-user cache. -new- gives such a folder an id
+    * of its own. It is never the default: on the original it would orphan
+    * every cache keyed by the old id, which the next scan rebuilds.
+    if ("`new'"!="" & "`libraryid'"=="") {
+        di as err `"{p}{bf:new} goes with {bf:libraryid}: {bf:datalib config, libraryid new root(}{it:path}{bf:)}.{p_end}"'
+        exit 198
+    }
+    if ("`libraryid'"!="") {
+        local _r `"`root'"'
+        if (`"`_r'"'=="") local _r `"${datalib}"'
+        if (`"`_r'"'=="") {
+            di as err `"{p}{bf:libraryid} needs the library: {bf:datalib config, libraryid root(}{it:path}{bf:)}.{p_end}"'
+            exit 198
+        }
+        local _r = subinstr(`"`_r'"', "\", "/", .)
+        mata: st_local("_rx", strofreal(direxists(st_local("_r"))))
+        if ("`_rx'"!="1") {
+            di as err `"{p}No folder at {bf:`_r'}.{p_end}"'
+            exit 601
+        }
+        capture __dtlb_libdir, root(`"`_r'"')
+        local _lay = cond(_rc, "none", `"`r(layout)'"')
+        local _id  = cond(_rc, "", `"`r(id)'"')
+        return local root `"`_r'"'
+        if (`"`_id'"'!="" & "`new'"=="") {
+            di as text `"{p}{bf:`_r'} already has an id: {bf:`_id'}. Left as it is. If this folder is a copy of another library, {bf:datalib config, libraryid new} gives it one of its own.{p_end}"'
+            return local  id      `"`_id'"'
+            return scalar written = 0
+            exit 0
+        }
+        * Not a library by its marker: one by its structure may still get a
+        * dot-directory, because a maintainer asked; anything else is refused.
+        if ("`_lay'"=="none") {
+            capture _dl_islib `"`_r'"'
+            if (_rc | r(islib)!=1) {
+                di as err `"{p}{bf:`_r'} is not a datalib library, so it gets no id.{p_end}"'
+                exit 459
+            }
+            capture mkdir `"`_r'/.datalib"'
+        }
+        local _rid = cond("`new'"!="", "replaceid", "")
+        capture __dtlb_libdir, root(`"`_r'"') setid `_rid'
+        local _set  = cond(_rc, 0, r(idset))
+        local _irc  = cond(_rc, _rc, r(idrc))
+        local _new  `"`r(newid)'"'
+        local _mk   `"`r(marker)'"'
+        if (`"`_mk'"'=="") local _mk `"`_r'/.datalib/marker"'
+        return local oldid `"`_id'"'
+        if (`_set'==1) {
+            if (`"`_id'"'!="") di as text `"{p}Replaced id {bf:`_id'} with {bf:`_new'} in {bf:`_mk'}. This folder no longer shares a cached catalogue with the library it was copied from; the next scan builds its own.{p_end}"'
+            else di as text `"{p}Wrote id {bf:`_new'} into {bf:`_mk'}. Per-user caches of this library are keyed by it from the next scan.{p_end}"'
+            return local  id      `"`_new'"'
+            return local  marker  `"`_mk'"'
+            return scalar written = 1
+            exit 0
+        }
+        local _inpl ""
+        if (`"`_id'"'!="") local _inpl ", in place of its id line"
+        di as err `"{p}Could not write the id into {bf:`_mk'} (rc `_irc'): the library is read-only to you. Someone with write access can add this line to that file, creating it if it is not there`_inpl':{p_end}"'
+        di as res `"    id: `_new'"'
+        return local  newid   `"`_new'"'
+        return local  marker  `"`_mk'"'
+        return scalar written = 0
+        exit 603
+    }
 
     * ---- list: every configuration found, which one wins, and its state ----
     * "Which datalib am I running, against which root?" is two questions, and
@@ -120,8 +205,10 @@ program define datalib_config, rclass
         _dtlb_catalog, clearcache
         local ne = r(n_erased)
         local cd `"`r(dir)'"'
+        local od `"`r(olddir)'"'
         di as text ""
         di as text "  cleared " as result "`ne'" as text " file(s) from " `"`cd'"'
+        if (`"`od'"'!="") di as text "  and from " `"`od'"' " (where datalib 2.1 kept them)"
         di as text "  The libraries themselves are untouched. The next listing of each"
         di as text "  will read the catalogue beside it, or rebuild it if there is none."
         di as text ""
@@ -389,6 +476,12 @@ program define _dtlb_config_list, rclass
     capture _dtlb_catalog, registry
     local ndir `"`r(dir)'"'
     local nfiles = r(n_files)
+    local odir `"`r(olddir)'"'
+    local nold = r(n_oldfiles)
+    if (missing(`nold')) local nold 0
+    capture _dtlb_catalog, cachedir
+    local nsrc "`r(src)'"
+    local ncfg `"`r(cfgfile)'"'
 
     di as text ""
     di as text "  libraries mapped on this machine"
@@ -581,9 +674,18 @@ program define _dtlb_config_list, rclass
     di as text "  catalogue cache"
     di as text "  {hline `W'}"
     di as text "  local        " `"`ndir'"'
+    * Which setting chose the folder, so moving it is one look away.
+    if ("`nsrc'"=="session") di as text "               set for this session by " as result "${datalib_catalog_cache}" as text " (global datalib_catalog_cache)"
+    else if ("`nsrc'"=="config") di as text "               set by catalog_cache: in " `"`ncfg'"'
+    else di as text "               the default; to move it, add catalog_cache: {it:folder} to your block in datalib_config.yml"
     local _rw = cond(`nreg'==1, "library", "libraries")
     di as text "               " as result "`nfiles'" as text " file(s) for `nreg' `_rw'   " ///
         `"{stata "datalib config, clearcache":clear}"'
+    if (`nold' > 0) {
+        di as text "  2.1 folder   " `"`odir'"'
+        di as text "               " as result "`nold'" as text " file(s) left by datalib 2.1: still read, moved as each library is saved   " ///
+            `"{stata "datalib config, clearcache":clear}"'
+    }
     di as text "  shared       " as result "<library>/.datalib/" as text ///
         "   written beside each library on a scan,"
     di as text "               so one scan serves everyone who reads that archive."

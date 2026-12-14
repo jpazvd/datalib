@@ -151,10 +151,12 @@ display _newline as text "SECTION 1 — install the package the way a user does"
 *===============================================================================
 
 * Throwaway install root. Never the repo, never the user's real PLUS.
-local TMP = subinstr(`"`c(tmpdir)'"', "\", "/", .)
-if substr(`"`TMP'"', -1, 1) == "/" local TMP = substr(`"`TMP'"', 1, length(`"`TMP'"') - 1)
-local INST "`TMP'/datalib_verify_ado"
-local EMPTY "`TMP'/datalib_verify_empty"
+* Under this run's own scratch folder, so two installs at once do not share
+* a root (qa/_qa_scratch.do). The folder is removed when the run passes.
+* By full path: verify_install.ps1 runs Stata from a scratch cwd, not the repo.
+include "`REPO'/qa/_qa_scratch.do"
+local INST "`QATMP'/datalib_verify_ado"
+local EMPTY "`QATMP'/datalib_verify_empty"
 
 capture mkdir "`INST'"
 capture mkdir "`EMPTY'"
@@ -364,8 +366,10 @@ vcheck, cond(_rc == 0) msg("V6c _foldernav ships as its own ado (datalib calls i
 * The configuration seam is only useful if all of it ships. Each of these is
 * reached from datalib_root, and a missing one fails ONLY on a clean install --
 * the class of defect the packaging section of the README exists to catch.
+* (_dl_demo and _dl_require_stage were on this list until v2.2.0, when they
+* became subprograms of datalib_root.ado and stopped being files.)
 foreach c in datalib_root datalib_config getuserconfig datalib_makelib ///
-             _dl_islib _dl_demo _dl_isdemo _dl_require_stage {
+             _dl_islib _dl_isdemo {
     capture which `c'
     vcheck, cond(_rc == 0) msg("V6d config seam ships: `c'")
 }
@@ -581,6 +585,14 @@ if ${dtlb_v_fail} == 0 {
     display _newline as result "ACCEPTANCE PASSED — the installed package works."
     display as text "{hline 78}"
     log close
+    * Passed: the install root has nothing left to show. Python's rmtree,
+    * because Stata removes only empty folders; without Python it stays.
+    capture python: import shutil; shutil.rmtree(r"${DTLB_QA_TMP}", ignore_errors=True)
+    global DTLB_QA_TMP
+    global datalib_catalog_cache `"${DTLB_QA_CCPREV}"'
+    global DTLB_QA_CCPREV
+    global DTLB_QA_CCSET
+    global DTLB_CC_OLDDIR
     exit 0
 }
 

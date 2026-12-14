@@ -1,7 +1,8 @@
 *******************************************************
 * _dtlb_mkdir.ado 
 * Joao Pedro Azevedo
-*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
+*! v2.2.0 13Dec2026  the _mkdir alias is removed; help names _dtlb_mkdir
+* v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.11.0      <20260812>       JPAzevedo
 *******************************************************
 

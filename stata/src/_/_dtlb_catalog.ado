@@ -1,6 +1,12 @@
 *******************************************************************************
 * _dtlb_catalog
-*! v2.1.2 13Dec2026  the catalogue holds no absolute path: any root reads it
+*! v2.2.5 14Dec2026  a saved catalogue or index read into memory, re-rooted on this machine (read, indexread); the SHA-256 is compared; root() first, and a folder must hold the copy's id
+* v2.2.4 14Dec2026  the index saved beside the library and per user (indexsave, indexlast); a narrowed walk is not complete
+* v2.2.3 14Dec2026  a failed read-back is reported as one; a refused copy falls back to the other; a newer per-user copy is served; / roots are absolute
+* v2.2.2 13Dec2026  per-user copies in ~/.datalib/catalog_cache, or catalog_cache: / $datalib_catalog_cache
+* v2.2.1 13Dec2026  each catalogue written with a sidecar, read back, then put in place
+* v2.2.0 13Dec2026  per-user caches keyed by the library: id, else network address
+* v2.1.2 13Dec2026  the catalogue holds no absolute path: any root reads it
 * v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.16.2  10Dec2026               by Joao Pedro Azevedo (UNICEF)
 *!                                  and Minh Cong Nguyen (World Bank)
@@ -57,7 +63,15 @@ program define _dtlb_catalog, rclass
                 CLEAR               ///
                 REGistry            ///
                 CLEARCache          ///
+                CACHEDir            ///
                 SAVENote            ///
+                SIDECar             ///
+                indexsave           ///
+                indexlast           ///
+                read                ///
+                indexread           ///
+                using(string)       ///
+                scanned             ///
                 path(string)        ///
                 country(string)     ///
                 year(integer 0)     ///
@@ -89,6 +103,23 @@ program define _dtlb_catalog, rclass
                 libcsv(string)      ///
                 loccsv(string)      ///
                 unsaved(string)     ///
+                sharedwith(string)  ///
+                cfgfile(string)     ///
+                libstep(string)     ///
+                locstep(string)     ///
+                root(string)        ///
+                maxdepth(integer 0) ///
+                maxnodes(integer 0) ///
+                pattern(string)     ///
+                sizes(integer 0)    ///
+                dirs(integer 0)     ///
+                complete(integer 1) ///
+                stoppedby(string)   ///
+                nnodes(integer 0)   ///
+                nfiles(integer 0)   ///
+                ndirs(integer 0)    ///
+                bytes(real -1)      ///
+                seconds(string)     ///
             ]
 
     // Exactly-one subcommand validation
@@ -100,7 +131,8 @@ program define _dtlb_catalog, rclass
     * same local the loop counts means the message cannot fall behind the code
     * again. (Copilot, PR #145.)
     local _subcmds scan load list files resources study variables vardetail ///
-                   clear registry clearcache savenote
+                   clear registry clearcache cachedir savenote sidecar indexsave indexlast ///
+                   read indexread
     local n_subcmds = 0
     foreach c of local _subcmds {
         if "``c''" != "" local ++n_subcmds
@@ -178,6 +210,9 @@ program define _dtlb_catalog, rclass
         local _slocrc = 0
         local _slibcsv ""
         local _sloccsv ""
+        local _sshr    ""
+        local _slibst  ""
+        local _slocst  ""
         if (`_svrc'==0) {
             local _slib = (r(saved_lib)==1)
             local _sloc = (r(saved_local)==1)
@@ -187,6 +222,9 @@ program define _dtlb_catalog, rclass
             local _slocrc = cond(missing(r(loc_rc)), 0, r(loc_rc))
             local _slibcsv `"`r(libcsv)'"'
             local _sloccsv `"`r(loccsv)'"'
+            local _sshr    `"`r(shared_with)'"'
+            local _slibst  `"`r(lib_step)'"'
+            local _slocst  `"`r(loc_step)'"'
         }
 
         * KEEP WHAT COULD NOT BE WRITTEN. A caller is free to change or drop
@@ -209,13 +247,14 @@ program define _dtlb_catalog, rclass
         }
         else capture frame drop dtlb_catalog_unsaved
 
-        local _note = `_failed' | `_smf' | `_snl'
+        local _note = `_failed' | `_smf' | `_snl' | (`"`_sshr'"'!="")
         if (`_note') {
             _dtlb_catalog_savenote, root(`"`_pt'"') savedlib(`_slib')    ///
                 savedlocal(`_sloc') markerfile(`_smf') notalib(`_snl')   ///
                 saverc(`_svrc') librc(`_slibrc') locrc(`_slocrc')        ///
                 libcsv(`"`_slibcsv'"') loccsv(`"`_sloccsv'"')            ///
-                unsaved(`"`_unsv'"')
+                unsaved(`"`_unsv'"') sharedwith(`"`_sshr'"')             ///
+                libstep(`"`_slibst'"') locstep(`"`_slocst'"')
         }
 
         return scalar saved_lib     = `_slib'
@@ -229,6 +268,9 @@ program define _dtlb_catalog, rclass
         return local  libcsv        `"`_slibcsv'"'
         return local  loccsv        `"`_sloccsv'"'
         return local  unsaved       `"`_unsv'"'
+        return local  shared_with   `"`_sshr'"'
+        return local  lib_step      `"`_slibst'"'
+        return local  loc_step      `"`_slocst'"'
 
         return scalar n_versions    = `_nv'
         return scalar n_masters     = `_nm'
@@ -244,7 +286,64 @@ program define _dtlb_catalog, rclass
             savedlocal(`savedlocal') markerfile(`markerfile')            ///
             notalib(`notalib') saverc(`saverc') librc(`librc')           ///
             locrc(`locrc') libcsv(`"`libcsv'"') loccsv(`"`loccsv'"')     ///
-            unsaved(`"`unsaved'"')
+            unsaved(`"`unsaved'"') sharedwith(`"`sharedwith'"')          ///
+            libstep(`"`libstep'"') locstep(`"`locstep'"')
+    }
+    else if "`sidecar'" != "" {
+        * The sidecar of a saved catalogue, read (2.2.0): every field in r(),
+        * named by its path with "_" between levels -- r(walk_id),
+        * r(library_root), r(file_rows) -- and r(found). For the readers to
+        * come (plan phase E) and for the tests.
+        _dtlb_catalog_sidecar, file(`"`path'"')
+        return add
+    }
+    else if "`indexsave'" != "" {
+        * The index datalib_index has in memory, saved beside the library and
+        * per user, each copy with its sidecar and a history row (2.2.0, plan
+        * phase D), then the note saying where each went.
+        _dtlb_catalog_indexsave, root(`"`root'"') path(`"`path'"')            ///
+            maxdepth(`maxdepth') maxnodes(`maxnodes') pattern(`"`pattern'"') ///
+            sizes(`sizes') dirs(`dirs') complete(`complete')                 ///
+            stoppedby(`"`stoppedby'"') nnodes(`nnodes') nfiles(`nfiles')     ///
+            ndirs(`ndirs') bytes(`bytes') seconds(`"`seconds'"')             ///
+            saving(`"`saving'"') `replace'
+        * Read into locals FIRST: -return add- leaves r() empty, so the note
+        * below would be handed blanks (found by the first smoke run).
+        foreach _s in saved_lib saved_local saved_csv lib_rc loc_rc csv_rc ///
+                      not_a_library marker_file partial {
+            local _i_`_s' = r(`_s')
+        }
+        foreach _s in libcsv loccsv csvfile name lib_step loc_step {
+            local _i_`_s' `"`r(`_s')'"'
+        }
+        return add
+        _dtlb_catalog_indexnote, root(`"`root'"') libcsv(`"`_i_libcsv'"')    ///
+            loccsv(`"`_i_loccsv'"') csvfile(`"`_i_csvfile'"')               ///
+            savedlib(`_i_saved_lib') savedlocal(`_i_saved_local')            ///
+            savedcsv(`_i_saved_csv') librc(`_i_lib_rc') locrc(`_i_loc_rc')   ///
+            csvrc(`_i_csv_rc') notalib(`_i_not_a_library')                   ///
+            markerfile(`_i_marker_file') partial(`_i_partial')              ///
+            stoppedby(`"`stoppedby'"') name(`"`_i_name'"')                   ///
+            libstep(`"`_i_lib_step'"') locstep(`"`_i_loc_step'"')
+    }
+    else if "`indexlast'" != "" {
+        * The seconds per folder of the last walk of this path, for the
+        * opening estimate of the next (2.2.0).
+        _dtlb_catalog_indexlast, root(`"`root'"') path(`"`path'"')
+        return add
+    }
+    else if "`read'" != "" {
+        * The saved catalogue as the data in memory, for -datalib catalog-
+        * (2.2.0, plan section 6.2). Says nothing; the caller words it.
+        _dtlb_catalog_read, root(`"`root'"') using(`"`using'"') ///
+            country(`"`country'"') `scanned'
+        return add
+    }
+    else if "`indexread'" != "" {
+        * A saved index as the data in memory, for -datalib, index use-.
+        _dtlb_catalog_indexread, root(`"`root'"') path(`"`path'"') ///
+            using(`"`using'"')
+        return add
     }
     else if "`load'" != "" {
         _dtlb_catalog_load, root("`path'")
@@ -254,17 +353,33 @@ program define _dtlb_catalog, rclass
         * two are read the same way.
         return local  source   `"`r(source)'"'
         return local  stamp    `"`r(stamp)'"'
+        return local  refused_csv `"`r(refused_csv)'"'
+        return local  refused_yml `"`r(refused_yml)'"'
+        return local  refused_why `"`r(refused_why)'"'
     }
     else if "`registry'" != "" {
         _dtlb_catalog_registry
         return scalar n_libs = r(n_libs)
         return local  dir    `"`r(dir)'"'
         return scalar n_files = r(n_files)
+        return local  olddir `"`r(olddir)'"'
+        return scalar n_oldfiles = r(n_oldfiles)
     }
     else if "`clearcache'" != "" {
         _dtlb_catalog_clearcache
         return scalar n_erased = r(n_erased)
         return local  dir      `"`r(dir)'"'
+        return local  olddir   `"`r(olddir)'"'
+    }
+    else if "`cachedir'" != "" {
+        * Where the per-user copies go, and which setting chose it (2.2.0).
+        * Asked by -datalib config, list- and by the tests; touches no file
+        * but the configuration it reads.
+        _dtlb_catalog_cachehome, cfgfile(`"`cfgfile'"')
+        return local dir     `"`r(dir)'"'
+        return local src     "`r(src)'"
+        return local cfgfile `"`r(cfgfile)'"'
+        return local olddir  `"`r(olddir)'"'
     }
     else if "`list'" != "" {
         if "`catalog'" != "" {
@@ -2055,7 +2170,13 @@ end
 *===============================================================================
 program define _dtlb_catalog_cachedirs, rclass
     version 16
-    syntax , root(string)
+    syntax , root(string) [key(string)]
+
+    * Resolved first, so nothing it returns can disturb the results below.
+    _dtlb_catalog_cachehome
+    local dir    `"`r(dir)'"'
+    local dirsrc "`r(src)'"
+    local odir   `"`r(olddir)'"'
 
     * ABSOLUTE, ALWAYS. A relative root is not a library -- it is a library
     * plus a working directory, and the second half is written down nowhere.
@@ -2068,8 +2189,16 @@ program define _dtlb_catalog_cachedirs, rclass
     * Separators are folded here as well, so a Windows-style path and a
     * forward-slash one are one library rather than two -- the same
     * normalisation the load-time identity check already applies.
+    *
+    * A LEADING SLASH IS ABSOLUTE (review of #206). The test was a drive
+    * letter or //, so on macOS and Linux every root -- /Volumes/datalib,
+    * /srv/datalib -- was taken as relative and given the working directory
+    * in front: the copy beside the library and the per-user copy were then
+    * looked for, and written, under <pwd>//Volumes/... Found by the Python
+    * leg's tests on Linux; the Stata leg had it since 2.0.0. On Windows a
+    * leading slash is the root of the current drive, absolute there too.
     local root = subinstr(`"`root'"', "\", "/", .)
-    if !regexm(`"`root'"', "^([A-Za-z]:|//)") {
+    if !regexm(`"`root'"', "^([A-Za-z]:|/)") {
         local _pwd = subinstr(`"`c(pwd)'"', "\", "/", .)
         local root `"`_pwd'/`root'"'
     }
@@ -2083,15 +2212,11 @@ program define _dtlb_catalog_cachedirs, rclass
     return local libcsv  `"`root'/.datalib/catalog.csv"'
     return local libinfo `"`root'/.datalib/scans.csv"'
 
-    * The local side, resolved the same way getuserconfig resolves its own
-    * directory -- same override, same fallback -- so an operator who has moved
-    * one has moved both.
-    local dir : environment DATALIB_CONFIG_DIR
-    if (`"`dir'"'=="") {
-        local home : environment USERPROFILE
-        if (`"`home'"'=="") local home : environment HOME
-        local dir `"`home'/.config"'
-    }
+    * The local side: the folder _dtlb_catalog_cachehome chose (2.2.0) --
+    * datalib's per-user state folder by default, not ~/.config, which holds
+    * configuration. Until 2.1 the copies went to <config dir>/datalib_cache;
+    * that folder is returned as r(olddir) so a copy left there is still read,
+    * and is moved by the next save of its library.
 
     * A filename made from the root: lowercased, every character that is not a
     * letter or a digit folded to an underscore, then the length appended so two
@@ -2101,9 +2226,412 @@ program define _dtlb_catalog_cachedirs, rclass
     if (length("`safe'") > 60) local safe = substr("`safe'", -60, .)
     local safe "`safe'_`=length(`"`root'"')'"
 
-    return local locdir  `"`dir'/datalib_cache"'
-    return local loccsv  `"`dir'/datalib_cache/`safe'.csv"'
-    return local locinfo `"`dir'/datalib_cache/`safe'.scans.csv"'
+    * KEYED BY THE LIBRARY, NOT THE SPELLING (2.2.0). With key() -- "id:<uuid>"
+    * from the marker, else "unc:<network address>" (_dtlb_catalog_libkey) --
+    * the name is made from the key the same way, so every spelling of one
+    * library reaches one cache. The root-derived name is still returned, as
+    * r(legcsv)/r(leginfo): a mirror written before the key existed is read
+    * from there once, and the next save removes it.
+    local legsafe "`safe'"
+    if (`"`key'"'!="") {
+        local safe = lower(`"`key'"')
+        local safe = ustrregexra(`"`safe'"', "[^a-z0-9]", "_")
+        if (length("`safe'") > 60) local safe = substr("`safe'", -60, .)
+        local safe "`safe'_`=length(`"`key'"')'"
+    }
+
+    return local locdir  `"`dir'"'
+    return local locsrc  "`dirsrc'"
+    return local loccsv  `"`dir'/`safe'.csv"'
+    return local locinfo `"`dir'/`safe'.scans.csv"'
+    return local legcsv  `"`dir'/`legsafe'.csv"'
+    return local leginfo `"`dir'/`legsafe'.scans.csv"'
+    return local olddir     `"`odir'"'
+    if (`"`odir'"'!="") {
+        return local oldcsv     `"`odir'/`safe'.csv"'
+        return local oldinfo    `"`odir'/`safe'.scans.csv"'
+        return local oldlegcsv  `"`odir'/`legsafe'.csv"'
+        return local oldleginfo `"`odir'/`legsafe'.scans.csv"'
+    }
+end
+
+
+*===============================================================================
+* _dtlb_catalog_cachehome : the folder the per-user copies go to (2.2.0)
+*===============================================================================
+* In order:
+*   1. ${datalib_catalog_cache}       this session only -- the QA gate points
+*                                     it at the run's scratch folder
+*   2. catalog_cache: in the user's block of datalib_config.yml
+*   3. <datalib home>/catalog_cache   ~/.datalib/catalog_cache, beside the
+*                                     registry cache and the audit log
+*
+* NOT ~/.config ANY MORE. Until 2.1 the copies went to ~/.config/datalib_cache,
+* because the folder was resolved the way the configuration is. But they are
+* state, not configuration: regenerable, machine-specific, and by the
+* thousand once tests have run. DATALIB_CONFIG_DIR now moves the
+* configuration only; the old folder is returned as r(olddir) so copies left
+* there are still read (and moved on the next save), and clearcache empties it.
+*
+* The configuration is read ONCE per session, because the loader asks for this
+* folder on every read and the file is on disk; the answer is kept in
+* $DTLB_CC_READ / $DTLB_CC_CFG / $DTLB_CC_FILE, and -datalib config- and
+* clearcache forget it, so an edited file is picked up there. cfgfile() reads
+* the named file instead, every time, and remembers nothing -- for the tests.
+*
+* Read from datalib_config.yml only, like the libraries: block, and for the
+* same reason: user_config.yml is shared with other tools and its reader sees
+* five flat keys.
+*===============================================================================
+program define _dtlb_catalog_cachehome, rclass
+    version 16
+    syntax [, cfgfile(string)]
+
+    local cdir : environment DATALIB_CONFIG_DIR
+    local home : environment USERPROFILE
+    if (`"`home'"'=="") local home : environment HOME
+    local home = subinstr(`"`home'"', "\", "/", .)
+    if (`"`cdir'"'=="") local cdir `"`home'/.config"'
+    local cdir = subinstr(`"`cdir'"', "\", "/", .)
+    local olddir `"`cdir'/datalib_cache"'
+    * Test hook: the QA gate points this at its scratch folder, so no test run
+    * can read from, move out of or clear the operator's real 2.1 folder.
+    if (`"${DTLB_CC_OLDDIR}"'!="") local olddir = subinstr(`"${DTLB_CC_OLDDIR}"', "\", "/", .)
+
+    local dir `"${datalib_catalog_cache}"'
+    local src "session"
+    local cfg ""
+    if (`"`dir'"'=="") {
+        if (`"`cfgfile'"'!="") {
+            _dtlb_catalog_cfgcache, file(`"`cfgfile'"')
+            local dir `"`r(dir)'"'
+            local cfg `"`cfgfile'"'
+        }
+        else {
+            if ("${DTLB_CC_READ}"!="1") {
+                _dtlb_catalog_cfgcache, file(`"`cdir'/datalib_config.yml"')
+                global DTLB_CC_CFG  `"`r(dir)'"'
+                global DTLB_CC_FILE `"`cdir'/datalib_config.yml"'
+                global DTLB_CC_READ 1
+            }
+            local dir `"${DTLB_CC_CFG}"'
+            local cfg `"${DTLB_CC_FILE}"'
+        }
+        local src "config"
+    }
+    if (`"`dir'"'=="") {
+        quietly __dtlb_userhome
+        local dir `"`r(datalib_home)'/catalog_cache"'
+        local src "default"
+    }
+
+    * One spelling: forward slashes, a leading ~ expanded, no trailing slash.
+    local dir = subinstr(`"`dir'"', "\", "/", .)
+    if (substr(`"`dir'"', 1, 2)=="~/" | `"`dir'"'=="~") {
+        local dir `"`home'`=substr(`"`dir'"', 2, .)'"'
+    }
+    while (substr(`"`dir'"', -1, 1)=="/" & strlen(`"`dir'"')>3) {
+        local dir = substr(`"`dir'"', 1, strlen(`"`dir'"')-1)
+    }
+
+    return local dir     `"`dir'"'
+    return local src     "`src'"
+    return local cfgfile `"`cfg'"'
+    * The 2.1 folder, unless it is the folder in use (someone who set
+    * catalog_cache to it keeps one folder, not two).
+    if (lower(`"`olddir'"')!=lower(`"`dir'"')) return local olddir `"`olddir'"'
+    else                                     return local olddir ""
+end
+
+
+*===============================================================================
+* _dtlb_catalog_cfgcache : catalog_cache: from one datalib_config.yml
+*===============================================================================
+*     jpazevedo:
+*       datalib: "L:/datalib"
+*       catalog_cache: "D:/datalib_cache"
+*
+* A key of the user's block itself -- at the block's first indentation -- so a
+* library alias that happens to be called catalog_cache, one level down under
+* libraries:, is not taken for it. Quotes and a trailing comment are stripped
+* the way _dtlb_cfglibs and getuserconfig strip them. Returns r(dir), empty
+* when the file, the block or the key is absent.
+*===============================================================================
+program define _dtlb_catalog_cfgcache, rclass
+    version 16
+    syntax , file(string) [user(string)]
+    if (`"`user'"'=="") local user "`c(username)'"
+    return local dir ""
+    return scalar nlibs = 0
+
+    capture confirm file `"`file'"'
+    if (_rc) exit
+    tempname fh
+    capture file open `fh' using `"`file'"', read text
+    if (_rc) exit
+
+    * The libraries: block is collected in the same pass (2.2.0): the reader
+    * of a saved copy looks a library up there by name (plan section 6.2,
+    * step 3.3), and the writer takes the name it records from it.
+    local in_user 0
+    local ulead   0
+    local in_libs 0
+    local nl      0
+    local found   ""
+    file read `fh' line
+    while (r(eof)==0) {
+        local raw = subinstr(`"`macval(line)'"', char(13), "", .)
+        local raw = subinstr(`"`macval(raw)'"', uchar(65279), "", .)
+        local trm = trim(`"`macval(raw)'"')
+        if (`"`macval(trm)'"'!="" & substr(`"`macval(trm)'"',1,1)!="#") {
+            local lead = strlen(`"`macval(raw)'"') - strlen(ltrim(`"`macval(raw)'"'))
+            local cpos = strpos(`"`macval(trm)'"', ":")
+            if (`cpos'>0) {
+                local k = trim(substr(`"`macval(trm)'"', 1, `cpos'-1))
+                local v = trim(substr(`"`macval(trm)'"', `cpos'+1, .))
+                if (`lead'==0) {
+                    local in_user = ("`k'"=="`user'")
+                    local ulead 0
+                    local in_libs 0
+                }
+                else if (`in_user') {
+                    if (`ulead'==0) local ulead = `lead'
+                    if (`lead'==`ulead') {
+                        local in_libs = ("`k'"=="libraries" & `"`macval(v)'"'=="")
+                        if ("`k'"=="catalog_cache") {
+                            _dtlb_catalog_cfgval v `"`macval(v)'"'
+                            local found `"`macval(v)'"'
+                        }
+                    }
+                    else if (`lead'>`ulead' & `in_libs') {
+                        _dtlb_catalog_cfgval v `"`macval(v)'"'
+                        if (`"`macval(v)'"'!="") {
+                            local ++nl
+                            return local lib_alias`nl' `"`k'"'
+                            return local lib_path`nl'  `"`macval(v)'"'
+                        }
+                    }
+                }
+            }
+        }
+        file read `fh' line
+    }
+    file close `fh'
+    return local dir `"`found'"'
+    return scalar nlibs = `nl'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_cfgval : a configuration value without its quotes or comment
+*===============================================================================
+* Quotes and a trailing comment are stripped the way _dtlb_cfglibs and
+* getuserconfig strip them, so one file reads the same through any of them.
+* Into the caller's local.
+*===============================================================================
+program define _dtlb_catalog_cfgval
+    version 16
+    args out val
+    local v `"`macval(val)'"'
+    local q = substr(`"`macval(v)'"', 1, 1)
+    if (`"`macval(q)'"'==char(34) | `"`macval(q)'"'==char(39)) {
+        local v = substr(`"`macval(v)'"', 2, .)
+        local qp = strpos(`"`macval(v)'"', `"`macval(q)'"')
+        if (`qp'>0) local v = substr(`"`macval(v)'"', 1, `qp'-1)
+    }
+    else if (strpos(`"`macval(v)'"', " #")>0) {
+        local v = trim(substr(`"`macval(v)'"', 1, strpos(`"`macval(v)'"', " #")-1))
+    }
+    c_local `out' `"`macval(v)'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_libkey : what identifies a library, beyond how it is spelled
+*===============================================================================
+* In order (plan D1): the id in its marker, which survives any mount; else the
+* network address of the drive it sits on, which needs no write and covers a
+* read-only share such as L: from day one. Neither: no key, and the caches stay
+* named by the root as before. Reads the marker, so it touches the library --
+* as the loader already does when it reads the library's log.
+*===============================================================================
+program define _dtlb_catalog_libkey, rclass
+    version 16
+    syntax , root(string)
+    local id ""
+    capture __dtlb_libdir, root(`"`root'"')
+    if (_rc==0) local id `"`r(id)'"'
+    _dtlb_catalog_unc, root(`"`root'"')
+    local unc `"`r(unc)'"'
+    local key ""
+    if (`"`id'"'!="")       local key `"id:`id'"'
+    else if (`"`unc'"'!="") local key `"unc:`=lower(`"`unc'"')'"'
+    return local id  `"`id'"'
+    return local unc `"`unc'"'
+    return local key `"`key'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_unc : the network address of a root, where one is known
+*===============================================================================
+* A root that is already a network path is its own address. A root on a mapped
+* drive letter (Windows) is resolved once per drive per session and kept in
+* ${DTLB_UNC_<letter>} ("-" for none):
+*
+*   1. the zDrive/zDriveUNC pair from the user's configuration, if it names
+*      this drive -- explicit beats probed;
+*   2. Windows' own answer, WNetGetConnectionW, through Stata's Python.
+*      Measured on the laptop (13 Dec 2026): 0.25 s to start Python once, then
+*      0.017 s a call; a local drive answers 2250, "not a network
+*      connection". -shell net use- gives the same answer in 1.4 s, opens a
+*      console window and is blocked on some machines, so it is not used.
+*
+* Neither: empty, and everything that uses it works without it. Forward
+* slashes, no trailing slash, the rest of the root appended.
+*===============================================================================
+program define _dtlb_catalog_unc, rclass
+    version 16
+    syntax , root(string)
+    return local unc ""
+    local r = subinstr(`"`root'"', "\", "/", .)
+    while (substr(`"`r'"', -1, 1)=="/" & strlen(`"`r'"')>2) {
+        local r = substr(`"`r'"', 1, strlen(`"`r'"')-1)
+    }
+    if (substr(`"`r'"', 1, 2)=="//") {
+        return local unc `"`r'"'
+        exit
+    }
+    if (!regexm(`"`r'"', "^([A-Za-z]):(.*)$")) exit
+    local drv  = upper(regexs(1))
+    local rest = regexs(2)
+    if ("`c(os)'"!="Windows") exit
+
+    if (`"${DTLB_UNC_`drv'}"'=="") {
+        local u ""
+        local zd = upper(substr(trim(`"${zDrive}"'), 1, 1))
+        if ("`zd'"=="`drv'" & substr(trim(`"${zDrive}"'), 2, 1)==":" & `"${zDriveUNC}"'!="") {
+            local u `"${zDriveUNC}"'
+        }
+        if (`"`u'"'=="" & `"$DTLB_NOPYTHON"'=="") {
+            local _unc ""
+            local _uncrc ""
+            capture python: import ctypes as _dlc, sfi as _dls; _dlb = _dlc.create_unicode_buffer(1024); _dln = _dlc.c_ulong(1024); _dlr = _dlc.windll.mpr.WNetGetConnectionW("`drv':", _dlb, _dlc.byref(_dln)); _dls.Macro.setLocal("_unc", _dlb.value if _dlr == 0 else ""); _dls.Macro.setLocal("_uncrc", str(_dlr))
+            if (_rc==0 & "`_uncrc'"=="0") local u `"`_unc'"'
+        }
+        if (`"`u'"'=="") global DTLB_UNC_`drv' "-"
+        else             global DTLB_UNC_`drv' `"`u'"'
+    }
+    local u `"${DTLB_UNC_`drv'}"'
+    if (`"`u'"'=="-") exit
+    local u = subinstr(`"`u'"', "\", "/", .)
+    while (substr(`"`u'"', -1, 1)=="/") {
+        local u = substr(`"`u'"', 1, strlen(`"`u'"')-1)
+    }
+    return local unc `"`u'`rest'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_mirrorok : does this per-user copy describe this library?
+*===============================================================================
+* Proof is the log naming this root, or this library's network address, or
+* its id. The id needs a condition the other two do not: COPYING A LIBRARY
+* FOLDER COPIES ITS MARKER, and with it the id, so two folders -- L: and a
+* copy on a laptop, or a partial subset taken for travel -- can carry one id
+* and describe different holdings. So the id proves the library only where the
+* folder the log names is gone or cannot be reached: the library was moved,
+* or is seen from here under a name the log does not record. Where that folder
+* is still there and is still a library, this is a copy, not the same library
+* (r(copyof) names it). _dl_islib asks, because it already knows not to probe
+* a drive recorded unreachable, which can otherwise cost the operating
+* system's timeout (over six minutes, measured).
+*
+* Returns r(ok), r(by) (root, unc or id), r(copyof), r(lroot) (the root as the
+* log records it).
+*===============================================================================
+program define _dtlb_catalog_mirrorok, rclass
+    version 16
+    syntax , rn(string) [info(string) id(string) unc(string) ///
+                         lroot(string) lunc(string) lid(string)]
+    return scalar ok = 0
+    return local  by ""
+    return local  copyof ""
+    * What the copy records comes from its scan log -- info() -- or, for a
+    * saved index, from its sidecar, passed as lroot(), lunc() and lid()
+    * (2.2.0). One rule either way.
+    if (`"`info'"'!="") {
+        _dtlb_catalog_readstamp, file(`"`info'"')
+        local lroot `"`r(root)'"'
+        local lunc  `"`r(root_unc)'"'
+        local lid   `"`r(library_id)'"'
+    }
+    return local lroot `"`lroot'"'
+    local lr = lower(subinstr(`"`lroot'"', "\", "/", .))
+    if (substr(`"`lr'"', -1, 1)=="/") local lr = substr(`"`lr'"', 1, strlen(`"`lr'"')-1)
+    local lu = lower(subinstr(`"`lunc'"', "\", "/", .))
+    local li `"`lid'"'
+    if (`"`lr'"'!="" & `"`lr'"'==`"`rn'"') {
+        return scalar ok = 1
+        return local  by "root"
+        exit
+    }
+    if (`"`unc'"'!="" & `"`lu'"'==lower(subinstr(`"`unc'"', "\", "/", .))) {
+        return scalar ok = 1
+        return local  by "unc"
+        exit
+    }
+    if (`"`id'"'!="" & `"`li'"'==`"`id'"') {
+        if (`"`lroot'"'!="") {
+            capture _dl_islib `"`lroot'"'
+            if (_rc==0 & r(islib)==1) {
+                return local copyof `"`lroot'"'
+                exit
+            }
+        }
+        return scalar ok = 1
+        return local  by "id"
+    }
+end
+
+
+*===============================================================================
+* _dtlb_catalog_findmirror : the per-user copy whose log names this library
+*===============================================================================
+* For when neither name the loader can make exists: the copy is keyed by an id
+* that cannot be read because the library cannot be reached. Every log in the
+* cache directory is read for two lines, as the registry reads them, and the
+* first whose root or network address is this library's is returned; the
+* loader still proves it the usual way. Nothing found: both empty.
+*===============================================================================
+program define _dtlb_catalog_findmirror, rclass
+    version 16
+    syntax , dir(string) root(string) [unc(string)]
+    return local info ""
+    return local csv  ""
+    local rn = lower(subinstr(`"`root'"', "\", "/", .))
+    if (substr(`"`rn'"', -1, 1)=="/") local rn = substr(`"`rn'"', 1, strlen(`"`rn'"')-1)
+    local un = lower(subinstr(`"`unc'"', "\", "/", .))
+    capture local logs : dir `"`dir'"' files "*.scans.csv"
+    if (_rc) exit
+    foreach f of local logs {
+        _dtlb_catalog_readstamp, file(`"`dir'/`f'"')
+        if (`"`r(stamp)'"'=="") continue
+        local lr = lower(subinstr(`"`r(root)'"', "\", "/", .))
+        if (substr(`"`lr'"', -1, 1)=="/") local lr = substr(`"`lr'"', 1, strlen(`"`lr'"')-1)
+        local lu = lower(subinstr(`"`r(root_unc)'"', "\", "/", .))
+        * A bare -exit- inside a loop does not leave the program in Stata; it
+        * continues the loop. So the match is kept and the loop broken.
+        if ((`"`lr'"'!="" & `"`lr'"'==`"`rn'"') | (`"`un'"'!="" & `"`lu'"'==`"`un'"')) {
+            local hit `"`f'"'
+            continue, break
+        }
+    }
+    if (`"`hit'"'!="") {
+        local base = substr(`"`hit'"', 1, strlen(`"`hit'"') - strlen(".scans.csv"))
+        return local info `"`dir'/`hit'"'
+        return local csv  `"`dir'/`base'.csv"'
+    }
 end
 
 
@@ -2141,7 +2669,7 @@ end
 * that fits neither is dropped: a misaligned row is worse than a missing one,
 * because every reader of the log takes its values at their word.
 *===============================================================================
-program define _dtlb_catalog_logrow
+program define _dtlb_catalog_logrow, rclass
     version 16
     syntax , file(string) row(string) header(string) [keep(integer 200)]
 
@@ -2165,7 +2693,10 @@ program define _dtlb_catalog_logrow
     tempname wh rh
 
     capture file open `wh' using `"`newlog'"', write text replace
-    if (_rc) exit
+    if (_rc) {
+        return scalar rc = _rc
+        exit
+    }
 
     file write `wh' `"`header'"' _n
     file write `wh' `"`row'"' _n
@@ -2234,7 +2765,332 @@ program define _dtlb_catalog_logrow
         }
     }
     file close `wh'
-    capture copy `"`newlog'"' `"`file'"', replace
+    * RETRIED, AND REPORTED (2.2.0). On the NAS a file just written can refuse
+    * to be replaced for a moment (rc 603/608, measured 13 Dec 2026); this
+    * copy used to be captured and forgotten, so the log silently kept its old
+    * first row while the catalogue beside it was new.
+    capture _dtlb_catalog_try copy `"`newlog'"' `"`file'"', replace
+    return scalar rc = _rc
+end
+
+
+*===============================================================================
+* _dtlb_catalog_try : a file command, retried through a share's transient locks
+*===============================================================================
+* On the CORISCO NAS (SMB over Tailscale), Stata's own writes fail now and then
+* right after a write or a copy: -copy, replace- and -export ..., replace- over
+* an existing file with rc 603/608, -erase- of a file just copied from with
+* 608, while the file is not read-only and the same call succeeds a moment
+* later. Measured 13 Dec 2026, three runs each; never on local disk. So a write
+* that replaces or removes a file is retried, at 0.2, 0.4 and 0.8 s, on those
+* two codes only; anything else is returned at once. Creating a NEW file is not
+* passed through here: a read-only library answers 603 to that every time, and
+* waiting on it would only make the refusal slower.
+*===============================================================================
+program define _dtlb_catalog_try
+    version 16
+    local rc 0
+    forvalues t = 0/3 {
+        if (`t'>0) sleep `=100 * 2^`t''
+        capture `0'
+        local rc = _rc
+        if (!inlist(`rc', 603, 608)) continue, break
+    }
+    exit `rc'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_replace : put a file in place of another
+*===============================================================================
+* Python's os.replace where Stata has Python: one rename on the server, which
+* a reader sees as the old file or the new, and which did not fail once in the
+* probe. Otherwise copy over the target and remove the source. Both retried.
+*===============================================================================
+program define _dtlb_catalog_replace
+    version 16
+    syntax , from(string) to(string)
+    local rc 1
+    if (`"$DTLB_NOPYTHON"'=="") {
+        capture _dtlb_catalog_try python: import os as _dlo; _dlo.replace(r"`from'", r"`to'")
+        local rc = _rc
+    }
+    if (`rc') {
+        capture _dtlb_catalog_try copy `"`from'"' `"`to'"', replace
+        local rc = _rc
+        if (`rc'==0) capture _dtlb_catalog_try erase `"`from'"'
+    }
+    exit `rc'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_sha256 : a file's SHA-256, through Stata's Python
+*===============================================================================
+* The writer records it in the sidecar and the readers compare it (review of
+* #200): bytes and rows alone pass an edit that keeps the length, such as v01
+* turned into v02. Read in pieces of 1 MB, so an index of any size is hashed
+* without being held whole. r(sha) is empty when Stata has no Python, or when
+* $DTLB_NOPYTHON is set (the tests); the reader then checks bytes, rows and
+* walk_id only. Measured on the laptop (Stata 17, 14 Dec 2026): 0.40 s for
+* the first call of a session, which starts Python, then about 5 ms a call on
+* a file of 190 KB.
+*===============================================================================
+program define _dtlb_catalog_sha256, rclass
+    version 16
+    syntax , file(string)
+    local sha ""
+    if (`"$DTLB_NOPYTHON"'=="") {
+        capture python: import hashlib as _dlh, sfi as _dls; _dlx = _dlh.sha256(); _dlf = open(r"`file'", "rb"); [_dlx.update(_dlc) for _dlc in iter(lambda: _dlf.read(1048576), b"")]; _dlf.close(); _dls.Macro.setLocal("sha", _dlx.hexdigest())
+        if (_rc) local sha ""
+    }
+    return local sha `"`sha'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_pairwrite : a CSV and its sidecar, written so a reader can trust them
+*===============================================================================
+* THE CSV AND ITS SIDECAR TRAVEL TOGETHER (2.2.0, plan section 4.3). The
+* sidecar says what the CSV is -- which walk wrote it, from where, how many
+* rows and bytes -- and the reader refuses a CSV whose sidecar does not
+* describe it, so a copy that replaced one file but not the other fails
+* loudly instead of being read as the other's.
+*
+* A WRITE IS NOT DONE UNTIL IT READS BACK (section 6.1). The NAS has reported
+* successful writes of zero-filled files before. So: the CSV is exported to a
+* local temporary file and measured there (bytes and Stata's CRC; SHA-256 too
+* when Stata has Python); each file is copied to a temporary name beside its
+* target, named by the walk so a leftover never collides; the copy is read
+* back and must match; only then is it put in place, and the result read back
+* again. A copy that does not match is removed and never renamed into place,
+* so the file that was there before is left as it was.
+*
+* head() is a local file holding the sidecar down to its "file:" section; the
+* section is written here, where the numbers are known. vars() limits the
+* export, as the catalogue drops its in-memory path column.
+*
+* Returns r(rc) (0 or the code of the step that failed), r(step) (export,
+* copy, readback, replace, verify, replace_yml, verify_yml), r(rows),
+* r(bytes), r(sha256), r(yml). For the tests: global DTLB_TEST_BADCOPY
+* truncates the copy; DTLB_TEST_NOREAD makes its read-back fail, and
+* DTLB_TEST_BADVERIFY changes the CSV after it is put in place, each only for
+* a target whose path contains the global's text.
+*===============================================================================
+program define _dtlb_catalog_pairwrite, rclass
+    version 16
+    syntax , frame(name) csv(string) walkid(string) head(string) [vars(string)]
+
+    local yml = substr(`"`csv'"', 1, strlen(`"`csv'"') - 4) + ".yml"
+    return local yml `"`yml'"'
+    return local step ""
+    return scalar rc = 0
+
+    * ---- measured where it is cheap and nothing else can hold the file -------
+    tempfile lc ly
+    capture frame `frame': export delimited `vars' using `"`lc'"', replace
+    if (_rc) {
+        return scalar rc = _rc
+        return local step "export"
+        exit
+    }
+    frame `frame': local rows = _N
+    capture quietly checksum `"`lc'"'
+    if (_rc) {
+        return scalar rc = _rc
+        return local step "export"
+        exit
+    }
+    local bytes = r(filelen)
+    local crc   = r(checksum)
+    _dtlb_catalog_sha256, file(`"`lc'"')
+    local sha `"`r(sha)'"'
+    frame `frame': quietly ds `vars'
+    local _vl `"`r(varlist)'"'
+    local cols ""
+    foreach v of local _vl {
+        if (`"`cols'"'!="") local cols `"`cols', "'
+        local cols `"`cols'"`v'""'
+    }
+    local fname = substr(`"`csv'"', strrpos(subinstr(`"`csv'"', "\", "/", .), "/") + 1, .)
+
+    capture copy `"`head'"' `"`ly'"', replace
+    tempname yh
+    file open `yh' using `"`ly'"', write text append
+    file write `yh' "file:" _n
+    file write `yh' `"  name: "`fname'""' _n
+    file write `yh' "  rows: `rows'" _n
+    file write `yh' "  bytes: `bytes'" _n
+    file write `yh' `"  sha256: "`sha'""' _n
+    file write `yh' `"  columns: [`cols']"' _n
+    file close `yh'
+    capture quietly checksum `"`ly'"'
+    if (_rc) {
+        return scalar rc = _rc
+        return local step "export"
+        exit
+    }
+    local ybytes = r(filelen)
+    local ycrc   = r(checksum)
+
+    return scalar rows  = `rows'
+    return scalar bytes = `bytes'
+    return local  sha256 `"`sha'"'
+
+    * ---- beside the target, read back, then into place ---------------------
+    *
+    * A BARE -exit- INSIDE A LOOP DOES NOT LEAVE THE PROGRAM: it continues the
+    * loop. Each failure therefore records its code and step and breaks, and
+    * the program leaves after the loop -- measured: with -exit- in place, a
+    * copy that failed to read back went on to the sidecar, and the code the
+    * caller saw was that of a later, harmless step (601, not 693).
+    *
+    * EVERY READ-BACK IS CAPTURED (review of #195). The read can fail on the
+    * NAS as the write can (601/603/608), and an uncaptured -checksum- there
+    * left the program altogether: the caller, which runs the save under
+    * -capture-, lost the per-user copy as well, and the temporary file stayed
+    * in the library. A read that fails is a copy that did not read back.
+    *
+    * THE STEP SAYS WHICH FILE (review of #195), because the consequence
+    * differs: up to "readback" nothing has been replaced and the old pair
+    * stands; "replace" and "verify" are the CSV, "replace_yml" and
+    * "verify_yml" its sidecar. The note is worded from it (savenote).
+    local tc `"`csv'.`walkid'.tmp"'
+    local ty `"`yml'.`walkid'.tmp"'
+    local frc 0
+    local fstep ""
+    foreach pair in "lc tc bytes crc" "ly ty ybytes ycrc" {
+        tokenize `pair'
+        capture copy `"``1''"' `"``2''"', replace
+        if (_rc) {
+            local frc = _rc
+            local fstep "copy"
+            continue, break
+        }
+        if (`"$DTLB_TEST_BADCOPY"'!="" & "`1'"=="lc") {
+            tempname bh
+            file open `bh' using `"``2''"', write text replace
+            file write `bh' "truncated" _n
+            file close `bh'
+        }
+        local _cf `"``2''"'
+        if (`"$DTLB_TEST_NOREAD"'!="" & strpos(`"`csv'"', `"$DTLB_TEST_NOREAD"')) local _cf `"``2''.unreadable"'
+        capture quietly checksum `"`_cf'"'
+        if (_rc | r(filelen)!=``3'' | r(checksum)!=``4'') {
+            local frc 693
+            local fstep "readback"
+            continue, break
+        }
+    }
+    if (`frc') {
+        capture _dtlb_catalog_try erase `"`tc'"'
+        capture _dtlb_catalog_try erase `"`ty'"'
+        return scalar rc = `frc'
+        return local step "`fstep'"
+        exit
+    }
+    * The CSV first, then its sidecar. Between the two a reader finds a new CSV
+    * under an old sidecar, which the pairing rule refuses: a moment's rescan,
+    * never a wrong answer.
+    foreach pair in "tc csv bytes crc" "ty yml ybytes ycrc" {
+        tokenize `pair'
+        local _sfx = cond("`1'"=="ty", "_yml", "")
+        capture _dtlb_catalog_replace, from(`"``1''"') to(`"``2''"')
+        if (_rc) {
+            local frc = _rc
+            local fstep "replace`_sfx'"
+            continue, break
+        }
+        if (`"$DTLB_TEST_BADVERIFY"'!="" & "`1'"=="tc" & strpos(`"`csv'"', `"$DTLB_TEST_BADVERIFY"')) {
+            tempname vh
+            file open `vh' using `"``2''"', write text replace
+            file write `vh' "changed after it was put in place" _n
+            file close `vh'
+        }
+        capture quietly checksum `"``2''"'
+        if (_rc | r(filelen)!=``3'' | r(checksum)!=``4'') {
+            local frc 693
+            local fstep "verify`_sfx'"
+            continue, break
+        }
+    }
+    if (`frc') {
+        capture _dtlb_catalog_try erase `"`tc'"'
+        capture _dtlb_catalog_try erase `"`ty'"'
+        return scalar rc = `frc'
+        return local step "`fstep'"
+    }
+end
+
+
+*===============================================================================
+* _dtlb_catalog_sidecar : read a sidecar, without the yaml package
+*===============================================================================
+* The format is fixed and written by pairwrite, so it is read by hand: two
+* levels of "key: value", values in double quotes unless numbers or booleans.
+* Measured on a sidecar of this size: 20 reads in 0.03 s by hand, against
+* 0.10 s with yaml's fastread and 0.39 s without it -- and yaml is an optional
+* dependency, which nothing may need in order to work.
+*
+* Returns r(found), and each field by its path with "_" between levels:
+* r(walk_id), r(kind), r(format), r(library_id), r(library_root),
+* r(library_root_unc), r(file_name), r(file_rows), r(file_bytes),
+* r(file_sha256), r(walk_complete), ...
+*===============================================================================
+program define _dtlb_catalog_sidecar, rclass
+    version 16
+    syntax , file(string)
+    return scalar found = 0
+    tempname fh
+    capture file open `fh' using `"`file'"', read text
+    if (_rc) exit
+    local sect ""
+    file read `fh' l
+    while (r(eof)==0) {
+        local l = subinstr(`"`macval(l)'"', char(13), "", .)
+        local t = trim(`"`macval(l)'"')
+        local c = strpos(`"`macval(t)'"', ":")
+        if (`c'>1 & substr(`"`macval(t)'"', 1, 1)!="#") {
+            local ind = (substr(`"`macval(l)'"', 1, 1)==" ")
+            local k = substr(`"`macval(t)'"', 1, `c'-1)
+            local v = trim(substr(`"`macval(t)'"', `c'+1, .))
+            if (!`ind' & `"`macval(v)'"'=="") local sect "`k'_"
+            else {
+                if (!`ind') local sect ""
+                if (substr(`"`macval(v)'"', 1, 1)==char(34) & substr(`"`macval(v)'"', -1, 1)==char(34)) {
+                    local v = substr(`"`macval(v)'"', 2, strlen(`"`macval(v)'"') - 2)
+                    local v = subinstr(`"`macval(v)'"', "\" + char(34), char(34), .)
+                    local v = subinstr(`"`macval(v)'"', "\\", "\", .)
+                }
+                return local `sect'`k' `"`macval(v)'"'
+            }
+        }
+        file read `fh' l
+    }
+    file close `fh'
+    return scalar found = 1
+end
+
+
+*===============================================================================
+* _dtlb_catalog_yq : a value as a double-quoted YAML string
+*===============================================================================
+* Every string in a sidecar is quoted (plan D5): unquoted, YAML reads no, on,
+* off and yes as booleans and 1.10 as the number 1.1, so a survey code, a host
+* or a version could come back as something else.
+*===============================================================================
+program define _dtlb_catalog_yq
+    version 16
+    args out val
+    * macval() AT EVERY USE (review of #197): a value holding $ or ` -- a
+    * path can, //server/data$ is an admin share -- is written as it came in,
+    * not expanded as a macro. Measured in Stata 17 with global dtlbqa set:
+    * with macval() on the first line only, C:/lib$dtlbqa/x was written as
+    * "C:/libEXPANDED/x", because the second and third lines expanded it
+    * again. Callers pass the value with macval() too.
+    local v = subinstr(`"`macval(val)'"', "\", "\\", .)
+    local v = subinstr(`"`macval(v)'"', char(34), "\" + char(34), .)
+    c_local `out' `"`=char(34)'`macval(v)'`=char(34)'"'
 end
 
 
@@ -2325,7 +3181,8 @@ program define _dtlb_catalog_savenote
     syntax , [root(string) savedlib(integer 1) savedlocal(integer 1)       ///
               markerfile(integer 0) notalib(integer 0) saverc(integer 0)   ///
               librc(integer 0) locrc(integer 0) libcsv(string)             ///
-              loccsv(string) unsaved(string)]
+              loccsv(string) unsaved(string) sharedwith(string)            ///
+              libstep(string) locstep(string)]
 
     * The writer itself failed (rc from the call, not from an export): no
     * copy is known to exist, and the paths may be empty.
@@ -2347,8 +3204,19 @@ program define _dtlb_catalog_savenote
     * where "so datalib on this computer still uses this scan" never printed.
     * A plain -display- line is cut too (batch logs, at c(linesize)), so the
     * path is split across lines by _dtlb_catalog_showpath at the line width.
+    * WORDED FROM THE STEP THAT FAILED (review of #195). r(693) used to say
+    * "the copy that was there is unchanged" whatever the step, but a verify
+    * that fails comes after the CSV was put in place, and a sidecar that
+    * could not be replaced leaves a new CSV under the old sidecar. Readers
+    * are safe either way -- the pairing rule refuses the pair -- but the
+    * words have to say what is on the disk.
     else if (!`savedlib') {
-        display as text `"{p}Note: the shared catalogue could not be written (error r(`librc')). The drive may be read-only, or you may not have write access to it. It was to be written to:{p_end}"'
+        if ("`libstep'"=="readback") display as text `"{p}Note: the shared catalogue was written to a temporary file beside the library but did not read back as written (error r(`librc')), so it was not put in place; the copy that was there is unchanged. It was to be written to:{p_end}"'
+        else if ("`libstep'"=="replace") display as text `"{p}Note: the shared catalogue could not be put in place (error r(`librc')); the copy that was there is unchanged. It was to be written to:{p_end}"'
+        else if ("`libstep'"=="replace_yml") display as text `"{p}Note: the shared catalogue was put in place, but its sidecar could not be (error r(`librc')). Until the next scan, readers will refuse the shared copy and scan again. It is at:{p_end}"'
+        else if (inlist("`libstep'", "verify", "verify_yml")) display as text `"{p}Note: the shared catalogue was put in place but did not read back as written (error r(`librc')). Readers will refuse it and scan again until the next scan writes it again. It is at:{p_end}"'
+        else if ("`libstep'"=="log") display as text `"{p}Note: the shared catalogue was written, but the history beside it ({bf:scans.csv}) could not be updated (error r(`librc')). It is at:{p_end}"'
+        else display as text `"{p}Note: the shared catalogue could not be written (error r(`librc')). The drive may be read-only, or you may not have write access to it. It was to be written to:{p_end}"'
         _dtlb_catalog_showpath, path(`"`libcsv'"')
         if (`savedlocal') {
             display as text `"{p}Your own copy was saved, so datalib on this computer still uses this scan. It is at:{p_end}"'
@@ -2358,16 +3226,37 @@ program define _dtlb_catalog_savenote
 
     * Said separately, and as a warning: losing the local copy costs the
     * user a full rescan on the next call, which on a large share is an hour.
+    * WORDED FROM THE STEP, as the library's note is (review of #197): after
+    * "verify" or "replace_yml" the CSV is already in place and "could not be
+    * written" was untrue; and with the library's copy saved, the next call
+    * reads that one rather than scanning again.
     if (!`saverc' & !`savedlocal') {
-        local either = cond(`savedlib', "", " either")
-        display as error `"{p}Warning: your own copy of the catalogue could not be written`either' (error r(`locrc')), so the next call will scan the library again. It was to be written to:{p_end}"'
+        if (`savedlib') local _then "datalib on this computer reads the copy beside the library instead"
+        else            local _then "the next call will scan the library again"
+        if ("`locstep'"=="replace_yml") display as error `"{p}Warning: your own copy of the catalogue was put in place, but its sidecar could not be (error r(`locrc')), so it will be refused and `_then'. It is at:{p_end}"'
+        else if (inlist("`locstep'", "verify", "verify_yml")) display as error `"{p}Warning: your own copy of the catalogue was put in place but did not read back as written (error r(`locrc')), so it will be refused and `_then'. It is at:{p_end}"'
+        else if ("`locstep'"=="log") display as error `"{p}Warning: your own copy of the catalogue was written, but its history ({bf:scans.csv}) could not be updated (error r(`locrc')), so `_then'. It is at:{p_end}"'
+        else {
+            local either = cond(`savedlib', "", " either")
+            display as error `"{p}Warning: your own copy of the catalogue could not be written`either' (error r(`locrc')), so `_then'. It was to be written to:{p_end}"'
+        }
         _dtlb_catalog_showpath, path(`"`loccsv'"')
-        display as text `"{p}To keep your copies in a folder you can write to, set the environment variable {bf:DATALIB_CONFIG_DIR} to that folder before starting Stata.{p_end}"'
+        display as text `"{p}To keep your copies in a folder you can write to, add {bf:catalog_cache:} {it:folder} to your block in datalib_config.yml, or for this session type {bf:global datalib_catalog_cache} {it:folder}. Type {bf:datalib config, list} to see the folder in use.{p_end}"'
     }
 
     if (`"`unsaved'"' != "") {
         display as text `"{p}The catalogue is still in memory, in frame {bf:`unsaved'}. To save it to a folder you can write to, type:{p_end}"'
         display as text `"{p 4 4 2}{cmd:frame `unsaved': export delimited using "}{it:folder}{cmd:/catalog.csv", replace}{p_end}"'
+    }
+
+    * TWO FOLDERS, ONE ID (review of #191): said whatever else happened, since
+    * it is about the library, not about this save. Paths on their own lines,
+    * for the reason given above.
+    if (`"`sharedwith'"' != "") {
+        display as text `"{p}Note: this library carries the same library id as another library folder, so the two share one cached catalogue on this computer and each scan of one replaces the other's. Copying a library folder copies its id. The other folder is:{p_end}"'
+        _dtlb_catalog_showpath, path(`"`sharedwith'"')
+        display as text `"{p}If this folder is a copy, give it an id of its own:{p_end}"'
+        display as text `"{p 4 4 2}{cmd:datalib config, libraryid new root(}{it:this folder}{cmd:)}{p_end}"'
     }
 end
 
@@ -2397,7 +3286,20 @@ program define _dtlb_catalog_save, rclass
     capture frame dtlb_catalog: describe, short
     if (_rc) exit
 
-    _dtlb_catalog_cachedirs, root(`"`root'"')
+    * The library's identity (2.2.0): names the per-user copy, and goes into
+    * the log so a reader can prove the copy describes this library.
+    _dtlb_catalog_libkey, root(`"`root'"')
+    local libid  `"`r(id)'"'
+    local libunc `"`r(unc)'"'
+    local libkey `"`r(key)'"'
+    * The name this user's libraries: block gives it, recorded so another
+    * machine can find the library by that name (plan section 6.2, step 3.3).
+    _dtlb_catalog_libname, root(`"`root'"')
+    local libname `"`r(name)'"'
+
+    _dtlb_catalog_cachedirs, root(`"`root'"') key(`"`libkey'"')
+    local legcsv  `"`r(legcsv)'"'
+    local leginfo `"`r(leginfo)'"'
     local root    `"`r(root)'"'
     local libdir  `"`r(libdir)'"'
     local libcsv  `"`r(libcsv)'"'
@@ -2405,22 +3307,16 @@ program define _dtlb_catalog_save, rclass
     local locdir  `"`r(locdir)'"'
     local loccsv  `"`r(loccsv)'"'
     local locinfo `"`r(locinfo)'"'
+    local oldcsv     `"`r(oldcsv)'"'
+    local oldinfo    `"`r(oldinfo)'"'
+    local oldlegcsv  `"`r(oldlegcsv)'"'
+    local oldleginfo `"`r(oldleginfo)'"'
 
-    * ISO 8601, seconds precision, local time. No timezone suffix: the clock is
-    * only ever differenced against today on the machine reading it, and a wrong
-    * offset would be worse than an absent one.
-    local _d = string(date("`c(current_date)'", "DMY"), "%tdCCYY-NN-DD")
-    local _t = substr("`c(current_time)'", 1, 8)
-    local stamp "`_d'T`_t'"
-
-    * WALK_ID names this scan in the log and in every row it wrote, so a row
-    * can be traced to the walk that produced it, wherever the file travels
-    * (2.1.2). The stamp plus the machine: two walks of one library from one
-    * machine in the same second are not a case worth a random draw, and a
-    * random draw here would move the caller's RNG state. Punctuation is
-    * folded because the log is written unquoted.
-    local _host = ustrregexra(`"`c(hostname)'"', "[^A-Za-z0-9-]", "-")
-    local walk_id = subinstr(subinstr("`stamp'", ":", "", .), "-", "", .) + "_" + "`_host'"
+    * The stamp and the walk_id that names this scan in the log and in every
+    * row it wrote (2.1.2): _dtlb_catalog_walkstamp, shared with the index.
+    _dtlb_catalog_walkstamp
+    local stamp   `"`r(stamp)'"'
+    local walk_id `"`r(walk_id)'"'
     capture frame dtlb_catalog: confirm variable walk_id
     if (_rc) capture frame dtlb_catalog: gen strL walk_id = ""
     capture frame dtlb_catalog: replace walk_id = "`walk_id'"
@@ -2435,31 +3331,11 @@ program define _dtlb_catalog_save, rclass
     * needs to know whether it can parse the file; the package version is here
     * for the audit trail, and is the version of THIS file.
     *
-    * READ, NOT TYPED (#161). This was the constant "1.15.1", and it stayed
-    * there while the file moved on: a rescan with 1.16.1 logged 1.15.1. It is
-    * now read from the stamp of the _dtlb_catalog.ado that is running, the
-    * way _dtlb_load reads datalib.ado's. "unknown" if the stamp cannot be read.
+    * READ, NOT TYPED (#161): _dtlb_catalog_pkgver.
     * 3 (2.1.2): rows carry relpath and walk_id, and no absolute path.
     local fmt 3
-    local pkg "unknown"
-    capture findfile _dtlb_catalog.ado
-    if (_rc==0) {
-        tempname vh
-        capture file open `vh' using `"`r(fn)'"', read text
-        if (_rc==0) {
-            file read `vh' vline
-            local nread 0
-            while (r(eof)==0 & `nread' < 20) {
-                if (regexm(`"`macval(vline)'"', "^\*! *v?([0-9]+\.[0-9]+\.[0-9]+)")) {
-                    local pkg = regexs(1)
-                    continue, break
-                }
-                file read `vh' vline
-                local nread = `nread' + 1
-            }
-            file close `vh'
-        }
-    }
+    _dtlb_catalog_pkgver
+    local pkg `"`r(pkg)'"'
 
     * PLATFORM, not "stata". This file is a contract, not a Stata artefact:
     * an R or Python client that rescans a library writes the same log, and a
@@ -2477,9 +3353,23 @@ program define _dtlb_catalog_save, rclass
     * fills it -- so a reader elsewhere can tell it is the same library under
     * another drive letter. Appended, so older rows are carried down under
     * their own names by _dtlb_catalog_logrow and simply leave both empty.
-    local root_unc ""
-    local header "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds,root_unc,walk_id"
-    local row "`stamp',`c(username)',`c(hostname)',`c(os)',`platform',`pkg',`fmt',`root',`n',`seconds',`root_unc',`walk_id'"
+    * LIBRARY_ID, appended (2.2.0): the id in the marker when there is one.
+    * root_unc is filled from 2.2.0 too. Together they let the loader accept
+    * the per-user copy under any spelling of the library (_dtlb_catalog_load).
+    local root_unc `"`libunc'"'
+    * REPLACES, appended (review of #197): the stamp the library's own log
+    * carried when this scan was saved -- the scan this one replaces. When
+    * the library's copy then cannot be written (a read-only share), the
+    * library keeps that stamp and this user's copy, which is newer, names
+    * it; the loader serves this user's copy while the library still carries
+    * the stamp it names, and the library's again once anyone rescans it. It
+    * used to serve the library's older copy, while the note said this scan
+    * was the one in use. A stamp compared with a stamp, never with a clock:
+    * the stamps are local times, and the machines may not share a zone.
+    _dtlb_catalog_readstamp, file(`"`libinfo'"')
+    local replaces `"`r(stamp)'"'
+    local header "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds,root_unc,walk_id,library_id,replaces"
+    local row "`stamp',`c(username)',`c(hostname)',`c(os)',`platform',`pkg',`fmt',`root',`n',`seconds',`root_unc',`walk_id',`libid',`replaces'"
 
     * Create it if it is not there. A library that has never been scanned has
     * no .datalib yet, and one whose folder was removed by hand should get it
@@ -2538,35 +3428,714 @@ program define _dtlb_catalog_save, rclass
     return local loccsv `"`loccsv'"'
     return scalar lib_rc = 0
     return scalar loc_rc = 0
+    return local  lib_step ""
+    return local  loc_step ""
+
+    * THE SIDECAR (2.2.0, plan section 4.3): what each CSV is -- the walk that
+    * wrote it, from which machine and library, how many rows and bytes -- so a
+    * reader can refuse a CSV its sidecar does not describe. The head is the
+    * same for both copies; pairwrite adds the file: section, where the numbers
+    * are known. Every string quoted (_dtlb_catalog_yq).
+    tempfile shead
+    tempname sh
+    local _sec = cond(`"`seconds'"'=="", "-1", `"`seconds'"')
+    foreach k in walk_id stamp host user os platform pkg libid libname root libunc {
+        if ("`k'"=="host")      local _v `"`c(hostname)'"'
+        else if ("`k'"=="user") local _v `"`c(username)'"'
+        else if ("`k'"=="os")   local _v `"`c(os)'"'
+        else                    local _v `"`macval(`k')'"'
+        _dtlb_catalog_yq q_`k' `"`macval(_v)'"'
+    }
+    file open `sh' using `"`shead'"', write text replace
+    file write `sh' "format: 1" _n
+    file write `sh' `"kind: "catalog""' _n
+    file write `sh' `"walk_id: `q_walk_id'"' _n
+    file write `sh' `"created: `q_stamp'"' _n
+    file write `sh' `"host: `q_host'"' _n
+    file write `sh' `"user: `q_user'"' _n
+    file write `sh' `"os: `q_os'"' _n
+    file write `sh' `"platform: `q_platform'"' _n
+    file write `sh' `"datalib: `q_pkg'"' _n
+    file write `sh' "library:" _n
+    file write `sh' `"  id: `q_libid'"' _n
+    file write `sh' `"  name: `q_libname'"' _n
+    file write `sh' `"  root: `q_root'"' _n
+    file write `sh' `"  root_unc: `q_libunc'"' _n
+    file write `sh' "walk:" _n
+    file write `sh' "  complete: true" _n
+    file write `sh' "  n_vintages: `n'" _n
+    file write `sh' "  seconds: `_sec'" _n
+    file close `sh'
 
     * NO ABSOLUTE PATH IN EITHER FILE (2.1.2). The shared copy is read on
     * machines that reach the library by other drive letters; the per-user
     * copy is written the same way so the two stay one format, and the loader
     * rebuilds path from the root it was asked about.
+    *
+    * WRITTEN AS A PAIR, READ BACK, THEN PUT IN PLACE (2.2.0, plan section
+    * 6.1): _dtlb_catalog_pairwrite. A copy that does not read back is never
+    * renamed into place, so the catalogue that was there stays. The log row
+    * comes last, and a log row that could not be written is a failed save
+    * with its own code -- it used to be captured and forgotten.
     capture frame dtlb_catalog: ds path, not
     local _expvars `"`r(varlist)'"'
-    capture frame dtlb_catalog: export delimited `_expvars' using `"`libcsv'"', replace
-    local _erc = _rc
+    _dtlb_catalog_pairwrite, frame(dtlb_catalog) csv(`"`libcsv'"') ///
+        walkid(`"`walk_id'"') head(`"`shead'"') vars(`_expvars')
+    local _erc = r(rc)
+    return local lib_step `"`r(step)'"'
     if (`_erc'==0) {
         _dtlb_catalog_logrow, file(`"`libinfo'"') row(`"`row'"') header(`"`header'"')
-        capture confirm file `"`libinfo'"'
-        local _erc = _rc
+        local _erc = cond(missing(r(rc)), 0, r(rc))
+        if (`_erc') return local lib_step "log"
+        if (`_erc'==0) {
+            capture confirm file `"`libinfo'"'
+            local _erc = _rc
+        }
         if (`_erc'==0) return scalar saved_lib = 1
     }
     return scalar lib_rc = `_erc'
 
+    * TWO FOLDERS, ONE ID (review of #191). Copying a library folder copies
+    * its marker, id included, so the per-user copy named by that id may hold
+    * the other folder's catalogue. The loader already refuses it for this
+    * root (_dtlb_catalog_mirrorok); this save would now replace it, and the
+    * next scan of the other folder replace this one -- each still correct,
+    * because each is proved before it is served, but every load of either
+    * would cost a rescan. So it is said, with the command that gives this
+    * folder an id of its own. Only where the other root is still a library:
+    * a library that was moved leaves its old root behind, and that is the
+    * same library, not a copy.
+    return local shared_with ""
+    if (`"`libid'"'!="") {
+        capture confirm file `"`locinfo'"'
+        if (_rc==0) {
+            _dtlb_catalog_readstamp, file(`"`locinfo'"')
+            local _pr  `"`r(root)'"'
+            local _pri `"`r(library_id)'"'
+            * The same network address is the same library under another
+            * drive letter, not a copy.
+            local _pru = lower(subinstr(`"`r(root_unc)'"', "\", "/", .))
+            if (`"`libunc'"'!="" & `"`_pru'"'==lower(subinstr(`"`libunc'"', "\", "/", .))) local _pri ""
+            local _prn = lower(subinstr(`"`_pr'"', "\", "/", .))
+            if (substr(`"`_prn'"', -1, 1)=="/") local _prn = substr(`"`_prn'"', 1, strlen(`"`_prn'"')-1)
+            local _myn = lower(subinstr(`"`root'"', "\", "/", .))
+            if (substr(`"`_myn'"', -1, 1)=="/") local _myn = substr(`"`_myn'"', 1, strlen(`"`_myn'"')-1)
+            if (`"`_prn'"'!="" & `"`_prn'"'!=`"`_myn'"' & `"`_pri'"'==`"`libid'"') {
+                * And still carries this id: a copy already given its own
+                * (datalib config, libraryid new) shares nothing any more,
+                * though the log still names it until this save.
+                capture _dl_islib `"`_pr'"'
+                if (_rc==0 & r(islib)==1) {
+                    capture __dtlb_libdir, root(`"`_pr'"')
+                    if (_rc==0 & `"`r(id)'"'==`"`libid'"') return local shared_with `"`_pr'"'
+                }
+            }
+        }
+    }
+
     capture mkdir `"`locdir'"'
-    capture frame dtlb_catalog: export delimited `_expvars' using `"`loccsv'"', replace
-    local _erc = _rc
+    * THE FIRST SAVE UNDER A KEY (2.2.0) takes over the copy that was named by
+    * the root: its log is carried into the keyed one, so the history of this
+    * library on this machine survives the rename, and the old pair is removed
+    * once the new one is written -- only when its log names this root, since
+    * a derived name can belong to another library.
+    *
+    * THE FIRST SAVE AFTER 2.2.0 likewise moves this library's copy out of the
+    * 2.1 folder (<config dir>/datalib_cache), under either name: under the key
+    * it is this library's by construction; under the root, only when its log
+    * says so, as above. One library per save, so nothing is moved in bulk and
+    * a copy that is never saved again stays where clearcache can still reach.
+    local _myr = lower(subinstr(`"`root'"', "\", "/", .))
+    local _nc 0
+    if (`"`loccsv'"'!=`"`legcsv'"') {
+        local ++_nc
+        local _cc`_nc' `"`legcsv'"'
+        local _ci`_nc' `"`leginfo'"'
+        local _ck`_nc' "root"
+    }
+    if (`"`oldcsv'"'!="") {
+        local ++_nc
+        local _cc`_nc' `"`oldcsv'"'
+        local _ci`_nc' `"`oldinfo'"'
+        local _ck`_nc' = cond(`"`libkey'"'!="", "key", "root")
+        if (`"`oldlegcsv'"'!=`"`oldcsv'"') {
+            local ++_nc
+            local _cc`_nc' `"`oldlegcsv'"'
+            local _ci`_nc' `"`oldleginfo'"'
+            local _ck`_nc' "root"
+        }
+    }
+    forvalues _j = 1/`_nc' {
+        local _take`_j' 0
+        capture confirm file `"`_ci`_j''"'
+        if (_rc) continue
+        if ("`_ck`_j''"=="root") {
+            _dtlb_catalog_readstamp, file(`"`_ci`_j''"')
+            local _lgr = lower(subinstr(`"`r(root)'"', "\", "/", .))
+            if (`"`_lgr'"'=="" | `"`_lgr'"'!=`"`_myr'"') continue
+        }
+        local _take`_j' 1
+        capture confirm file `"`locinfo'"'
+        if (_rc) capture copy `"`_ci`_j''"' `"`locinfo'"'
+    }
+    _dtlb_catalog_pairwrite, frame(dtlb_catalog) csv(`"`loccsv'"') ///
+        walkid(`"`walk_id'"') head(`"`shead'"') vars(`_expvars')
+    local _erc = r(rc)
+    return local loc_step `"`r(step)'"'
     if (`_erc'==0) {
         _dtlb_catalog_logrow, file(`"`locinfo'"') row(`"`row'"') header(`"`header'"')
-        capture confirm file `"`locinfo'"'
-        local _erc = _rc
+        local _erc = cond(missing(r(rc)), 0, r(rc))
+        if (`_erc') return local loc_step "log"
+        if (`_erc'==0) {
+            capture confirm file `"`locinfo'"'
+            local _erc = _rc
+        }
         if (`_erc'==0) return scalar saved_local = 1
     }
     return scalar loc_rc = `_erc'
+    if (`_erc'==0) {
+        forvalues _j = 1/`_nc' {
+            if (`_take`_j'') {
+                capture erase `"`_cc`_j''"'
+                capture erase `"`_ci`_j''"'
+                * and its sidecar (2.2.0), if the copy taken over had one
+                capture erase `"`=substr(`"`_cc`_j''"', 1, strlen(`"`_cc`_j''"') - 4)'.yml"'
+            }
+        }
+    }
 
     return local stamp `"`stamp'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_pkgver : the version of the _dtlb_catalog.ado that is running
+*===============================================================================
+* READ, NOT TYPED (#161). The catalogue's log carried the constant "1.15.1"
+* while the file moved on: a rescan with 1.16.1 logged 1.15.1. The version is
+* read from the stamp of the _dtlb_catalog.ado that is running, the way
+* _dtlb_load reads datalib.ado's; "unknown" if the stamp cannot be read. One
+* routine for the catalogue and the index (2.2.0), so the two cannot disagree.
+*===============================================================================
+program define _dtlb_catalog_pkgver, rclass
+    version 16
+    local pkg "unknown"
+    capture findfile _dtlb_catalog.ado
+    if (_rc==0) {
+        tempname vh
+        capture file open `vh' using `"`r(fn)'"', read text
+        if (_rc==0) {
+            file read `vh' vline
+            local nread 0
+            while (r(eof)==0 & `nread' < 20) {
+                if (regexm(`"`macval(vline)'"', "^\*! *v?([0-9]+\.[0-9]+\.[0-9]+)")) {
+                    local pkg = regexs(1)
+                    continue, break
+                }
+                file read `vh' vline
+                local nread = `nread' + 1
+            }
+            file close `vh'
+        }
+    }
+    return local pkg "`pkg'"
+end
+
+
+*===============================================================================
+* _dtlb_catalog_walkstamp : when a walk was saved, and the id that names it
+*===============================================================================
+* ISO 8601, seconds precision, local time. No timezone suffix: the clock is
+* only ever differenced against today on the machine reading it, and a wrong
+* offset would be worse than an absent one.
+*
+* WALK_ID names the walk in its log and in every row it wrote, so a row can be
+* traced to the walk that produced it, wherever the file travels (2.1.2). The
+* stamp plus the machine: two walks of one tree from one machine in the same
+* second are not a case worth a random draw, and a random draw here would move
+* the caller's RNG state. Punctuation is folded because the log is written
+* unquoted.
+*===============================================================================
+program define _dtlb_catalog_walkstamp, rclass
+    version 16
+    local _d = string(date("`c(current_date)'", "DMY"), "%tdCCYY-NN-DD")
+    local _t = substr("`c(current_time)'", 1, 8)
+    local stamp "`_d'T`_t'"
+    local _host = ustrregexra(`"`c(hostname)'"', "[^A-Za-z0-9-]", "-")
+    local walk_id = subinstr(subinstr("`stamp'", ":", "", .), "-", "", .) + "_" + "`_host'"
+    return local stamp   "`stamp'"
+    return local walk_id "`walk_id'"
+end
+
+
+*===============================================================================
+* _dtlb_catalog_indexdirs : where the index of a tree is kept
+*===============================================================================
+* 2.2.0, plan section 4.1. Beside a library, in <root>/.datalib/index/; per
+* user, in <cache>/index/<key>/, where <cache> and <key> are the catalogue's
+* own (_dtlb_catalog_cachedirs: the library id, else the network address,
+* else the root), so one setting moves both and every spelling of a library
+* reaches one index. A subfolder, not files beside the catalogue's: clearing
+* the catalogue cache removes the files in that folder only, and an index
+* walk can cost an hour and a half that a cleared catalogue does not.
+*
+* Touches the library only to read its marker (_dtlb_catalog_libkey).
+*===============================================================================
+program define _dtlb_catalog_indexdirs, rclass
+    version 16
+    syntax , root(string)
+    _dtlb_catalog_libkey, root(`"`root'"')
+    return local id  `"`r(id)'"'
+    return local unc `"`r(unc)'"'
+    local key `"`r(key)'"'
+    return local key `"`key'"'
+    _dtlb_catalog_cachedirs, root(`"`root'"') key(`"`key'"')
+    return local root   `"`r(root)'"'
+    return local libdir `"`r(libdir)'"'
+    return local locdir `"`r(locdir)'"'
+    local _lc = subinstr(`"`r(loccsv)'"', "\", "/", .)
+    local _lc = substr(`"`_lc'"', strrpos(`"`_lc'"', "/") + 1, .)
+    local lockey = substr(`"`_lc'"', 1, strlen(`"`_lc'"') - 4)
+    return local lockey `"`lockey'"'
+    return local idxlib `"`r(libdir)'/index"'
+    return local idxloc `"`r(locdir)'/index/`lockey'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_indexslug : the file name of a subtree's index
+*===============================================================================
+* A walk of path() is kept as index__<slug>.csv (plan section 4.1). The slug
+* is the path made safe for a file name and cut to 60 characters, plus a hash
+* of the whole path, so two paths that fold to the same text, or share their
+* first 60 characters, do not overwrite each other. Lowercased, path and hash
+* both: the shares this is for do not tell ARG from arg, so neither does the
+* name.
+*===============================================================================
+program define _dtlb_catalog_indexslug, rclass
+    version 16
+    syntax , path(string)
+    local p = lower(subinstr(`"`path'"', "\", "/", .))
+    local s = ustrregexra(`"`p'"', "[^a-z0-9_-]+", "_")
+    if (ustrlen(`"`s'"') > 60) local s = usubstr(`"`s'"', 1, 60)
+    mata: st_local("h", inbase(16, hash1(st_local("p"))))
+    return local slug `"`s'_`h'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_indexlast : how fast the last walk of this tree went
+*===============================================================================
+* For the opening estimate of a walk (plan section 6.1, step 1): the seconds
+* per folder of the newest walk of the same path that covered at least 25
+* folders, from the per-user history, else from the library's; failing that,
+* the newest walk of the path at all. A walk of two or three folders times
+* the start-up, not the folders: the first smoke run took its rate from a
+* 3-folder Break and promised a 5000-folder cap in 8 seconds. r(found) 0
+* when neither history has the path. r(from) is "local" or "library": the
+* library's history may have been written on another computer.
+*===============================================================================
+program define _dtlb_catalog_indexlast, rclass
+    version 16
+    syntax , root(string) [path(string)]
+    return scalar found = 0
+    _dtlb_catalog_indexdirs, root(`"`root'"')
+    local hloc `"`r(idxloc)'/scans.csv"'
+    local hlib `"`r(idxlib)'/scans.csv"'
+    local want = lower(subinstr(subinstr(`"`path'"', "\", "/", .), ",", ";", .))
+    local cr = char(13)
+    local fb_n 0
+    foreach f in hloc hlib {
+        capture confirm file `"``f''"'
+        if (_rc) continue
+        tempname fh
+        capture file open `fh' using `"``f''"', read text
+        if (_rc) continue
+        file read `fh' line
+        local line : subinstr local line "`cr'" "", all
+        _dtlb_catalog_logsplit, line(`"`macval(line)'"')
+        local nh = r(n)
+        foreach c in walked_at path nodes seconds {
+            local i_`c' 0
+        }
+        forvalues j = 1/`nh' {
+            foreach c in walked_at path nodes seconds {
+                if (`"`r(f`j')'"'=="`c'") local i_`c' `j'
+            }
+        }
+        local hit 0
+        if (`i_path'>0 & `i_nodes'>0 & `i_seconds'>0) {
+            * r(eof) is copied at once: the split below is rclass and
+            * replaces r().
+            local k 0
+            file read `fh' line
+            local eof = r(eof)
+            while (`eof'==0 & `k' < 200 & !`hit') {
+                local ++k
+                local line : subinstr local line "`cr'" "", all
+                _dtlb_catalog_logsplit, line(`"`macval(line)'"')
+                if (r(n)==`nh') {
+                    local _p = lower(`"`r(f`i_path')'"')
+                    local _n = real(`"`r(f`i_nodes')'"')
+                    local _s = real(`"`r(f`i_seconds')'"')
+                    local _w ""
+                    if (`i_walked_at'>0) local _w `"`r(f`i_walked_at')'"'
+                    if (`"`_p'"'==`"`want'"' & `_n'>0 & `_n'<. & `_s'>0 & `_s'<.) {
+                        if (`_n'>=25) local hit 1
+                        if (`_n'>=25 | `fb_n'==0) {
+                            local fb_n `_n'
+                            local fb_s `_s'
+                            local fb_w `"`_w'"'
+                            local fb_f `"``f''"'
+                            local fb_k "`f'"
+                        }
+                    }
+                }
+                if (!`hit') {
+                    file read `fh' line
+                    local eof = r(eof)
+                }
+            }
+        }
+        file close `fh'
+        if (`hit') continue, break
+    }
+    if (`fb_n'>0) {
+        return scalar found   = 1
+        return scalar nodes   = `fb_n'
+        return scalar seconds = `fb_s'
+        return scalar rate    = `fb_s'/`fb_n'
+        return local  walked_at `"`fb_w'"'
+        return local  file      `"`fb_f'"'
+        return local  from      = cond("`fb_k'"=="hloc", "local", "library")
+    }
+end
+
+
+*===============================================================================
+* _dtlb_catalog_indexsave : the index a walk just made, kept where it is found
+*===============================================================================
+* 2.2.0, plan phase D (sections 4.1, 6.1). The data in memory is the index
+* datalib_index just built; this writes it, with walk_id first in every row,
+* as a CSV and its sidecar -- through _dtlb_catalog_pairwrite, so a copy that
+* does not read back is never put in place -- beside the library and per user,
+* each followed by a row in that folder's history (scans.csv). Prints where
+* each copy went, and why one did not.
+*
+* THE TREE MUST ALREADY BE A LIBRARY for anything to be written into it -- the
+* rule the catalogue follows (_dtlb_catalog_save): writing a description of a
+* folder must not make it one. Most trees an index is made for are not
+* libraries (a staging area, a download folder), and they get the per-user
+* copy only.
+*
+* A WALK THAT DID NOT COVER THE TREE IS LABELLED PARTIAL, AND NEVER REPLACES
+* ONE THAT DID. Stopped by the maxnodes() cap or by Break, or narrowed by
+* pattern() or maxdepth(): it is written as <name>.partial.csv, and the
+* complete index of the same path, if there is one, is left as it was. The
+* plan let -replace- put a partial in its place; -replace- already means
+* "overwrite the saving() file", so a routine saving(x) replace with the
+* default cap of 400 folders would have replaced a complete index of the whole
+* library. A walk that did cover the tree replaces the index of that path and
+* removes any partial of it, which it supersedes.
+*
+* saving(<file>.csv) writes one more pair there; the history row is the
+* per-user one. Returns where each copy went and with what code:
+* r(libcsv) r(loccsv) r(csvfile) r(lib_rc) r(loc_rc) r(csv_rc) r(lib_step)
+* r(loc_step) r(saved_lib) r(saved_local) r(saved_csv) r(partial)
+* r(not_a_library) r(marker_file) r(walk_id) r(name).
+*===============================================================================
+program define _dtlb_catalog_indexsave, rclass
+    version 16
+    syntax , root(string) [path(string) maxdepth(integer 0) maxnodes(integer 0) ///
+             pattern(string) sizes(integer 0) dirs(integer 0)                  ///
+             complete(integer 1) stoppedby(string) nnodes(integer 0)            ///
+             nfiles(integer 0) ndirs(integer 0) bytes(real -1)                 ///
+             seconds(string) saving(string) replace]
+
+    foreach s in saved_lib saved_local saved_csv partial not_a_library ///
+                 marker_file lib_rc loc_rc csv_rc {
+        return scalar `s' = 0
+    }
+    if (`"`pattern'"'=="") local pattern "*"
+    local _sec = cond(`"`seconds'"'=="", "-1", `"`seconds'"')
+
+    _dtlb_catalog_indexdirs, root(`"`root'"')
+    local libid  `"`r(id)'"'
+    local libunc `"`r(unc)'"'
+    local root   `"`r(root)'"'
+    local libdir `"`r(libdir)'"'
+    local locdir `"`r(locdir)'"'
+    local idxlib `"`r(idxlib)'"'
+    local idxloc `"`r(idxloc)'"'
+    _dtlb_catalog_libname, root(`"`root'"')
+    local libname `"`r(name)'"'
+
+    local base "index"
+    if (`"`path'"'!="") {
+        _dtlb_catalog_indexslug, path(`"`path'"')
+        local base `"index__`r(slug)'"'
+    }
+    local full = (`complete' & `"`pattern'"'=="*" & `maxdepth'==0)
+    local name `"`base'"'
+    if (!`full') {
+        local name `"`base'.partial"'
+        return scalar partial = 1
+    }
+    return local name `"`name'.csv"'
+
+    _dtlb_catalog_walkstamp
+    local stamp   `"`r(stamp)'"'
+    local walk_id `"`r(walk_id)'"'
+    return local walk_id `"`walk_id'"'
+    _dtlb_catalog_pkgver
+    local pkg `"`r(pkg)'"'
+    local platform "Stata `c(stata_version)'"
+
+    * ---- the rows: what is in memory, walk_id first --------------------------
+    tempname fr
+    frame copy `c(frame)' `fr'
+    frame `fr' {
+        quietly gen str`=max(1, strlen("`walk_id'"))' walk_id = "`walk_id'"
+        order walk_id
+    }
+
+    * ---- the sidecar, down to its file: section (pairwrite adds that) -------
+    tempfile shead
+    tempname sh
+    * macval() at the call, as in _dtlb_catalog_save (review of #197): a
+    * value holding $ or ` -- a pattern() can -- is quoted as it came in.
+    foreach k in walk_id stamp host user os platform pkg libid libname root libunc pattern stoppedby {
+        if ("`k'"=="host")      local _v `"`c(hostname)'"'
+        else if ("`k'"=="user") local _v `"`c(username)'"'
+        else if ("`k'"=="os")   local _v `"`c(os)'"'
+        else                    local _v `"`macval(`k')'"'
+        _dtlb_catalog_yq q_`k' `"`macval(_v)'"'
+    }
+    local b_sizes    = cond(`sizes', "true", "false")
+    local b_dirs     = cond(`dirs', "true", "false")
+    * COMPLETE MEANS THE WHOLE TREE (review of #198). A walk narrowed by
+    * pattern() or maxdepth() runs to its end but does not cover the tree, so
+    * it is saved as a partial; its sidecar and history said complete: true
+    * all the same, and the reader ranks a complete index first -- a narrowed
+    * walk could then be served as the whole tree. Both now carry `full', the
+    * test that names the file; stopped_by still says why a walk ended early.
+    local b_complete = cond(`full', "true", "false")
+    local _p = cond(`"`path'"'=="", ".", `"`path'"')
+    _dtlb_catalog_yq q_path `"`macval(_p)'"'
+    quietly file open `sh' using `"`shead'"', write text replace
+    file write `sh' "format: 1" _n
+    file write `sh' `"kind: "index""' _n
+    file write `sh' `"walk_id: `q_walk_id'"' _n
+    file write `sh' `"created: `q_stamp'"' _n
+    file write `sh' `"host: `q_host'"' _n
+    file write `sh' `"user: `q_user'"' _n
+    file write `sh' `"os: `q_os'"' _n
+    file write `sh' `"platform: `q_platform'"' _n
+    file write `sh' `"datalib: `q_pkg'"' _n
+    file write `sh' "library:" _n
+    file write `sh' `"  id: `q_libid'"' _n
+    file write `sh' `"  name: `q_libname'"' _n
+    file write `sh' `"  root: `q_root'"' _n
+    file write `sh' `"  root_unc: `q_libunc'"' _n
+    file write `sh' "walk:" _n
+    file write `sh' `"  path: `q_path'"' _n
+    file write `sh' "  maxdepth: `maxdepth'" _n
+    file write `sh' "  maxnodes: `maxnodes'" _n
+    file write `sh' `"  pattern: `q_pattern'"' _n
+    file write `sh' "  sizes: `b_sizes'" _n
+    file write `sh' "  dirs: `b_dirs'" _n
+    file write `sh' "  complete: `b_complete'" _n
+    file write `sh' `"  stopped_by: `q_stoppedby'"' _n
+    file write `sh' "  nodes: `nnodes'" _n
+    file write `sh' "  n_files: `nfiles'" _n
+    file write `sh' "  n_dirs: `ndirs'" _n
+    file write `sh' "  bytes: `=cond(missing(`bytes'), -1, `bytes')'" _n
+    file write `sh' "  seconds: `_sec'" _n
+    file close `sh'
+
+    * ---- the history row ----------------------------------------------------
+    * Unquoted, like the catalogue's log, so a comma in a path or a pattern is
+    * written as ";" here; the sidecar keeps the value as it was.
+    local header "walked_at,user,host,os,platform,datalib,format,root,path,maxdepth,maxnodes,pattern,sizes,dirs,complete,stopped_by,nodes,n_files,n_dirs,bytes,seconds,root_unc,walk_id,library_id,file"
+    foreach k in root path pattern libunc {
+        local l_`k' = subinstr(`"``k''"', ",", ";", .)
+    }
+    local row "`stamp',`c(username)',`c(hostname)',`c(os)',`platform',`pkg',1,`l_root',`l_path',`maxdepth',`maxnodes',`l_pattern',`sizes',`dirs',`full',`stoppedby',`nnodes',`nfiles',`ndirs',`=cond(missing(`bytes'), -1, `bytes')',`_sec',`l_libunc',`walk_id',`libid',`name'.csv"
+
+    * ---- beside the library, if the tree is one -----------------------------
+    capture __dtlb_libdir, root(`"`root'"')
+    local _layout = cond(_rc, "none", `"`r(layout)'"')
+    local _canlib 1
+    if ("`_layout'"=="file") {
+        return scalar marker_file = 1
+        local _canlib 0
+    }
+    else if ("`_layout'"!="dir") {
+        capture _dl_islib `"`root'"'
+        if (_rc | r(islib)!=1) {
+            return scalar not_a_library = 1
+            local _canlib 0
+        }
+        else capture mkdir `"`libdir'"'
+    }
+    local libcsv ""
+    if (`_canlib') {
+        local libcsv `"`idxlib'/`name'.csv"'
+        capture mkdir `"`idxlib'"'
+        _dtlb_catalog_indexput, frame(`fr') csv(`"`libcsv'"') walkid(`"`walk_id'"') ///
+            head(`"`shead'"') log(`"`idxlib'/scans.csv"') row(`"`row'"')         ///
+            header(`"`header'"') full(`full') base(`"`idxlib'/`base'"')
+        return scalar lib_rc    = r(rc)
+        return local  lib_step  `"`r(step)'"'
+        return scalar saved_lib = (r(rc)==0)
+    }
+    return local libcsv `"`libcsv'"'
+
+    * ---- per user, always ---------------------------------------------------
+    local loccsv `"`idxloc'/`name'.csv"'
+    capture mkdir `"`locdir'"'
+    capture mkdir `"`locdir'/index"'
+    capture mkdir `"`idxloc'"'
+    _dtlb_catalog_indexput, frame(`fr') csv(`"`loccsv'"') walkid(`"`walk_id'"') ///
+        head(`"`shead'"') log(`"`idxloc'/scans.csv"') row(`"`row'"')         ///
+        header(`"`header'"') full(`full') base(`"`idxloc'/`base'"')
+    return scalar loc_rc      = r(rc)
+    return local  loc_step    `"`r(step)'"'
+    return scalar saved_local = (r(rc)==0)
+    return local  loccsv `"`loccsv'"'
+
+    * ---- saving(<file>.csv): one more pair, where the user asked -----------
+    return local csvfile `"`saving'"'
+    if (`"`saving'"'!="") {
+        local _crc 0
+        * THE SIDECAR COUNTS (review of #198): without replace an existing
+        * <file>.yml was overwritten while an existing <file>.csv was kept.
+        if ("`replace'"=="") {
+            local _sy = substr(`"`saving'"', 1, strlen(`"`saving'"') - 4) + ".yml"
+            capture confirm file `"`saving'"'
+            if (_rc==0) local _crc 602
+            capture confirm file `"`_sy'"'
+            if (_rc==0) local _crc 602
+        }
+        if (`_crc'==0) {
+            _dtlb_catalog_pairwrite, frame(`fr') csv(`"`saving'"') ///
+                walkid(`"`walk_id'"') head(`"`shead'"')
+            local _crc = r(rc)
+        }
+        return scalar csv_rc    = `_crc'
+        return scalar saved_csv = (`_crc'==0)
+    }
+end
+
+
+*===============================================================================
+* _dtlb_catalog_indexput : one copy of an index -- the pair, then its history
+*===============================================================================
+* The pair through _dtlb_catalog_pairwrite, then the history row, which is
+* last, so a history row always names a file that was put in place. A
+* complete walk then removes the partial of the same path, which it
+* supersedes. r(rc), r(step) as pairwrite's, with step "log" for the history.
+*===============================================================================
+program define _dtlb_catalog_indexput, rclass
+    version 16
+    syntax , frame(name) csv(string) walkid(string) head(string) log(string) ///
+             row(string) header(string) full(integer) base(string)
+    _dtlb_catalog_pairwrite, frame(`frame') csv(`"`csv'"') walkid(`"`walkid'"') ///
+        head(`"`head'"')
+    local rc = r(rc)
+    local step `"`r(step)'"'
+    local paired = (`rc'==0)
+    if (`rc'==0) {
+        _dtlb_catalog_logrow, file(`"`log'"') row(`"`row'"') header(`"`header'"')
+        local rc = cond(missing(r(rc)), 0, r(rc))
+        if (`rc') local step "log"
+    }
+    * THE PAIR SUPERSEDES THE PARTIAL, NOT THE HISTORY ROW (review of #198):
+    * with the complete pair in place the partial is out of date whether or
+    * not its history could be written, and it used to be left behind.
+    if (`paired' & `full') {
+        capture _dtlb_catalog_try erase `"`base'.partial.csv"'
+        capture _dtlb_catalog_try erase `"`base'.partial.yml"'
+    }
+    return scalar rc = `rc'
+    return local step `"`step'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_indexnote : say where the index went, and why a copy did not
+*===============================================================================
+* Takes the facts indexsave returned. Unlike the catalogue's note, this one
+* also speaks when everything worked: an index is saved by a command people
+* run to get data in memory, and the saved copies are new in 2.2.0 -- the
+* first anyone hears of them should not be a full drive.
+*===============================================================================
+program define _dtlb_catalog_indexnote
+    version 16
+    syntax , root(string) [libcsv(string) loccsv(string) csvfile(string)   ///
+              savedlib(integer 0) savedlocal(integer 0) savedcsv(integer 0) ///
+              librc(integer 0) locrc(integer 0) csvrc(integer 0)           ///
+              notalib(integer 0) markerfile(integer 0) partial(integer 0)  ///
+              stoppedby(string) name(string) libstep(string) locstep(string)]
+
+    if (`partial') {
+        if ("`stoppedby'"=="maxnodes")   local why "it stopped at the {bf:maxnodes()} cap"
+        else if ("`stoppedby'"=="break") local why "it was stopped with Break"
+        else                             local why "{bf:pattern()} or {bf:maxdepth()} narrowed it"
+        display as text `"{p}This walk did not cover the whole tree -- `why' -- so it was saved as {bf:`name'}. A complete index of the same folder, if there is one, is left as it was.{p_end}"'
+    }
+    if (`savedlib') {
+        display as text "  index saved beside the library:"
+        _dtlb_catalog_showpath, path(`"`libcsv'"')
+    }
+    else if (`markerfile') {
+        display as text `"{p}Note: {bf:`root'} keeps its marker as a FILE named {bf:.datalib}, so the index cannot be written beside it. To share one, convert the marker to a folder: move its contents into {bf:.datalib/marker} and remove the file.{p_end}"'
+    }
+    else if (`notalib') {
+        display as text `"{p}Not written into {bf:`root'}: it is not a datalib library, and an index never makes one. The walk is kept in your own copy.{p_end}"'
+    }
+    * Worded from the step that failed, as the catalogue's note is
+    * (_dtlb_catalog_savenote): after "readback" nothing was replaced; a
+    * "verify" or "replace_yml" failure has already changed the file.
+    else if (`"`libcsv'"'!="") {
+        if ("`libstep'"=="readback") display as text `"{p}Note: the index was written to a temporary file beside the library but did not read back as written (error r(`librc')), so it was not put in place; the copy that was there is unchanged. It was to be written to:{p_end}"'
+        else if ("`libstep'"=="replace") display as text `"{p}Note: the index could not be put in place beside the library (error r(`librc')); the copy that was there is unchanged. It was to be written to:{p_end}"'
+        else if ("`libstep'"=="replace_yml") display as text `"{p}Note: the index was put in place beside the library, but its sidecar could not be (error r(`librc')), so readers will refuse it until the next walk. It is at:{p_end}"'
+        else if (inlist("`libstep'", "verify", "verify_yml")) display as text `"{p}Note: the index was put in place beside the library but did not read back as written (error r(`librc')); readers will refuse it until the next walk. It is at:{p_end}"'
+        else if ("`libstep'"=="log") display as text `"{p}Note: the index was written beside the library, but the history beside it ({bf:scans.csv}) could not be updated (error r(`librc')). It is at:{p_end}"'
+        else display as text `"{p}Note: the index could not be written beside the library (error r(`librc')). The drive may be read-only, or you may not have write access to it. It was to be written to:{p_end}"'
+        _dtlb_catalog_showpath, path(`"`libcsv'"')
+    }
+    if (`savedlocal') {
+        display as text "  your own copy:"
+        _dtlb_catalog_showpath, path(`"`loccsv'"')
+    }
+    * Worded from the step, as the library's note above (review of #198):
+    * after "verify" or "replace_yml" the CSV is already in place.
+    else {
+        if ("`locstep'"=="replace_yml") display as error `"{p}Warning: your own copy of the index was put in place, but its sidecar could not be (error r(`locrc')), so readers will refuse it until the next walk. It is at:{p_end}"'
+        else if (inlist("`locstep'", "verify", "verify_yml")) display as error `"{p}Warning: your own copy of the index was put in place but did not read back as written (error r(`locrc')), so readers will refuse it until the next walk. It is at:{p_end}"'
+        else if ("`locstep'"=="log") display as error `"{p}Warning: your own copy of the index was written, but its history ({bf:scans.csv}) could not be updated (error r(`locrc')). It is at:{p_end}"'
+        else display as error `"{p}Warning: your own copy of the index could not be written (error r(`locrc')). It was to be written to:{p_end}"'
+        _dtlb_catalog_showpath, path(`"`loccsv'"')
+    }
+    if (`"`csvfile'"'!="") {
+        if (`savedcsv') {
+            display as text "  saved to:"
+            _dtlb_catalog_showpath, path(`"`csvfile'"')
+        }
+        else if (`csvrc'==602) {
+            * the CSV, else its sidecar: whichever was there
+            capture confirm file `"`csvfile'"'
+            if (_rc==0) local _ex `"`csvfile'"'
+            else        local _ex = substr(`"`csvfile'"', 1, strlen(`"`csvfile'"') - 4) + ".yml"
+            display as error `"{p}{bf:`_ex'} already exists; add {bf:replace} to overwrite it. The index is in memory.{p_end}"'
+        }
+        else {
+            display as error `"{p}Warning: the index could not be saved to {bf:saving()} (error r(`csvrc')). It was to be written to:{p_end}"'
+            _dtlb_catalog_showpath, path(`"`csvfile'"')
+        }
+    }
 end
 
 
@@ -2582,6 +4151,9 @@ program define _dtlb_catalog_readstamp, rclass
 
     return local  stamp ""
     return local  root  ""
+    return local  root_unc   ""
+    return local  library_id ""
+    return local  replaces   ""
     return scalar day = .
 
     capture confirm file `"`file'"'
@@ -2608,15 +4180,29 @@ program define _dtlb_catalog_readstamp, rclass
     local cr = char(13)
     local hdr  : subinstr local hdr  "`cr'" "", all
     local line : subinstr local line "`cr'" "", all
+    * root_unc and library_id the same way (2.2.0): the other two things the
+    * loader accepts as proof.
     _dtlb_catalog_logsplit, line(`"`macval(hdr)'"')
     local _nh = r(n)
     local _ir 0
+    local _iu 0
+    local _ii 0
+    local _ip 0
     forvalues j = 1/`_nh' {
-        if (`"`r(f`j')'"'=="root") local _ir `j'
+        if (`"`r(f`j')'"'=="root")       local _ir `j'
+        if (`"`r(f`j')'"'=="root_unc")   local _iu `j'
+        if (`"`r(f`j')'"'=="library_id") local _ii `j'
+        if (`"`r(f`j')'"'=="replaces")   local _ip `j'
     }
-    if (`_ir'>0) {
+    * replaces (review of #197): the library stamp this scan replaced, read
+    * by the loader to tell a newer per-user copy from an older one.
+    if (`_ir'>0 | `_iu'>0 | `_ii'>0 | `_ip'>0) {
         _dtlb_catalog_logsplit, line(`"`macval(line)'"')
-        if (r(n)>=`_ir') return local root `"`r(f`_ir')'"'
+        local _nf = r(n)
+        if (`_ir'>0 & `_nf'>=`_ir') return local root       `"`r(f`_ir')'"'
+        if (`_iu'>0 & `_nf'>=`_iu') return local root_unc   `"`r(f`_iu')'"'
+        if (`_ii'>0 & `_nf'>=`_ii') return local library_id `"`r(f`_ii')'"'
+        if (`_ip'>0 & `_nf'>=`_ip') return local replaces   `"`r(f`_ip')'"'
     }
 
     * First field, up to the first comma. Plain assignment, never an inline
@@ -2672,11 +4258,71 @@ program define _dtlb_catalog_load, rclass
     return local  source   ""
     return local  stamp    ""
 
-    _dtlb_catalog_cachedirs, root(`"`root'"')
+    * The per-user copy is named by the library's key when it has one (2.2.0),
+    * so every spelling of the library finds it. A copy written before the key
+    * existed is still named by the root, and is read from there until the
+    * next save takes it over.
+    _dtlb_catalog_libkey, root(`"`root'"')
+    local libid  `"`r(id)'"'
+    local libunc `"`r(unc)'"'
+    _dtlb_catalog_cachedirs, root(`"`root'"') key(`"`r(key)'"')
     local libcsv  `"`r(libcsv)'"'
     local libinfo `"`r(libinfo)'"'
     local loccsv  `"`r(loccsv)'"'
     local locinfo `"`r(locinfo)'"'
+    local _locdir  `"`r(locdir)'"'
+    local _legcsv  `"`r(legcsv)'"'
+    local _leginfo `"`r(leginfo)'"'
+    local _olddir     `"`r(olddir)'"'
+    local _oldcsv     `"`r(oldcsv)'"'
+    local _oldinfo    `"`r(oldinfo)'"'
+    local _oldlegcsv  `"`r(oldlegcsv)'"'
+    local _oldleginfo `"`r(oldleginfo)'"'
+    capture confirm file `"`locinfo'"'
+    if (_rc) {
+        local loccsv  `"`_legcsv'"'
+        local locinfo `"`_leginfo'"'
+    }
+    * The 2.1 folder (2.2.0), under the key, then under the root. Read only:
+    * the next save of this library moves the copy (_dtlb_catalog_save).
+    if (`"`_olddir'"'!="") {
+        capture confirm file `"`locinfo'"'
+        if (_rc) {
+            capture confirm file `"`_oldinfo'"'
+            if (_rc==0) {
+                local loccsv  `"`_oldcsv'"'
+                local locinfo `"`_oldinfo'"'
+            }
+        }
+        capture confirm file `"`locinfo'"'
+        if (_rc) {
+            capture confirm file `"`_oldleginfo'"'
+            if (_rc==0) {
+                local loccsv  `"`_oldlegcsv'"'
+                local locinfo `"`_oldleginfo'"'
+            }
+        }
+    }
+    * NEITHER NAME: look for it by what its log says. The case is a library
+    * with an id that cannot be reached -- its marker unreadable, so the id,
+    * and the name made from it, unknown -- which is exactly when the per-user
+    * copy matters. Local files only, two lines each.
+    capture confirm file `"`locinfo'"'
+    if (_rc) {
+        _dtlb_catalog_findmirror, dir(`"`_locdir'"') root(`"`root'"') unc(`"`libunc'"')
+        if (`"`r(info)'"'!="") {
+            local loccsv  `"`r(csv)'"'
+            local locinfo `"`r(info)'"'
+        }
+    }
+    capture confirm file `"`locinfo'"'
+    if (_rc & `"`_olddir'"'!="") {
+        _dtlb_catalog_findmirror, dir(`"`_olddir'"') root(`"`root'"') unc(`"`libunc'"')
+        if (`"`r(info)'"'!="") {
+            local loccsv  `"`r(csv)'"'
+            local locinfo `"`r(info)'"'
+        }
+    }
 
     _dtlb_catalog_readstamp, file(`"`libinfo'"')
     local lib_stamp `"`r(stamp)'"'
@@ -2685,6 +4331,7 @@ program define _dtlb_catalog_load, rclass
     _dtlb_catalog_readstamp, file(`"`locinfo'"')
     local loc_stamp `"`r(stamp)'"'
     local loc_day = r(day)
+    local loc_replaces `"`r(replaces)'"'
 
     local want ""
     local from ""
@@ -2693,6 +4340,16 @@ program define _dtlb_catalog_load, rclass
     if (`"`lib_stamp'"'!="" & `"`loc_stamp'"'!="" & `"`loc_stamp'"'==`"`lib_stamp'"') {
         local want `"`loccsv'"'
         local from "local mirror"
+        local stamp `"`loc_stamp'"'
+        local day = `loc_day'
+    }
+    * A NEWER PER-USER COPY (review of #197): this user's last scan could not
+    * write the library's copy, so the library still carries the stamp that
+    * scan replaced -- which this user's log names. Served until anyone
+    * rescans the library, whose stamp then moves on and wins again.
+    else if (`"`lib_stamp'"'!="" & `"`loc_stamp'"'!="" & `"`loc_replaces'"'==`"`lib_stamp'"') {
+        local want `"`loccsv'"'
+        local from "local mirror (newer than the library copy)"
         local stamp `"`loc_stamp'"'
         local day = `loc_day'
     }
@@ -2723,23 +4380,83 @@ program define _dtlb_catalog_load, rclass
     }
     if (`"`want'"'=="") exit
 
+    * Equal stamps chose the per-user copy; if its CSV is gone, the library's
+    * is the same scan (review of #195: this used to give up and rescan).
     capture confirm file `"`want'"'
-    if (_rc) exit
+    local _wrc = _rc
+    local _lmir = inlist(`"`from'"', "local mirror", "local mirror (newer than the library copy)")
+    if (`_wrc' & `_lmir') {
+        local want  `"`libcsv'"'
+        local from  "library"
+        local stamp `"`lib_stamp'"'
+        local day   = `lib_day'
+        capture confirm file `"`want'"'
+        local _wrc = _rc
+    }
+    if (`_wrc') exit
 
-    capture frame drop dtlb_catalog
-    capture frame create dtlb_catalog
-    * Every column as text, then the two genuinely numeric ones converted back.
-    * Letting import guess would strip a leading zero from a version or a
-    * country code, and encoding() is explicit because this package has already
-    * shipped mojibake once by inheriting the Windows code page.
-    capture frame dtlb_catalog: import delimited using `"`want'"', ///
-        clear varnames(1) stringcols(_all) bindquote(strict)       ///
-        encoding("utf-8") case(preserve)
-    if (_rc) {
+    * ---- read it, and check it against its sidecar --------------------------
+    * _dtlb_catalog_readpair imports the CSV into frame dtlb_catalog and checks
+    * it against its sidecar (2.2.0). A LIBRARY COPY ITS SIDECAR DOES NOT
+    * DESCRIBE falls back to this user's own copy where there is one: the
+    * common cause is a release before 2.2.0 rescanning the library, which
+    * rewrites the CSV and leaves the sidecar, and without the fallback a user
+    * who cannot write to the library would rescan on every call. The copy
+    * served instead still has to prove itself below, and says what it is.
+    return local refused_csv ""
+    return local refused_yml ""
+    return local refused_why ""
+    * The root as this machine spells it, normalised for comparison: case and
+    * separators mean nothing to Windows, and c(pwd) hands back backslashes
+    * where the scan stored forward slashes (the reason the old check was
+    * normalised too).
+    local _rn = lower(subinstr(`"`root'"', "\", "/", .))
+    if (substr(`"`_rn'"', -1, 1)=="/") local _rn = substr(`"`_rn'"', 1, strlen(`"`_rn'"')-1)
+
+    _dtlb_catalog_readpair, csv(`"`want'"') rn(`"`_rn'"')
+    if (r(ok)!=1 & `"`r(why)'"'!="") {
+        local _rfc `"`want'"'
+        local _rfy `"`r(yml)'"'
+        local _rfw `"`r(why)'"'
+        * AND THE OTHER WAY ROUND (review of #195): with equal stamps the
+        * per-user copy is chosen, and when its sidecar refuses it the library
+        * pair, which may be sound, is the one to try before a rescan.
+        local _alt ""
+        if (`"`from'"'=="library" & `"`loc_stamp'"'!="") {
+            local _alt     `"`loccsv'"'
+            local _altfrom "local mirror (library copy refused)"
+            local _altst   `"`loc_stamp'"'
+            local _altday  = `loc_day'
+        }
+        else if (`_lmir' & `"`lib_stamp'"'!="") {
+            local _alt     `"`libcsv'"'
+            local _altfrom "library (local mirror refused)"
+            local _altst   `"`lib_stamp'"'
+            local _altday  = `lib_day'
+        }
+        if (`"`_alt'"'!="") {
+            capture confirm file `"`_alt'"'
+            if (_rc==0) {
+                local want  `"`_alt'"'
+                local from  "`_altfrom'"
+                local stamp `"`_altst'"'
+                local day   = `_altday'
+                _dtlb_catalog_readpair, csv(`"`want'"') rn(`"`_rn'"')
+                if (r(ok)!=1 & `"`r(why)'"'!="") {
+                    local _rfc `"`want'"'
+                    local _rfy `"`r(yml)'"'
+                    local _rfw `"`r(why)'"'
+                }
+            }
+        }
+    }
+    if (r(ok)!=1) {
         capture frame drop dtlb_catalog
+        return local refused_csv `"`_rfc'"'
+        return local refused_yml `"`_rfy'"'
+        return local refused_why `"`_rfw'"'
         exit
     }
-    capture frame dtlb_catalog: destring year has_yaml, replace
 
     * THE CATALOGUE IS A KNOWN RECTANGLE. Keep its own columns and nothing
     * else, so a CSV carrying an extra one cannot put it into the frame.
@@ -2757,12 +4474,170 @@ program define _dtlb_catalog_load, rclass
     local _cols country year survey version kind adaptation aversion relpath ///
                has_yaml producer license modules library walk_id
 
-    * The root as this machine spells it, normalised for comparison: case and
-    * separators mean nothing to Windows, and c(pwd) hands back backslashes
-    * where the scan stored forward slashes (the reason the old check was
-    * normalised too).
-    local _rn = lower(subinstr(`"`root'"', "\", "/", .))
-    if (substr(`"`_rn'"', -1, 1)=="/") local _rn = substr(`"`_rn'"', 1, strlen(`"`_rn'"')-1)
+    capture frame dtlb_catalog: keep `_cols'
+    if (_rc) {
+        capture frame drop dtlb_catalog
+        exit
+    }
+
+    * ---- prove it describes the library it claims to ----------------------
+    * THE LIBRARY COPY PROVES IT BY WHERE IT IS: it was read from inside this
+    * root's own .datalib. Whoever wrote it, under whatever drive letter, it
+    * describes the archive it sits in -- which is exactly the case the old
+    * path-prefix test got wrong for every machine but the last scanner's.
+    *
+    * THE PER-USER COPY MUST STILL PROVE IT. Its name is derived from the root
+    * and a derived name can collide, so the root recorded in its own scan log
+    * has to be this root. Rows can no longer prove it -- they are relative --
+    * and a log with no root column (format 1) proves nothing.
+    *
+    * WHAT COUNTS AS PROOF (2.2.0): the log names this library's id, or its
+    * network address, or this root as typed. Any one suffices -- the first two
+    * are what let a copy written under L:/datalib serve the same library
+    * reached as //server/datalib, or through another mount carrying the same
+    * marker. A log that names none of them proves nothing.
+    *
+    * THE ID ALONE IS WEAKER (review of #191): copying a library folder copies
+    * its id, so a log naming the id but another root that is still a library
+    * describes the other folder, and is refused here; the caller rescans.
+    * _dtlb_catalog_mirrorok holds the rule.
+    *
+    * PROVED BY ID OR ADDRESS UNDER ANOTHER ROOT: served, and r(source) says
+    * which root the catalogue was scanned as, so the reader is told the rows
+    * were found under another name for this library.
+    if (strpos(`"`from'"', "local mirror")==1) {
+        _dtlb_catalog_mirrorok, info(`"`locinfo'"') rn(`"`_rn'"') ///
+            id(`"`libid'"') unc(`"`libunc'"')
+        if (r(ok)!=1) {
+            capture frame drop dtlb_catalog
+            exit
+        }
+        if (`"`r(by)'"'!="root" & `"`r(lroot)'"'!="") {
+            if (`"`from'"'=="local mirror") local from `"local mirror (scanned as `r(lroot)')"'
+            else local from `"`from' (scanned as `r(lroot)')"'
+        }
+    }
+
+    * ---- this machine's path, rebuilt -------------------------------------
+    * Spelled exactly as the scan spells it -- the root with its backslashes
+    * turned to forward slashes (_dtlb_catalog_scan does the same before it
+    * builds a single path), then "/", then relpath -- so a loaded catalogue
+    * and a fresh scan of the same root agree row for row. Measured: with the
+    * root as given, TEST 13's round trip failed on the separators alone.
+    local _rs = subinstr(`"`root'"', "\", "/", .)
+    capture frame dtlb_catalog {
+        gen strL path = `"`_rs'"' + "/" + relpath
+        order path, before(relpath)
+    }
+    if (_rc) {
+        capture frame drop dtlb_catalog
+        exit
+    }
+
+    return scalar loaded   = 1
+    * Plainly, not as an inline expression. Stata has no C-style ternary, so
+    * the first attempt at this parsed as something else and reported an age of
+    * 1 day for a catalogue written seconds earlier.
+    local _today = date("`c(current_date)'", "DMY")
+    return scalar age_days = `_today' - `day'
+    return local  source   "`from'"
+    return local  stamp    `"`stamp'"'
+    * The file served, for a reader that also wants its sidecar (2.2.0).
+    return local  csv      `"`want'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_readpair : import a saved catalogue, checked against its sidecar
+*===============================================================================
+* THE PAIRING RULE (2.2.0, plan sections 4.3 and 6.2): the walk_id in the
+* sidecar and in every row, and the sidecar's rows, bytes and SHA-256
+* matching the CSV. A mismatch means one of the two was replaced without the
+* other -- a copy taken half-way, a writer that died between the two, or a
+* release before 2.2.0 rescanning beside a newer sidecar -- or the CSV was
+* edited by hand, and the CSV is refused, not read as the other's. No
+* sidecar: a catalogue from 2.1.2 or earlier, read as before. Bytes and the
+* hash are checked before the import, which they make unnecessary when they
+* disagree. The hash is compared when the sidecar records one and Stata has
+* Python to compute it (_dtlb_catalog_sha256); without either, an edit that
+* keeps the length passes, as it did before.
+*
+* Leaves frame dtlb_catalog holding the rows, with relpath (converted from
+* an older absolute path when every row lies under rn()) and walk_id.
+* Returns r(ok); when the sidecar refused it, r(yml) and r(why). Any other
+* failure (unreadable, an older file under another root) is r(ok) 0 with
+* r(why) empty, and the frame dropped.
+*===============================================================================
+program define _dtlb_catalog_readpair, rclass
+    version 16
+    * rn() empty: a file read by using() with no root named -- an older file,
+    * which carries absolute paths, then has no root to be found under.
+    syntax , csv(string) [rn(string)]
+    local want `"`csv'"'
+    local _rn  `"`rn'"'
+    return scalar ok = 0
+    return local yml ""
+    return local why ""
+    capture frame drop dtlb_catalog
+    capture confirm file `"`want'"'
+    if (_rc) exit
+
+    local _wyml = substr(`"`want'"', 1, strlen(`"`want'"') - 4) + ".yml"
+    * A SIDECAR THAT IS THERE BUT CANNOT BE READ, OR IS NOT A CATALOGUE'S, IS
+    * A REFUSAL, not an absent sidecar (review of #195): read as absent, it
+    * served the CSV unchecked. Format 1 and kind "catalog" are what this
+    * reader knows.
+    local _sc 0
+    capture confirm file `"`_wyml'"'
+    if (_rc==0) {
+        _dtlb_catalog_sidecar, file(`"`_wyml'"')
+        local _why ""
+        if (r(found)!=1)                        local _why "the sidecar could not be read"
+        else if (`"`r(format)'"'!="1")          local _why `"the sidecar is format `r(format)', and this reader knows format 1"'
+        else if (`"`r(kind)'"'!="catalog")      local _why `"the sidecar describes a `r(kind)', not a catalogue"'
+        if (`"`_why'"'!="") {
+            return local yml `"`_wyml'"'
+            return local why `"`_why'"'
+            exit
+        }
+        local _sc 1
+        local _sc_walk  `"`r(walk_id)'"'
+        local _sc_rows  = real(`"`r(file_rows)'"')
+        local _sc_bytes = real(`"`r(file_bytes)'"')
+        local _sc_sha   = lower(`"`r(file_sha256)'"')
+    }
+    if (`_sc') {
+        capture quietly checksum `"`want'"'
+        if (_rc) exit
+        if (r(filelen)!=`_sc_bytes') {
+            return local yml `"`_wyml'"'
+            return local why "the CSV is `r(filelen)' bytes, the sidecar says `_sc_bytes'"
+            exit
+        }
+        if (`"`_sc_sha'"'!="") {
+            _dtlb_catalog_sha256, file(`"`want'"')
+            if (`"`r(sha)'"'!="" & `"`r(sha)'"'!=`"`_sc_sha'"') {
+                return local yml `"`_wyml'"'
+                return local why "the CSV's SHA-256 is not the one the sidecar records: it was changed after it was saved"
+                exit
+            }
+        }
+    }
+
+    capture frame drop dtlb_catalog
+    capture frame create dtlb_catalog
+    * Every column as text, then the two genuinely numeric ones converted back.
+    * Letting import guess would strip a leading zero from a version or a
+    * country code, and encoding() is explicit because this package has already
+    * shipped mojibake once by inheriting the Windows code page.
+    capture frame dtlb_catalog: import delimited using `"`want'"', ///
+        clear varnames(1) stringcols(_all) bindquote(strict)       ///
+        encoding("utf-8") case(preserve)
+    if (_rc) {
+        capture frame drop dtlb_catalog
+        exit
+    }
+    capture frame dtlb_catalog: destring year has_yaml, replace
 
     * AN OLDER FILE (format 2: absolute path, no relpath) is still served
     * where its paths lie under this root -- the same test the loader applied
@@ -2791,56 +4666,1011 @@ program define _dtlb_catalog_load, rclass
     capture frame dtlb_catalog: confirm variable walk_id
     if (_rc) capture frame dtlb_catalog: gen strL walk_id = ""
 
-    capture frame dtlb_catalog: keep `_cols'
-    if (_rc) {
-        capture frame drop dtlb_catalog
-        exit
-    }
-
-    * ---- prove it describes the library it claims to ----------------------
-    * THE LIBRARY COPY PROVES IT BY WHERE IT IS: it was read from inside this
-    * root's own .datalib. Whoever wrote it, under whatever drive letter, it
-    * describes the archive it sits in -- which is exactly the case the old
-    * path-prefix test got wrong for every machine but the last scanner's.
-    *
-    * THE PER-USER COPY MUST STILL PROVE IT. Its name is derived from the root
-    * and a derived name can collide, so the root recorded in its own scan log
-    * has to be this root. Rows can no longer prove it -- they are relative --
-    * and a log with no root column (format 1) proves nothing.
-    if (strpos(`"`from'"', "local mirror")==1) {
-        _dtlb_catalog_readstamp, file(`"`locinfo'"')
-        local _lr = lower(subinstr(`"`r(root)'"', "\", "/", .))
-        if (substr(`"`_lr'"', -1, 1)=="/") local _lr = substr(`"`_lr'"', 1, strlen(`"`_lr'"')-1)
-        if (`"`_lr'"'=="" | `"`_lr'"'!=`"`_rn'"') {
+    if (`_sc') {
+        local _why ""
+        frame dtlb_catalog: quietly count
+        if (r(N)!=`_sc_rows') local _why "the CSV has `r(N)' rows, the sidecar says `_sc_rows'"
+        else {
+            frame dtlb_catalog: quietly count if walk_id != `"`_sc_walk'"'
+            if (r(N)>0) local _why "`r(N)' rows carry another walk_id than the sidecar's `_sc_walk'"
+        }
+        if (`"`_why'"'!="") {
             capture frame drop dtlb_catalog
+            return local yml `"`_wyml'"'
+            return local why `"`_why'"'
             exit
         }
     }
+    return scalar ok = 1
+end
 
-    * ---- this machine's path, rebuilt -------------------------------------
-    * Spelled exactly as the scan spells it -- the root with its backslashes
-    * turned to forward slashes (_dtlb_catalog_scan does the same before it
-    * builds a single path), then "/", then relpath -- so a loaded catalogue
-    * and a fresh scan of the same root agree row for row. Measured: with the
-    * root as given, TEST 13's round trip failed on the separators alone.
-    local _rs = subinstr(`"`root'"', "\", "/", .)
-    capture frame dtlb_catalog {
-        gen strL path = `"`_rs'"' + "/" + relpath
-        order path, before(relpath)
+
+*===============================================================================
+* _dtlb_catalog_rnorm : a root spelled one way, for comparing two spellings
+*===============================================================================
+* Lower case, forward slashes, no trailing slash: case and separators mean
+* nothing to Windows, and every comparison of roots in this file folds both
+* (_dtlb_catalog_mirrorok, _dtlb_catalog_load). Into the caller's local.
+*===============================================================================
+program define _dtlb_catalog_rnorm
+    version 16
+    args out val
+    local v = lower(subinstr(`"`macval(val)'"', "\", "/", .))
+    while (substr(`"`v'"', -1, 1)=="/" & strlen(`"`v'"')>1) {
+        local v = substr(`"`v'"', 1, strlen(`"`v'"')-1)
     }
-    if (_rc) {
-        capture frame drop dtlb_catalog
+    c_local `out' `"`v'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_cfgfile : the datalib_config.yml this session reads
+*===============================================================================
+* DATALIB_CONFIG_DIR, else ~/.config, as _dtlb_catalog_cachehome finds it.
+* Test hook: $DTLB_TEST_CFGFILE names the file instead, so a test can declare
+* libraries: without touching the operator's configuration (Stata cannot set
+* an environment variable).
+*===============================================================================
+program define _dtlb_catalog_cfgfile, rclass
+    version 16
+    local f `"${DTLB_TEST_CFGFILE}"'
+    if (`"`f'"'=="") {
+        local cdir : environment DATALIB_CONFIG_DIR
+        if (`"`cdir'"'=="") {
+            local home : environment USERPROFILE
+            if (`"`home'"'=="") local home : environment HOME
+            local cdir `"`home'/.config"'
+        }
+        local f `"`cdir'/datalib_config.yml"'
+    }
+    local f = subinstr(`"`f'"', "\", "/", .)
+    return local file `"`f'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_libname : the name this user's configuration gives a library
+*===============================================================================
+* The alias of the libraries: entry whose path is this root, spelled either
+* way (plan section 4.3, library.name). Empty when no entry names it. Paths
+* are compared as written, not by the id in each entry's marker: reading the
+* markers would touch every library the user declared, some of them shares,
+* to save one walk.
+*===============================================================================
+program define _dtlb_catalog_libname, rclass
+    version 16
+    syntax , root(string)
+    _dtlb_catalog_rnorm rn `"`root'"'
+    _dtlb_catalog_cfgfile
+    _dtlb_catalog_cfgcache, file(`"`r(file)'"')
+    local nl = r(nlibs)
+    forvalues i = 1/`nl' {
+        local _a`i' `"`r(lib_alias`i')'"'
+        local _p`i' `"`r(lib_path`i')'"'
+    }
+    local hit ""
+    forvalues i = 1/`nl' {
+        _dtlb_catalog_rnorm pn `"`_p`i''"'
+        if (`"`pn'"'==`"`rn'"') {
+            local hit `"`_a`i''"'
+            continue, break
+        }
+    }
+    return local name `"`hit'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_reroot : this machine's root for a copy made elsewhere
+*===============================================================================
+* Plan section 6.2, step 3, for a copy whose place does not say which library
+* it describes (a file named by using()). In order:
+*
+*   0. the root the caller named (given(), from root()): it holds the same
+*      library -- the same id in its marker or, when the copy records no id,
+*      the same network address -- or the copy records neither, so nothing in
+*      it contradicts the caller, and three of its rows are then looked for
+*      there. FIRST, so a root the caller names is never passed over for the
+*      one the copy records (review of #200: C:/lib copied to C:/lib_copy,
+*      then root(C:/lib_copy), was read under C:/lib);
+*   1. it was made on this computer, and the root it records is still there;
+*   2. the root this session is pointed at -- $datalib, else DATALIB_ROOT --
+*      holds the same library, by id or, with no id, by network address;
+*   3. an entry of this user's libraries: block names it (library.name), or
+*      holds a marker with its id;
+*   4. the network address it records can be reached.
+*
+* A FOLDER THAT IS THERE IS NOT YET THE LIBRARY (review of #200). Rules 1, 3
+* and 4 take a folder only when the copy records no id or the folder's marker
+* holds the same id (_dtlb_catalog_sameid): a root that now holds another
+* library, or none, is passed over. Before, rules 1 and 4 took any folder
+* that existed, and rule 3 took a named folder whose marker held no id.
+*
+* None of them: r(ok) 0, and the caller stops (rc 601) with what the copy
+* records. Never a guess (plan section 3, principle 3): a root is used only
+* when one of these says it is the library.
+*
+* Returns r(ok), r(root), r(by): id, unc or given (rule 0 or 2), host, name,
+* libid, address.
+*===============================================================================
+program define _dtlb_catalog_reroot, rclass
+    version 16
+    syntax , [host(string) lroot(string) unc(string) id(string) ///
+              name(string) given(string)]
+    return scalar ok = 0
+    return local root ""
+    return local by   ""
+    local res ""
+    local by  ""
+    _dtlb_catalog_rnorm _un `"`unc'"'
+
+    * 0. the root the caller named
+    if (`"`given'"'!="") {
+        _dtlb_catalog_rerootat, root(`"`given'"') id(`"`id'"') un(`"`_un'"') named
+        if ("`r(by)'"!="") {
+            local res `"`given'"'
+            local by  "`r(by)'"
+        }
+    }
+
+    * 1. this computer, and its own root, still this library
+    if (`"`res'"'=="" & `"`lroot'"'!="" & lower(`"`host'"')==lower(`"`c(hostname)'"')) {
+        mata: st_local("_e", strofreal(direxists(st_local("lroot"))))
+        if ("`_e'"=="1") {
+            _dtlb_catalog_sameid, root(`"`lroot'"') id(`"`id'"')
+            if (r(same)==1) {
+                local res `"`lroot'"'
+                local by  "host"
+            }
+        }
+    }
+
+    * 2. the root this session is pointed at
+    if (`"`res'"'=="") {
+        local g `"${datalib}"'
+        if (`"`g'"'=="") local g : environment DATALIB_ROOT
+        if (`"`g'"'!="") {
+            _dtlb_catalog_rerootat, root(`"`g'"') id(`"`id'"') un(`"`_un'"')
+            if ("`r(by)'"!="") {
+                local res `"`g'"'
+                local by  "`r(by)'"
+            }
+        }
+    }
+
+    * 3. this user's libraries: block, by name, then by the id in a marker
+    if (`"`res'"'=="") {
+        _dtlb_catalog_cfgfile
+        _dtlb_catalog_cfgcache, file(`"`r(file)'"')
+        local nl = r(nlibs)
+        forvalues i = 1/`nl' {
+            local _a`i' `"`r(lib_alias`i')'"'
+            local _p`i' `"`r(lib_path`i')'"'
+        }
+        if (`"`name'"'!="") {
+            forvalues i = 1/`nl' {
+                if (`"`_a`i''"'==`"`name'"') {
+                    local _pp `"`_p`i''"'
+                    mata: st_local("_e", strofreal(direxists(st_local("_pp"))))
+                    if ("`_e'"=="1") {
+                        * A name is the user's word for a library; an id in
+                        * the folder that says otherwise outranks it, and a
+                        * folder with no id cannot confirm one the copy has.
+                        _dtlb_catalog_sameid, root(`"`_pp'"') id(`"`id'"')
+                        if (r(same)==1) {
+                            local res `"`_pp'"'
+                            local by  "name"
+                            continue, break
+                        }
+                    }
+                }
+            }
+        }
+        if (`"`res'"'=="" & `"`id'"'!="") {
+            forvalues i = 1/`nl' {
+                local _pp `"`_p`i''"'
+                mata: st_local("_e", strofreal(direxists(st_local("_pp"))))
+                if ("`_e'"=="1") {
+                    capture __dtlb_libdir, root(`"`_pp'"')
+                    if (_rc==0 & `"`r(id)'"'==`"`id'"') {
+                        local res `"`_pp'"'
+                        local by  "libid"
+                        continue, break
+                    }
+                }
+            }
+        }
+    }
+
+    * 4. the network address the copy records, still this library
+    if (`"`res'"'=="" & `"`unc'"'!="") {
+        mata: st_local("_e", strofreal(direxists(st_local("unc"))))
+        if ("`_e'"=="1") {
+            _dtlb_catalog_sameid, root(`"`unc'"') id(`"`id'"')
+            if (r(same)==1) {
+                local res `"`unc'"'
+                local by  "address"
+            }
+        }
+    }
+
+    if (`"`res'"'!="") {
+        return scalar ok = 1
+        return local root `"`res'"'
+        return local by   "`by'"
+    }
+end
+
+
+*===============================================================================
+* _dtlb_catalog_rerootat : does this root hold the library a copy records?
+*===============================================================================
+* Rules 0 and 2 of _dtlb_catalog_reroot. The same id in its marker; else, when
+* the copy records no id, the same network address; else, for a root the
+* caller named (named), the copy records neither. r(by) is id, unc or given,
+* or empty when the root is not there or holds another library.
+*===============================================================================
+program define _dtlb_catalog_rerootat, rclass
+    version 16
+    syntax , root(string) [id(string) un(string) named]
+    return local by ""
+    mata: st_local("_e", strofreal(direxists(st_local("root"))))
+    if ("`_e'"!="1") exit
+    _dtlb_catalog_libkey, root(`"`root'"')
+    local gid `"`r(id)'"'
+    _dtlb_catalog_rnorm _gu `"`r(unc)'"'
+    local by ""
+    if (`"`id'"'!="") {
+        if (`"`gid'"'==`"`id'"') local by "id"
+    }
+    else if (`"`un'"'!="" & `"`_gu'"'!="") {
+        if (`"`_gu'"'==`"`un'"') local by "unc"
+    }
+    else if ("`named'"!="") local by "given"
+    return local by "`by'"
+end
+
+
+*===============================================================================
+* _dtlb_catalog_sameid : may a folder that is there be the library a copy names?
+*===============================================================================
+* Rules 1, 3 and 4 of _dtlb_catalog_reroot. r(same) is 1 when the copy records
+* no id -- there is nothing to compare -- or the folder's marker holds that
+* id; 0 when the marker holds another id, or none.
+*===============================================================================
+program define _dtlb_catalog_sameid, rclass
+    version 16
+    syntax , root(string) [id(string)]
+    if (`"`id'"'=="") {
+        return scalar same = 1
         exit
     }
+    local pid ""
+    capture __dtlb_libdir, root(`"`root'"')
+    if (_rc==0) local pid `"`r(id)'"'
+    return scalar same = (`"`pid'"'==`"`id'"')
+end
 
-    return scalar loaded   = 1
-    * Plainly, not as an inline expression. Stata has no C-style ternary, so
-    * the first attempt at this parsed as something else and reported an age of
-    * 1 day for a catalogue written seconds earlier.
-    local _today = date("`c(current_date)'", "DMY")
-    return scalar age_days = `_today' - `day'
-    return local  source   "`from'"
-    return local  stamp    `"`stamp'"'
+
+*===============================================================================
+* _dtlb_catalog_spot : are three of the rows in memory where they say?
+*===============================================================================
+* Plan section 6.2, step 4: the first, middle and last relpath looked for
+* under root(). A miss is reported, not fatal -- a library can lose a folder,
+* and a catalogue that is mostly right is still worth having. isdir() names
+* a 0/1 variable for rows that may be files (the index); without it every row
+* is a folder (the catalogue). Returns r(nchk), r(nmiss), r(miss1) ...
+*===============================================================================
+program define _dtlb_catalog_spot, rclass
+    version 16
+    syntax , root(string) [isdir(string)]
+    return scalar nmiss = 0
+    return scalar nchk  = 0
+    local N = _N
+    if (`N'==0) exit
+    local rs = subinstr(`"`root'"', "\", "/", .)
+    while (substr(`"`rs'"', -1, 1)=="/" & strlen(`"`rs'"')>1) {
+        local rs = substr(`"`rs'"', 1, strlen(`"`rs'"')-1)
+    }
+    local rows 1 `=ceil(`N'/2)' `N'
+    local rows : list uniq rows
+    local nm 0
+    local nc 0
+    foreach i of local rows {
+        local rp = relpath[`i']
+        local p `"`rs'/`rp'"'
+        local d 1
+        if ("`isdir'"!="") local d = `isdir'[`i']
+        if (`d'==1) {
+            mata: st_local("_e", strofreal(direxists(st_local("p"))))
+        }
+        else {
+            capture confirm file `"`p'"'
+            local _e = (_rc==0)
+        }
+        local ++nc
+        if ("`_e'"!="1") {
+            local ++nm
+            return local miss`nm' `"`rp'"'
+        }
+    }
+    return scalar nmiss = `nm'
+    return scalar nchk  = `nc'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_days : days from a stamp's date to today
+*===============================================================================
+program define _dtlb_catalog_days, rclass
+    version 16
+    args stamp
+    local d = date(substr(`"`stamp'"', 1, 10), "YMD")
+    local t = date("`c(current_date)'", "DMY")
+    if (`d'>=.) return scalar days = .
+    else        return scalar days = `t' - `d'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_read : the saved catalogue as the data in memory (2.2.0)
+*===============================================================================
+* Plan section 6.2, for -datalib catalog-. Three sources, one result:
+*
+*   default    the copy the loader serves for root() -- beside the library, or
+*              this user's own, proved as _dtlb_catalog_load proves it -- for
+*              which root() is this machine's root by construction;
+*   using()    a catalogue file named by the caller: checked against its
+*              sidecar, then re-rooted (_dtlb_catalog_reroot), because where
+*              a file sits says nothing about which library it describes;
+*   scanned    the frame a scan has just built (-refresh-).
+*
+* Then three rows are looked for under the root (a miss is a warning), and
+* the rows go into memory in the columns -datalib catalog- has always had --
+* country year survey kind master_version adaptation_version collection
+* survey_folder vintage_folder -- followed by relpath, abspath (this machine's
+* folder, never written to disk) and the catalogue's has_yaml, producer,
+* license and modules. The data in memory is replaced only when there is a
+* catalogue to replace it with.
+*
+* Says nothing: -datalib catalog- words the result. r(found) 0 and nothing
+* refused: no saved copy. r(refused_*): the copy its sidecar refused.
+* r(noroot) 1: a file whose library this machine cannot place, with what the
+* file records in r(host), r(recorded_root) and r(root_unc).
+*===============================================================================
+program define _dtlb_catalog_read, rclass
+    version 16
+    syntax , [root(string) using(string) country(string) scanned]
+
+    return scalar found  = 0
+    return scalar noroot = 0
+    return local refused_csv ""
+    return local refused_yml ""
+    return local refused_why ""
+
+    local _cols country year survey version kind adaptation aversion relpath ///
+               has_yaml producer license modules library walk_id
+    local _sk walk_id created host user datalib library_id library_name ///
+              library_root library_root_unc
+    foreach k of local _sk {
+        local s_`k' ""
+    }
+    local src ""
+    local csv ""
+    local yml ""
+    local age = .
+    local by  ""
+    local used `"`root'"'
+
+    if ("`scanned'"!="") {
+        * ---- the frame a scan has just built -----------------------------
+        capture frame dtlb_catalog: confirm variable relpath path
+        if (_rc) exit
+        local src "scan"
+        local by  "scan"
+        local age = 0
+        _dtlb_catalog_walkstamp
+        local s_created `"`r(stamp)'"'
+        capture frame dtlb_catalog: confirm variable walk_id
+        if (_rc==0) {
+            frame dtlb_catalog: local s_walk_id = walk_id[1]
+        }
+        local s_host `"`c(hostname)'"'
+        local s_user `"`c(username)'"'
+        _dtlb_catalog_pkgver
+        local s_datalib `"`r(pkg)'"'
+        _dtlb_catalog_libkey, root(`"`root'"')
+        local s_library_id       `"`r(id)'"'
+        local s_library_root_unc `"`r(unc)'"'
+        local s_library_root     `"`root'"'
+        _dtlb_catalog_libname, root(`"`root'"')
+        local s_library_name `"`r(name)'"'
+    }
+    else if (`"`using'"'!="") {
+        * ---- a file the caller named ------------------------------------
+        local csv = subinstr(`"`using'"', "\", "/", .)
+        capture confirm file `"`csv'"'
+        if (_rc) exit
+        local src "file"
+        _dtlb_catalog_rnorm _rn `"`root'"'
+        _dtlb_catalog_readpair, csv(`"`csv'"') rn(`"`_rn'"')
+        if (r(ok)!=1) {
+            local _why `"`r(why)'"'
+            if (`"`_why'"'=="") local _why "it could not be read as a catalogue"
+            return local refused_csv `"`csv'"'
+            return local refused_yml `"`r(yml)'"'
+            return local refused_why `"`_why'"'
+            capture frame drop dtlb_catalog
+            exit
+        }
+        capture frame dtlb_catalog: keep `_cols'
+        if (_rc) {
+            capture frame drop dtlb_catalog
+            return local refused_csv `"`csv'"'
+            return local refused_why "a column of the catalogue is missing"
+            exit
+        }
+        local yml = substr(`"`csv'"', 1, strlen(`"`csv'"') - 4) + ".yml"
+        capture confirm file `"`yml'"'
+        if (_rc==0) {
+            _dtlb_catalog_sidecar, file(`"`yml'"')
+            foreach k of local _sk {
+                local s_`k' `"`r(`k')'"'
+            }
+        }
+        else local yml ""
+        _dtlb_catalog_reroot, host(`"`s_host'"') lroot(`"`s_library_root'"') ///
+            unc(`"`s_library_root_unc'"') id(`"`s_library_id'"')           ///
+            name(`"`s_library_name'"') given(`"`root'"')
+        if (r(ok)!=1) {
+            capture frame drop dtlb_catalog
+            return scalar noroot = 1
+            return local host          `"`s_host'"'
+            return local recorded_root `"`s_library_root'"'
+            return local root_unc      `"`s_library_root_unc'"'
+            return local csv           `"`csv'"'
+            exit
+        }
+        local used `"`r(root)'"'
+        local by   "`r(by)'"
+        _dtlb_catalog_days `"`s_created'"'
+        local age = r(days)
+        local _us = subinstr(`"`used'"', "\", "/", .)
+        frame dtlb_catalog: gen strL path = `"`_us'"' + "/" + relpath
+    }
+    else {
+        * ---- the copy the loader serves for this root --------------------
+        _dtlb_catalog_load, root(`"`root'"')
+        local _ld = r(loaded)
+        local src `"`r(source)'"'
+        local csv `"`r(csv)'"'
+        local age = r(age_days)
+        local _rfc `"`r(refused_csv)'"'
+        local _rfy `"`r(refused_yml)'"'
+        local _rfw `"`r(refused_why)'"'
+        if (`_ld'!=1) {
+            return local refused_csv `"`_rfc'"'
+            return local refused_yml `"`_rfy'"'
+            return local refused_why `"`_rfw'"'
+            exit
+        }
+        local by = cond(strpos(`"`src'"', "library")==1, "library", "mirror")
+        local yml = substr(`"`csv'"', 1, strlen(`"`csv'"') - 4) + ".yml"
+        capture confirm file `"`yml'"'
+        if (_rc==0) {
+            _dtlb_catalog_sidecar, file(`"`yml'"')
+            foreach k of local _sk {
+                local s_`k' `"`r(`k')'"'
+            }
+        }
+        else local yml ""
+    }
+
+    * ---- three rows, looked for under this machine's root --------------------
+    local reach 0
+    if (`"`used'"'!="") {
+        mata: st_local("reach", strofreal(direxists(st_local("used"))))
+    }
+    local nmiss 0
+    local nchk  0
+    if ("`reach'"=="1") {
+        frame dtlb_catalog: _dtlb_catalog_spot, root(`"`used'"')
+        local nmiss = r(nmiss)
+        local nchk  = r(nchk)
+        forvalues i = 1/`nmiss' {
+            local miss`i' `"`r(miss`i')'"'
+        }
+    }
+
+    * ---- the columns datalib catalog has always had, then the rest ----------
+    tempfile out
+    capture frame drop dtlb_catrd
+    frame copy dtlb_catalog dtlb_catrd
+    capture frame drop dtlb_catalog
+    local cu = upper(trim(`"`country'"'))
+    frame dtlb_catrd {
+        quietly {
+            if (`"`cu'"'!="") keep if country==`"`cu'"'
+            gen byte master_version     = real(substr(version, 2, .))
+            gen byte adaptation_version = real(substr(aversion, 2, .))
+            gen collection = adaptation
+            gen strL _rest = substr(relpath, strpos(relpath, "/") + 1, .)
+            gen survey_folder  = upper(substr(_rest, 1, strpos(_rest, "/") - 1))
+            gen vintage_folder = upper(substr(_rest, strpos(_rest, "/") + 1, .))
+            rename path abspath
+            local _keep country year survey kind master_version            ///
+                adaptation_version collection survey_folder vintage_folder ///
+                relpath abspath has_yaml producer license modules
+            keep  `_keep'
+            order `_keep'
+            sort country year survey kind collection master_version adaptation_version
+            compress
+            label variable relpath "folder relative to the library root"
+            label variable abspath "folder on this machine"
+            save `"`out'"', replace
+        }
+    }
+    frame drop dtlb_catrd
+    quietly use `"`out'"', clear
+
+    * ---- where it came from (plan section 6.4) -------------------------------
+    local now = string(date("`c(current_date)'", "DMY"), "%tdCCYY-NN-DD") + ///
+        "T" + substr("`c(current_time)'", 1, 8)
+    char _dta[datalib_kind]          "catalog"
+    char _dta[datalib_walk_id]       `"`s_walk_id'"'
+    char _dta[datalib_created]       `"`s_created'"'
+    char _dta[datalib_host]          `"`s_host'"'
+    char _dta[datalib_library_id]    `"`s_library_id'"'
+    char _dta[datalib_library_name]  `"`s_library_name'"'
+    char _dta[datalib_recorded_root] `"`s_library_root'"'
+    char _dta[datalib_root_unc]      `"`s_library_root_unc'"'
+    char _dta[datalib_root_used]     `"`used'"'
+    char _dta[datalib_read_from]     `"`csv'"'
+    char _dta[datalib_read_at]       `"`now'"'
+
+    return scalar found     = 1
+    return scalar n         = _N
+    return scalar age_days  = `age'
+    return scalar reachable = ("`reach'"=="1")
+    return scalar nchk      = `nchk'
+    return scalar nmiss     = `nmiss'
+    forvalues i = 1/`nmiss' {
+        return local miss`i' `"`miss`i''"'
+    }
+    return local source        `"`src'"'
+    return local by            "`by'"
+    return local csv           `"`csv'"'
+    return local yml           `"`yml'"'
+    return local root          `"`used'"'
+    return local walk_id       `"`s_walk_id'"'
+    return local created       `"`s_created'"'
+    return local host          `"`s_host'"'
+    return local user          `"`s_user'"'
+    return local library_id    `"`s_library_id'"'
+    return local library_name  `"`s_library_name'"'
+    return local recorded_root `"`s_library_root'"'
+    return local root_unc      `"`s_library_root_unc'"'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_readidx : import a saved index, checked against its sidecar
+*===============================================================================
+* The pairing rule of the catalogue (_dtlb_catalog_readpair), for the index:
+* a sidecar of kind "index" beside the CSV, its bytes, rows and SHA-256 (when
+* recorded, and Stata has Python) matching, and its walk_id in every row.
+* Every index file is 2.2.0 or later, so a missing sidecar is a refusal, not
+* an older format. Leaves frame dtlb_idxrd with the rows in the types a walk
+* gives them. Returns r(ok), r(yml), r(why).
+*===============================================================================
+program define _dtlb_catalog_readidx, rclass
+    version 16
+    syntax , csv(string)
+    return scalar ok = 0
+    capture frame drop dtlb_idxrd
+    local yml = substr(`"`csv'"', 1, strlen(`"`csv'"') - 4) + ".yml"
+    return local yml `"`yml'"'
+    return local why ""
+    capture confirm file `"`csv'"'
+    if (_rc) {
+        return local why "the CSV is not there"
+        exit
+    }
+    capture confirm file `"`yml'"'
+    if (_rc) {
+        return local why "it has no sidecar beside it"
+        exit
+    }
+    _dtlb_catalog_sidecar, file(`"`yml'"')
+    local why ""
+    if (r(found)!=1)                   local why "the sidecar could not be read"
+    else if (`"`r(format)'"'!="1")     local why `"the sidecar is format `r(format)', and this reader knows format 1"'
+    else if (`"`r(kind)'"'!="index")   local why `"the sidecar describes a `r(kind)', not an index"'
+    if (`"`why'"'!="") {
+        return local why `"`why'"'
+        exit
+    }
+    local sw `"`r(walk_id)'"'
+    local sr = real(`"`r(file_rows)'"')
+    local sb = real(`"`r(file_bytes)'"')
+    local ss = lower(`"`r(file_sha256)'"')
+    capture quietly checksum `"`csv'"'
+    if (_rc) {
+        return local why "the CSV could not be read"
+        exit
+    }
+    if (r(filelen)!=`sb') {
+        return local why "the CSV is `r(filelen)' bytes, the sidecar says `sb'"
+        exit
+    }
+    if (`"`ss'"'!="") {
+        _dtlb_catalog_sha256, file(`"`csv'"')
+        if (`"`r(sha)'"'!="" & `"`r(sha)'"'!=`"`ss'"') {
+            return local why "the CSV's SHA-256 is not the one the sidecar records: it was changed after it was saved"
+            exit
+        }
+    }
+    frame create dtlb_idxrd
+    capture frame dtlb_idxrd: import delimited using `"`csv'"', ///
+        clear varnames(1) stringcols(_all) bindquote(strict)     ///
+        encoding("utf-8") case(preserve)
+    if (_rc) {
+        capture frame drop dtlb_idxrd
+        return local why "the CSV could not be read"
+        exit
+    }
+    local _cols walk_id relpath parent name ext depth is_dir bytes looks_grammar
+    capture frame dtlb_idxrd: confirm variable `_cols'
+    if (_rc) {
+        capture frame drop dtlb_idxrd
+        return local why "a column of the index is missing"
+        exit
+    }
+    frame dtlb_idxrd: quietly count
+    if (r(N)!=`sr') local why "the CSV has `r(N)' rows, the sidecar says `sr'"
+    else {
+        frame dtlb_idxrd: quietly count if walk_id != `"`sw'"'
+        if (r(N)>0) local why "`r(N)' rows carry another walk_id than the sidecar's `sw'"
+    }
+    if (`"`why'"'!="") {
+        capture frame drop dtlb_idxrd
+        return local why `"`why'"'
+        exit
+    }
+    * The types a walk gives them (datalib_index's postfile), so a read and a
+    * walk of the same tree are the same data.
+    capture frame dtlb_idxrd {
+        quietly {
+            keep `_cols'
+            destring depth is_dir bytes looks_grammar, replace
+            recast int    depth
+            recast byte   is_dir looks_grammar
+            recast double bytes
+        }
+    }
+    if (_rc) {
+        capture frame drop dtlb_idxrd
+        return local why "a column of the index that holds numbers does not"
+        exit
+    }
+    return scalar ok = 1
+end
+
+
+*===============================================================================
+* _dtlb_catalog_indexread : a saved index as the data in memory (2.2.0)
+*===============================================================================
+* Plan section 6.2, for -datalib, index use-. Finds the copies of this tree's
+* index -- index.csv, or index__<slug>.csv for path(), each also as .partial
+* -- beside the library and in this user's folder, and serves the newest
+* complete one; a partial only when no complete copy is there, and then said
+* to be one. A copy its sidecar refuses is passed over for the next. This
+* user's copy must still describe this tree (_dtlb_catalog_mirrorok, from
+* what its sidecar records). using() reads one named file and re-roots it as
+* _dtlb_catalog_read does.
+*
+* Then three rows are looked for under the root, abspath is added, and the
+* data in memory is replaced by the rows in the variables a walk gives. It
+* also says whether the library's catalogue has been scanned since the walk
+* (r(catalog_newer)): folders added since are in the one and not the other.
+*===============================================================================
+program define _dtlb_catalog_indexread, rclass
+    version 16
+    syntax , [root(string) path(string) using(string)]
+    return scalar found    = 0
+    return scalar noroot   = 0
+    return scalar nrefused = 0
+    return scalar complete_refused = 0
+    return scalar ndropped = 0
+
+    local _sk walk_id created host user datalib library_id library_name ///
+              library_root library_root_unc walk_path walk_complete      ///
+              walk_stopped_by walk_nodes walk_maxnodes walk_maxdepth walk_pattern
+    local nc 0
+    local libid  ""
+    local libunc ""
+    if (`"`using'"'!="") {
+        local u = subinstr(`"`using'"', "\", "/", .)
+        capture confirm file `"`u'"'
+        if (_rc) exit
+        local ++nc
+        local c`nc' `"`u'"'
+        local w`nc' "file"
+    }
+    else {
+        _dtlb_catalog_indexdirs, root(`"`root'"')
+        local idxlib `"`r(idxlib)'"'
+        local idxloc `"`r(idxloc)'"'
+        local locdir `"`r(locdir)'"'
+        local libid  `"`r(id)'"'
+        local libunc `"`r(unc)'"'
+        local base "index"
+        if (`"`path'"'!="") {
+            _dtlb_catalog_indexslug, path(`"`path'"')
+            local base `"index__`r(slug)'"'
+        }
+        foreach f in "`base'" "`base'.partial" {
+            local ++nc
+            local c`nc' `"`idxloc'/`f'.csv"'
+            local w`nc' "loc"
+            local ++nc
+            local c`nc' `"`idxlib'/`f'.csv"'
+            local w`nc' "lib"
+        }
+        * THIS USER'S COPY UNDER ANOTHER KEY. The key is the library's id when
+        * its marker can be read; a library that cannot be reached right now
+        * has no readable id, so the copy made under it is looked for in the
+        * other folders of this user's index, and still has to prove itself.
+        local _any 0
+        foreach f in "`base'" "`base'.partial" {
+            capture confirm file `"`idxloc'/`f'.yml"'
+            if (_rc==0) local _any 1
+        }
+        if (!`_any') {
+            * -capture-: before the first walk the folder is not there, and
+            * -dir- of a missing folder is an error, not an empty list.
+            local _subs ""
+            capture local _subs : dir `"`locdir'/index"' dirs "*"
+            foreach d of local _subs {
+                foreach f in "`base'" "`base'.partial" {
+                    local _cf `"`locdir'/index/`d'/`f'.csv"'
+                    if (`"`_cf'"'!=`"`idxloc'/`f'.csv"') {
+                        capture confirm file `"`_cf'"'
+                        if (_rc==0) {
+                            local ++nc
+                            local c`nc' `"`_cf'"'
+                            local w`nc' "loc"
+                            * a probe: most of these are other libraries'
+                            local p`nc' 1
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    * ---- newest complete first; on a tie, this user's copy -------------------
+    local left ""
+    forvalues i = 1/`nc' {
+        local k`i' ""
+        local _y = substr(`"`c`i''"', 1, strlen(`"`c`i''"') - 4) + ".yml"
+        capture confirm file `"`c`i''"'
+        local _hc = (_rc==0)
+        capture confirm file `"`_y'"'
+        if (`_hc' & _rc==0) {
+            _dtlb_catalog_sidecar, file(`"`_y'"')
+            local _cm = (`"`r(walk_complete)'"'=="true")
+            local k`i' `"`_cm'`r(created)'`=("`w`i''"!="lib")'"'
+            local left `left' `i'
+        }
+        else if (`_hc') {
+            * A CSV with no sidecar: offered, so that it is reported as refused
+            * rather than passed over in silence.
+            local k`i' "0"
+            local left `left' `i'
+        }
+    }
+    local order ""
+    while ("`left'"!="") {
+        local best ""
+        foreach i of local left {
+            if ("`best'"=="") local best `i'
+            else if (`"`k`i''"' > `"`k`best''"') local best `i'
+        }
+        local order `order' `best'
+        local left : list left - best
+    }
+
+    * REFUSED AND PASSED OVER ARE COUNTED, AND NAMED (review of #200). A copy
+    * its sidecar refuses is r(refused_*), whether or not another is served,
+    * and r(complete_refused) counts those that were complete walks, so a
+    * partial served after them is not said to be all there is. A copy of
+    * this user's, kept under this library's key, that describes another
+    * folder (_dtlb_catalog_mirrorok: a copy of the library, say) is
+    * r(dropped_*); it was passed over without a word before. The copies
+    * looked for under other keys, when this library's has none, are probes,
+    * nearly all of other libraries, and are passed over without a word.
+    _dtlb_catalog_rnorm _rn `"`root'"'
+    local got 0
+    local nref 0
+    local ncref 0
+    local ndrop 0
+    foreach i of local order {
+        _dtlb_catalog_readidx, csv(`"`c`i''"')
+        local _ok  = r(ok)
+        local _yml `"`r(yml)'"'
+        local _why `"`r(why)'"'
+        if (`_ok'!=1) {
+            local ++nref
+            local rf`nref' `"`c`i''"'
+            local ry`nref' `"`_yml'"'
+            local rw`nref' `"`_why'"'
+            if (substr(`"`k`i''"', 1, 1)=="1") local ++ncref
+            continue
+        }
+        _dtlb_catalog_sidecar, file(`"`_yml'"')
+        foreach k of local _sk {
+            local s_`k' `"`r(`k')'"'
+        }
+        if ("`w`i''"=="loc") {
+            _dtlb_catalog_mirrorok, rn(`"`_rn'"') id(`"`libid'"') unc(`"`libunc'"') ///
+                lroot(`"`s_library_root'"') lunc(`"`s_library_root_unc'"')        ///
+                lid(`"`s_library_id'"')
+            if (r(ok)!=1) {
+                if ("`p`i''"!="1") {
+                    local ++ndrop
+                    local df`ndrop' `"`c`i''"'
+                    if (`"`r(copyof)'"'!="") local dw`ndrop' `"it was walked under `r(copyof)', which carries this library's id: one of the two is a copy of the other"'
+                    else local dw`ndrop' `"it describes another folder, walked under `s_library_root'"'
+                }
+                capture frame drop dtlb_idxrd
+                continue
+            }
+        }
+        local got `i'
+        continue, break
+    }
+    return scalar nrefused = `nref'
+    forvalues j = 1/`nref' {
+        return local refused_csv`j' `"`rf`j''"'
+        return local refused_yml`j' `"`ry`j''"'
+        return local refused_why`j' `"`rw`j''"'
+    }
+    return scalar complete_refused = `ncref'
+    return scalar ndropped = `ndrop'
+    forvalues j = 1/`ndrop' {
+        return local dropped_csv`j' `"`df`j''"'
+        return local dropped_why`j' `"`dw`j''"'
+    }
+    if (`got'==0) exit
+
+    local csv `"`c`got''"'
+    local yml = substr(`"`csv'"', 1, strlen(`"`csv'"') - 4) + ".yml"
+    local src "`w`got''"
+    local used `"`root'"'
+    local by = cond("`src'"=="lib", "library", "mirror")
+    if ("`src'"=="file") {
+        _dtlb_catalog_reroot, host(`"`s_host'"') lroot(`"`s_library_root'"') ///
+            unc(`"`s_library_root_unc'"') id(`"`s_library_id'"')           ///
+            name(`"`s_library_name'"') given(`"`root'"')
+        if (r(ok)!=1) {
+            capture frame drop dtlb_idxrd
+            return scalar noroot = 1
+            return local host          `"`s_host'"'
+            return local recorded_root `"`s_library_root'"'
+            return local root_unc      `"`s_library_root_unc'"'
+            return local csv           `"`csv'"'
+            exit
+        }
+        local used `"`r(root)'"'
+        local by   "`r(by)'"
+    }
+    _dtlb_catalog_days `"`s_created'"'
+    local age = r(days)
+
+    * ---- three rows, looked for under this machine's root --------------------
+    local reach 0
+    if (`"`used'"'!="") {
+        mata: st_local("reach", strofreal(direxists(st_local("used"))))
+    }
+    local nmiss 0
+    local nchk  0
+    if ("`reach'"=="1") {
+        frame dtlb_idxrd: _dtlb_catalog_spot, root(`"`used'"') isdir(is_dir)
+        local nmiss = r(nmiss)
+        local nchk  = r(nchk)
+        forvalues i = 1/`nmiss' {
+            local miss`i' `"`r(miss`i')'"'
+        }
+    }
+
+    * ---- has the catalogue been scanned since the walk? ---------------------
+    local catst ""
+    local catnew 0
+    if (`"`used'"'!="") {
+        _dtlb_catalog_libkey, root(`"`used'"')
+        _dtlb_catalog_cachedirs, root(`"`used'"') key(`"`r(key)'"')
+        local _li `"`r(libinfo)'"'
+        local _lo `"`r(locinfo)'"'
+        foreach _f in "`_li'" "`_lo'" {
+            _dtlb_catalog_readstamp, file(`"`_f'"')
+            if (`"`r(stamp)'"' > `"`catst'"') local catst `"`r(stamp)'"'
+        }
+        if (`"`catst'"'!="" & `"`s_created'"'!="" & `"`catst'"' > `"`s_created'"') {
+            local catnew 1
+        }
+    }
+
+    * ---- into memory, in the variables a walk gives --------------------------
+    tempfile out
+    local _us = subinstr(`"`used'"', "\", "/", .)
+    while (substr(`"`_us'"', -1, 1)=="/" & strlen(`"`_us'"')>1) {
+        local _us = substr(`"`_us'"', 1, strlen(`"`_us'"')-1)
+    }
+    frame dtlb_idxrd {
+        quietly {
+            drop walk_id
+            gen strL abspath = `"`_us'"' + "/" + relpath
+            label variable relpath       "path relative to root"
+            label variable parent        "containing folder"
+            label variable name          "final component"
+            label variable ext           "extension, lowercased"
+            label variable depth         "1 = child of the starting node"
+            label variable is_dir        "1 folder, 0 file"
+            label variable bytes         "size in bytes (missing = not measured)"
+            label variable looks_grammar "name parses as CCC_YYYY_SURVEY"
+            label variable abspath       "path on this machine"
+            save `"`out'"', replace
+        }
+    }
+    frame drop dtlb_idxrd
+    quietly use `"`out'"', clear
+
+    local now = string(date("`c(current_date)'", "DMY"), "%tdCCYY-NN-DD") + ///
+        "T" + substr("`c(current_time)'", 1, 8)
+    local partial = (`"`s_walk_complete'"'!="true")
+    char _dta[datalib_kind]          "index"
+    char _dta[datalib_walk_id]       `"`s_walk_id'"'
+    char _dta[datalib_created]       `"`s_created'"'
+    char _dta[datalib_host]          `"`s_host'"'
+    char _dta[datalib_library_id]    `"`s_library_id'"'
+    char _dta[datalib_library_name]  `"`s_library_name'"'
+    char _dta[datalib_recorded_root] `"`s_library_root'"'
+    char _dta[datalib_root_unc]      `"`s_library_root_unc'"'
+    char _dta[datalib_root_used]     `"`used'"'
+    char _dta[datalib_walk_path]     `"`s_walk_path'"'
+    char _dta[datalib_complete]      `"`s_walk_complete'"'
+    char _dta[datalib_read_from]     `"`csv'"'
+    char _dta[datalib_read_at]       `"`now'"'
+
+    return scalar found         = 1
+    return scalar n             = _N
+    return scalar partial       = `partial'
+    return scalar age_days      = `age'
+    return scalar reachable     = ("`reach'"=="1")
+    return scalar nchk          = `nchk'
+    return scalar nmiss         = `nmiss'
+    return scalar catalog_newer = `catnew'
+    forvalues i = 1/`nmiss' {
+        return local miss`i' `"`miss`i''"'
+    }
+    return local catalog_stamp `"`catst'"'
+    return local source        "`src'"
+    return local by            "`by'"
+    return local csv           `"`csv'"'
+    return local yml           `"`yml'"'
+    return local root          `"`used'"'
+    return local walk_id       `"`s_walk_id'"'
+    return local created       `"`s_created'"'
+    return local host          `"`s_host'"'
+    return local user          `"`s_user'"'
+    return local library_id    `"`s_library_id'"'
+    return local library_name  `"`s_library_name'"'
+    return local recorded_root `"`s_library_root'"'
+    return local root_unc      `"`s_library_root_unc'"'
+    return local walk_path     `"`s_walk_path'"'
+    return local stopped_by    `"`s_walk_stopped_by'"'
+    return local nodes         `"`s_walk_nodes'"'
 end
 
 
@@ -2868,22 +5698,33 @@ program define _dtlb_catalog_registry, rclass
     version 16
 
     _dtlb_catalog_cachedirs, root("x")
-    local locdir `"`r(locdir)'"'
-    return local dir `"`locdir'"'
+    local locdir0 `"`r(locdir)'"'
+    local olddir  `"`r(olddir)'"'
+    return local dir    `"`locdir0'"'
+    return local olddir `"`olddir'"'
     return scalar n_libs  = 0
     return scalar n_files = 0
+    return scalar n_oldfiles = 0
 
     capture frame drop dtlb_registry
     frame create dtlb_registry str244 root str19 scanned_at long n_vintages ///
         str64 user str64 host str32 platform str16 dlversion
 
-    capture local logs : dir `"`locdir'"' files "*.scans.csv"
-    if (_rc) exit
-    capture local allf : dir `"`locdir'"' files "*"
-    local nf : list sizeof allf
-    return scalar n_files = `nf'
-
+    * TWO FOLDERS SINCE 2.2.0: the one in use, then the 2.1 folder, whose
+    * copies are still read until a save moves them. A library with a copy in
+    * both is listed once, from the folder in use, which is read first.
     local n 0
+    local nf 0
+    local seen "|"
+    foreach locdir in `"`locdir0'"' `"`olddir'"' {
+    if (`"`locdir'"'=="") continue
+    capture local logs : dir `"`locdir'"' files "*.scans.csv"
+    if (_rc) continue
+    capture local allf : dir `"`locdir'"' files "*"
+    local _nf : list sizeof allf
+    if (`"`locdir'"'==`"`locdir0'"') local nf = `_nf'
+    else return scalar n_oldfiles = `_nf'
+
     foreach f of local logs {
         tempname fh
         capture file open `fh' using `"`locdir'/`f'"', read text
@@ -3012,6 +5853,10 @@ program define _dtlb_catalog_registry, rclass
         }
         if (`"`vroot'"'=="" & `recovered') local vroot `"`rroot'"'
         if (`"`vroot'"'=="") continue
+        * By delimited substring, not -list in-: a root may hold spaces.
+        local _vk = lower(subinstr(`"`vroot'"', "\", "/", .))
+        if (strpos(`"`seen'"', `"|`_vk'|"')) continue
+        local seen `"`seen'|`_vk'|"'
 
         local ++n
         frame dtlb_registry {
@@ -3026,7 +5871,9 @@ program define _dtlb_catalog_registry, rclass
             replace dlversion  = `"`vver'"'   in `N'
         }
     }
+    }
     frame dtlb_registry: sort root
+    return scalar n_files = `nf'
     return scalar n_libs = `n'
 end
 
@@ -3045,22 +5892,38 @@ program define _dtlb_catalog_clearcache, rclass
 
     _dtlb_catalog_cachedirs, root("x")
     local locdir `"`r(locdir)'"'
+    local olddir `"`r(olddir)'"'
     return local  dir      `"`locdir'"'
+    return local  olddir   `"`olddir'"'
     return scalar n_erased = 0
 
-    capture local allf : dir `"`locdir'"' files "*"
-    if (_rc) exit
-
+    * Both folders since 2.2.0 -- the one in use and the 2.1 one -- and in each
+    * only the files directly inside it: a subfolder (the per-user index lives
+    * in <folder>/index/) is not this command's to remove.
     local n 0
-    foreach f of local allf {
-        capture erase `"`locdir'/`f'"'
-        if (_rc==0) local ++n
+    foreach _d in `"`locdir'"' `"`olddir'"' {
+        if (`"`_d'"'=="") continue
+        capture local allf : dir `"`_d'"' files "*"
+        if (_rc) continue
+        foreach f of local allf {
+            capture erase `"`_d'/`f'"'
+            if (_rc==0) local ++n
+        }
     }
+    * An edited catalog_cache: is read again on the next call.
+    global DTLB_CC_READ
     * The in-memory catalogue described one of the files just erased, so leaving
     * it loaded would answer from a cache the user asked to be rid of.
     capture frame drop dtlb_catalog
     global dtlb_list_root  ""
     global dtlb_list_stamp ""
     global dtlb_list_src   ""
+    * The network address of each drive letter is remembered for the session
+    * (_dtlb_catalog_unc). A drive remapped since is exactly what someone who
+    * clears the cache may be recovering from, so the memo goes with it
+    * (review of #191).
+    foreach _d in A B C D E F G H I J K L M N O P Q R S T U V W X Y Z {
+        global DTLB_UNC_`_d'
+    }
     return scalar n_erased = `n'
 end

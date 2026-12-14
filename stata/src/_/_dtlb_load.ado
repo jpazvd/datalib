@@ -2,7 +2,9 @@
 * _dtlb_load: Data Loading and Processing Utility (formerly _dlw)
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version: 2.1.0       Date: 2026-12-12
+*! Version: 2.2.1       Date: 2026-12-14  a vintage deposited without a module loads (#201)
+* Version: 2.2.0       Date: 2026-12-13  the _dlw alias is removed
+* Version: 2.1.0       Date: 2026-12-12
 * Description: 
 * This program is designed to facilitate the loading, processing, and 
 * merging of survey data modules across different countries and years. 
@@ -152,6 +154,11 @@ program define _dtlb_load, rclass
             local sort_household_hhmembers "svy_id household_id"
             local sort_adult_children "svy_id household_id line_number"
         }
+        * What the CALLER asked for, before a collection's default list fills
+        * module() in: the module-less vintage below (#201) is read only when
+        * nobody named a module, as in load.py and load_engine.R.
+        local _usermod `"`module'"'
+
         * Select all modules if none specified
         if ("`module'"=="") {
             local module "`allmodule'"
@@ -772,6 +779,40 @@ program define _dtlb_load, rclass
                 if (`"`nm'"'!="") local _ondisk `"`_ondisk' `nm'"'
             }
             local _ondisk = trim(`"`_ondisk'"')
+
+            * A VINTAGE DEPOSITED WITHOUT A MODULE (#201). -datalib put- with
+            * no module() writes <stem>.dta, which carries no module token, so
+            * _ondisk is empty and wantmod with it. That used to fall through
+            * to the legacy path, which loops over an empty module list: rc 0,
+            * nothing loaded, and the caller's data still in memory -- a
+            * do-file carried on with the wrong dataset and no error. With no
+            * module asked for and no <stem>_<module>.dta beside it, <stem>.dta
+            * IS the vintage's data, as in load.py and load_engine.R; and a
+            * vintage with neither is an error, never an empty success.
+            if (`"`_usermod'"'=="") & (`"`_ondisk'"'=="") {
+                capture confirm file "`vdir'/Data/Stata/`file'.dta"
+                if (_rc) {
+                    noisily di as err `"{p}No data for `file' available: `vdir'/Data/Stata holds neither `file'.dta nor any `file'_<module>.dta.{p_end}"'
+                    exit 601
+                }
+                * -clear- unconditionally, as the module path does
+                * (_dtlb_mergeplan): see the nomerge note below.
+                use "`vdir'/Data/Stata/`file'.dta", clear
+                capture confirm variable ctrycode, exact
+                if (_rc) gen ctrycode = "`ctry'"
+                capture confirm variable year, exact
+                if (_rc) gen year = `year'
+                char _dta[datalib_idno]       "`file'"
+                char _dta[datalib_source]     "`vdir'"
+                char _dta[datalib_loaded]     "`c(current_date)' `c(current_time)'"
+                char _dta[datalib_pkgversion] "`_dtlb_pkgver'"
+                return local mergeplan        ""
+                return local mergespec_source "none"
+                return local modules          ""
+                return local filename1        "`file'.dta"
+                return local data1            "`vdir'/Data/Stata/`file'.dta"
+                exit
+            }
 
             local _hasschema 0
             capture confirm file "`vdir'/datalib.yaml"

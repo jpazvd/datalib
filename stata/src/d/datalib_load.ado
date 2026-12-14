@@ -1,7 +1,8 @@
 *******************************************************
 * datalib_load: contract v1 loader — thin wrapper over _dtlb_load
 * Author: Joao Pedro Azevedo
-*! Version: 1.12.1      Date: <2026-08-14>
+*! Version: 2.2.0      Date: <2026-12-14>  comment: _dtlb_load accepts -master- now
+* Version: 1.12.1      Date: <2026-08-14>
 * Maps the shared datalib_* argument names onto the _dtlb_load engine:
 *   modules() -> module(), kind(master|adaptation), master_version() -> vm(),
 *   adaptation_version() -> va(), merge (default) / nomerge.
@@ -65,13 +66,16 @@ program define datalib_load, rclass
         if ("`root'"!="") global datalib "`root'"
 
         * kind(master) passes NOTHING, because master is what the engine does
-        * when told nothing -- and it REJECTS an explicit -master-:
+        * when told nothing. When this was written the engine REJECTED an
+        * explicit -master-:
         *
         *     _dtlb_load, country(XAA) year(2015) survey(XHS) master
         *     Option master not currently supported.                    rc 198
         *
-        * This wrapper sent exactly that, so kind(master) could never have
-        * worked. Nothing caught it because nothing exercised the master path:
+        * (_dtlb_load accepts -master- now, as "the master, or nothing": the
+        * adaptation fallback becomes an error. Passing nothing keeps that
+        * fallback for kind(master).) This wrapper sent exactly that, so
+        * kind(master) could never have worked. Nothing caught it because nothing exercised the master path:
         * the port probe checked that the command RESOLVED, not that it loaded,
         * and the kind-less default was adaptation, so the broken branch was
         * only reachable by asking for it explicitly. Measured 2026-08-14 and

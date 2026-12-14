@@ -238,3 +238,28 @@ def test_nowarning_drops_the_join_report_and_nothing_else(capsys) -> None:
     err = capsys.readouterr().err
     assert "joining modules" not in err
     assert "Loading the latest master vintage" in err
+
+
+# ------------------------------------------- a vintage deposited without a module
+
+
+def test_a_moduleless_vintage_loads_its_one_file(tmp_path) -> None:
+    # put() with no module writes <stem>.dta. This leg always read it; the
+    # R and Stata legs did not (#201), so all three now pin it (LD-10).
+    target = dl.put(pd.DataFrame({"hhid": [1, 2, 3, 4], "poor": [0, 1, 1, 0]}),
+                    country="XAA", year=2020, survey="XNM", root=tmp_path, ddi=False)
+    assert Path(target).name == "XAA_2020_XNM_v01_M.dta"
+    for kw in ({}, {"vm": 1}):
+        df = dl.get("XAA", 2020, "XNM", root=tmp_path, **kw)
+        assert len(df) == 4
+        assert {"hhid", "poor", "ctrycode", "year"} <= set(df.columns)
+        assert df.attrs["datalib"]["modules"] == ""
+
+
+def test_a_vintage_with_no_data_file_is_not_found(tmp_path) -> None:
+    # LD-11: an empty Data/Stata is an error in every leg, never an empty frame.
+    target = dl.put(pd.DataFrame({"hhid": [1, 2]}),
+                    country="XAA", year=2020, survey="XNM", root=tmp_path, ddi=False)
+    Path(target).unlink()
+    with pytest.raises(FileNotFoundInLibrary):
+        dl.get("XAA", 2020, "XNM", root=tmp_path)

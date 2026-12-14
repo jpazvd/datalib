@@ -1,20 +1,20 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.0.2}
-{cmd:help _adaptcheck}{right:Author: Joao Pedro Azevedo}
+{help datalib}{right:Version 2.2.0}
+{cmd:help _dtlb_adaptcheck}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2024-08-18}
 {hline}
 
 {title:Title}
 {p2colset 9 24 22 2}{...}
-{p2col :_adaptcheck}{hline 2}Datalib Adaptation Check Utility.{p_end}
+{p2col :_dtlb_adaptcheck}{hline 2}Datalib Adaptation Check Utility.{p_end}
 {p2colreset}{...}
 
 {title:Syntax}
-{p 6 16 2}{cmd:_adaptcheck}, {cmd:path(string)}{p_end}
+{p 6 16 2}{cmd:_dtlb_adaptcheck}, {cmd:path(string)}{p_end}
 
 {title:Description}
-{pstd}{cmd:_adaptcheck} is a utility that checks the availability of adaptation files in a specified directory (datalib). It verifies the presence of adaptation vintages and ensures that the selected adaptation matches the existing files or allows for the creation of a new adaptation version. This utility is essential for managing and verifying the consistency of adaptation data stored in a structured repository.{p_end}
+{pstd}{cmd:_dtlb_adaptcheck} is a utility that checks the availability of adaptation files in a specified directory (datalib). It verifies the presence of adaptation vintages and ensures that the selected adaptation matches the existing files or allows for the creation of a new adaptation version. This utility is essential for managing and verifying the consistency of adaptation data stored in a structured repository.{p_end}
 {pstd}The program identifies adaptation files, extracts their vintage numbers, and returns information about the available adaptations, the latest vintage available, and their numeric equivalents.{p_end}
 
 {title:Filename Patterns}
@@ -29,16 +29,16 @@
 
 {title:Examples}
 {p 6 16 2}Checks the availability of adaptation files for the 2012 PNADC survey in Brazil.{p_end}
-{p 8 12}{stata "_dtlb_adaptcheck , path(D:\datalib\BRA\BRA_2012_PNADC)" : _adaptcheck , path(D:\datalib\BRA\BRA_2012_PNADC)"}{p_end}
+{p 8 12}{stata "_dtlb_adaptcheck , path(D:\datalib\BRA\BRA_2012_PNADC)" : _dtlb_adaptcheck , path(D:\datalib\BRA\BRA_2012_PNADC)"}{p_end}
 
 {p 6 16 2}Checks the availability of adaptation files for the 2019 MICS survey in Bangladesh.{p_end}
-{p 8 12}{stata "_dtlb_adaptcheck , path(D:\datalib\BGD\BGD_2019_MICS)" : _adaptcheck , path(D:\datalib\BGD\BGD_2019_MICS)"}{p_end}
+{p 8 12}{stata "_dtlb_adaptcheck , path(D:\datalib\BGD\BGD_2019_MICS)" : _dtlb_adaptcheck , path(D:\datalib\BGD\BGD_2019_MICS)"}{p_end}
 
 {p 6 16 2}Checks the availability of adaptation files for the 2001 PNAD survey in Brazil.{p_end}
-{p 8 12}{stata "_dtlb_adaptcheck , path(D:\datalib\BRA\BRA_2001_PNAD)" : _adaptcheck , path(D:\datalib\BRA\BRA_2001_PNAD)"}{p_end}
+{p 8 12}{stata "_dtlb_adaptcheck , path(D:\datalib\BRA\BRA_2001_PNAD)" : _dtlb_adaptcheck , path(D:\datalib\BRA\BRA_2001_PNAD)"}{p_end}
 
 {title:Saved Results}
-{pstd}{cmd:_adaptcheck} saves the following in {cmd:r()}:{p_end}
+{pstd}{cmd:_dtlb_adaptcheck} saves the following in {cmd:r()}:{p_end}
 {synoptset 20 tabbed}
 {synopthdr:Results}
 {synoptline}

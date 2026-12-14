@@ -6,6 +6,467 @@ Commit hashes in the 2026-07-04 entry reference the mirror repo (jpazvd/datalib,
 
 Entries are version-headed from v1.1.0 onwards; the date-headed entries below it are kept as they were written.
 
+## v2.2.0 — 2026-12-14
+
+A library is identified by what it is, not by how one machine spells its path, and what was walked once is read back on any machine. Phases B to D of the index/catalogue portability plan, and phase E's readers, in Stata and Python. Python's scan and walk, R's catalogue functions and phase F come in 2.3.0.
+
+### Added
+
+- **An id in every library's marker (Stata).** `datalib makelib` writes an
+  `id:` line, a UUID, into `.datalib/marker` and keeps it on `replace`
+  (returned in `r(id)`). `datalib config, libraryid [root()]` gives an
+  existing library one, once: an id already there is reported and never
+  replaced, a plain folder is refused (rc 459), and a library the user cannot
+  write to is refused (rc 603) with the line to add printed for someone who
+  can. The id is drawn from Python's `uuid4` where Stata has Python, else
+  from Mata, and neither moves the caller's random-number state. On the Mata
+  path each quarter of the id comes from its own 31-bit hash of the source
+  (time, machine, user, folders, the Stata process, a session counter), so
+  two different sources collide only if all four hashes do; it is not a
+  secret. The counter fixes a repeat found in review: two ids drawn in one
+  second inside one session had the same source, and so the same id.
+- **`datalib config, libraryid new` (Stata).** Copying a library folder
+  copies its id, so a copy that is to be a library of its own shares the
+  original's cache. `new` replaces the id in the copy's marker, keeps its
+  other lines, and returns the old one in `r(oldid)`. Run on the copy only:
+  every cache keyed by the old id is orphaned and rebuilt by the next scan.
+- **`root_unc` is filled (Stata).** For a root on a mapped drive, from the
+  `zDrive`/`zDriveUNC` pair when it names that drive, else from Windows
+  (`WNetGetConnectionW` through Stata's Python: 0.25 s once per session, then
+  0.017 s, measured; `net use` took 1.4 s and is not used). A network path is
+  its own address. `scans.csv` gains `library_id`.
+
+- **Each catalogue has a sidecar (Stata).** A scan writes `catalog.yml`
+  beside `catalog.csv`, and `<key>.yml` beside the per-user copy: the walk
+  that wrote the CSV (`walk_id`), when, the machine, user, platform and
+  version, the library's id, root and network address, and the file's name,
+  rows, bytes and columns (SHA-256 too where Stata has Python). Every string
+  is quoted, so a version or a host never comes back as a number.
+  `_dtlb_catalog, sidecar path()` reads one into `r()`.
+- **The index is saved beside the library and per user (Stata).** A walk
+  by `datalib, index` can take hours, and its result used to live only in
+  memory unless `saving()` was given. It is now saved as the catalogue is:
+  `<root>/.datalib/index/index.csv` when the tree is a library, and a
+  per-user copy in an `index/` subfolder of the per-user catalogue folder,
+  each with a sidecar (`kind: "index"`, and a `walk:` section with the path,
+  limits, counts, seconds and what stopped it), every row carrying the
+  walk's `walk_id`, and a row in the `scans.csv` beside it with the columns
+  of plan section 4.4. Each file is written, read back, then put in place.
+  A subtree is `index__<slug>.csv`, named by its path. A walk that did not
+  cover its tree (stopped by `maxnodes()` or Break, or narrowed by
+  `pattern()` or `maxdepth()`) is `index.partial.csv`, recorded as not
+  complete in its sidecar and history, and never replaces a complete index;
+  the next complete walk removes it once its own copy is in place, even if
+  its history row cannot be written. A tree that is not a
+  library is never written into: the per-user copy is kept and the note says
+  why. The command says where each copy went, and why one did not, worded by
+  the step that failed. `saving()` with a `.csv` name writes the CSV and its
+  sidecar there; an existing `.csv` or `.yml` without `replace` (602), or a
+  write that fails, is the command's error, as for a `.dta`, and the index
+  stays in memory. Any other name still saves a `.dta`. New results:
+  `r(walk_id)`, `r(libcsv)`, `r(loccsv)`, `r(saved_lib)`, `r(saved_local)`,
+  `r(partial)`, `r(save_rc)`. `_dtlb_catalog, indexsave` and `indexlast`
+  are the internals.
+- **Progress on a clock, with an estimate (Stata).** The walk opens with the
+  seconds per folder of the last walk of the same path of at least 25
+  folders (this computer's history, else the library's; else 0.35 s), and the
+  time the `maxnodes()` cap implies. Every 60 seconds it prints the time so
+  far, the folders, files and queue, the measured rate, and a range for the
+  rest: at least the folders already queued, at most the cap. Break stops the
+  walk and what was walked is saved as a partial index; the command then ends
+  with r(1).
+- **`datalib, index use` reads the saved index back (Stata).** No walk: of
+  the copies of the walk of `path()`, beside the library and per user, it
+  reads the newest complete one whose sidecar describes it (rows, bytes,
+  `walk_id` and, where Stata has Python, the SHA-256), and a partial one only
+  when no complete walk can be read, labelled PARTIAL with what stopped it
+  and the command that makes a complete one. A refused copy is passed over
+  and named, also when another copy is read, and a partial read after a
+  refused complete walk does not say that none is saved (all refused:
+  r(459)). A copy of this user's, kept under this library's key, that
+  describes another folder (a copy of the library) is passed over and named.
+  With nothing saved it stops with r(601) and names the
+  walk, as `datalib, index library(...)`. It says when the library's
+  catalogue was scanned after the walk. `using()` reads an index saved
+  anywhere, and cannot be combined with `path()` (r(198)). `datalib_index,
+  use` is the same command underneath.
+- **A catalogue or index from another machine is re-rooted (Stata).**
+  `datalib catalog, clear using(file.csv)` and `datalib, index use
+  using(file.csv)` read a copy made elsewhere and find the library here:
+  first `root()`, when it holds a library with the same id (or, for a copy
+  with no id, the same network address), or the copy records neither; else,
+  on the machine that made it, the root it records; else the id (or, with no
+  id, the network address) of `$datalib` or `DATALIB_ROOT`; else an entry of
+  the `libraries:` block that has the copy's library name or holds its id;
+  else the network address it records. A folder found by its recorded root,
+  a name or the address is taken only when the copy records no id or the
+  folder's marker holds the same id. When none places it: r(601), naming the
+  machine, root and address. The first, middle and last row are looked for under the root
+  found; a miss is a warning. The data in memory carry `char
+  _dta[datalib_*]`: the walk, when, the machine, the library's id and name,
+  the recorded root and address, the root used, the file read and when.
+- **`library.name` in the sidecars (Stata).** The catalogue's and the
+  index's sidecars record the alias the user's `libraries:` block gives the
+  root (matched by path), or leave it empty.
+- **`datalib.catalog()` and `datalib.index(use=True)` read the saved copies
+  (Python).** The Python leg of `datalib catalog` and `datalib, index use`,
+  ported routine by routine from the Stata reader (`python/datalib/saved.py`):
+  the copy beside the library, else this user's own (found under the same
+  name the Stata leg gives it, and proved the same way), else a file named by
+  `using=`, re-rooted by the same five rules (`root=` first, and a folder
+  taken only when its marker holds the copy's id). The same columns and
+  order, `abspath`, the same refusals (`IntegrityError`, Stata's r(459)) --
+  rows, bytes, `walk_id` and the SHA-256 -- and stops (`NotFoundError`,
+  r(601)), the same receipt on stderr, naming the saved index copies it
+  passed over, and `df.attrs["datalib"]` in place of the `_dta` chars and
+  `r()`. `using=` with a subtree is refused (`InvalidArgumentError`, r(198)).
+  The root used when none is given is `resolve_root()`'s, `DATALIB_ROOT` then
+  the configuration file, where Stata's is `${datalib}` then `DATALIB_ROOT`
+  (`${datalib}` only for `datalib, index use`); the divergence register
+  records both (P10, P11). Reading only:
+  `refresh=True`, and `datalib.index()` without `use`, raise
+  `InvalidArgumentError` naming the Stata command, until the Python scan and
+  walk land. `datalib.catalog` is now the function, as `datalib.config` is;
+  `from datalib.catalog import ...` still reaches the module.
+
+### Changed
+
+- **`datalib catalog, clear` reads the saved catalogue; it no longer scans
+  (Stata).** Before 2.2.0 it walked the library on every call, which on L:
+  took minutes. It now reads the copy saved beside the library, or this
+  user's copy when the library is out of reach, says which and how old, and
+  never starts a scan: with no saved copy it stops with r(601) and names
+  `datalib catalog, clear refresh`, which scans, saves and reads. A copy its
+  sidecar does not describe -- rows, bytes, `walk_id` or, where Stata has
+  Python, the SHA-256 -- is refused, r(459). The columns it always had
+  come first, unchanged (`country year survey kind master_version
+  adaptation_version collection survey_folder vintage_folder`), followed by
+  `relpath`, `abspath`, `has_yaml`, `producer`, `license` and `modules`. The
+  rows are now those of the catalogue scan (the rules `datalib list` uses),
+  so a vintage folder the old walk listed and the scan does not is no longer
+  a row. New results: `r(source)`, `r(age_days)`, `r(root)`, `r(by)`,
+  `r(walk_id)`, `r(created)`, `r(host)`, `r(library_id)`, `r(library_name)`.
+
+- **The per-user catalogue copies moved to `~/.datalib/catalog_cache`, and
+  you choose the folder.** They used to go to `~/.config/datalib_cache`,
+  which holds configuration; they are state, and test runs had left hundreds
+  of them there (670 of 924 files on the maintainer's machine). In order: the
+  session global `$datalib_catalog_cache`; else `catalog_cache:` in your block
+  of `datalib_config.yml`; else `~/.datalib/catalog_cache`, beside the
+  registry cache. `DATALIB_CONFIG_DIR` now moves the configuration files only.
+  Copies in the old folder are still read and listed, each moves to the new
+  one the next time its library is saved, and `datalib config, clearcache`
+  empties both. `datalib config, list` shows the folder and which setting
+  chose it; `_dtlb_catalog, cachedir` returns it. The warning for a copy that
+  could not be written now names `catalog_cache:` and the global instead of
+  the environment variable. The QA gate points the global (and the old
+  folder, through a test hook) at its scratch folder, so a test run no longer
+  writes to, moves out of or clears the operator's own cache.
+- **The per-user catalogue cache is keyed by the library.** Named by the id,
+  else by the network address, else by the root as before, so every spelling
+  of one library shares one cache. The cache is served when its log names
+  this library's id, network address or root. A cache named by the root
+  before 2.2.0 is read until the next scan, which carries its history into
+  the keyed one and removes it. When the id cannot be read because the
+  library is out of reach, the cache is found by the root its log names.
+- **An id alone proves less than a root or an address.** Because a copied
+  folder carries the original's id, a cache whose log names this id but
+  another root is not served while that other root is still a library; the
+  caller rescans. Served under another root by id or address, the source says
+  so: `r(source)` reads `local mirror (scanned as <root>)` and `datalib list`
+  prints the root. A scan that finds the cache held by another folder with the
+  same id says so, with the `libraryid new` line (`r(shared_with)`, passed to
+  `savenote` by `datalib` and `datalib list`).
+- **A catalogue is written, read back, then put in place.** Each file goes
+  to a temporary name beside its target, is read back (bytes and checksum),
+  and only then replaces the old one, the CSV before its sidecar. A copy
+  that does not read back, or cannot be read back, is removed and the old
+  file is left as it was; the scan says so (`r(693)`), and still writes the
+  per-user copy. The note is worded from the step that failed
+  (`r(lib_step)`, `r(loc_step)`), because a CSV that fails to verify after
+  it was put in place, or a sidecar that could not replace the old one, has
+  already changed the library. Replacing and removing files on a network
+  share is retried on rc 603/608, which the NAS returns for a moment after a
+  write (measured), and a scan log row that could not be written is now a
+  failed save rather than a silent one. The warning about the reader's own
+  copy is worded from its step as well: a copy put in place that did not
+  verify is no longer reported as one that "could not be written", and with
+  the library's copy saved it says that copy is read next, not that the next
+  call scans again.
+- **A per-user copy newer than the library's is served.** When a scan cannot
+  write the library's copy (a share the user may only read) but writes the
+  user's own, the user's log records the stamp the library's log carried
+  then, in a new last column of `scans.csv`, `replaces`. While the library
+  still carries that stamp, the user's copy -- the newer scan -- is served,
+  as `local mirror (newer than the library copy)`; it used to be the
+  library's older copy, while the scan's note said the new one was in use.
+  Once anyone rescans the library, its stamp moves on and its copy is served
+  again. A stamp is compared with a stamp, never with a clock, so machines in
+  different time zones agree.
+- **A catalogue its sidecar does not describe is refused.** Other bytes,
+  other rows, or a row with another `walk_id`, or a sidecar that cannot be
+  read, is not format 1 or is not a catalogue's. The other copy is then
+  tried: a refused library copy falls back to the reader's own, served as
+  `local mirror (library copy refused)` -- a release before 2.2.0 that
+  rescans a library rewrites the CSV but not the sidecar, and without this a
+  user who cannot write to the library would rescan on every call -- and a
+  refused per-user copy to the library's, as `library (local mirror
+  refused)`. When both are refused, `load` returns `r(refused_csv)`,
+  `r(refused_yml)` and `r(refused_why)`, and `datalib list` names both files
+  and scans again. A CSV with no sidecar (2.1.2 and earlier) is read as
+  before.
+- **`datalib config, clearcache` forgets each drive's network address**, so a
+  drive remapped during the session is looked up again.
+- **`datalib, index` prints progress on a clock** (every 60 seconds) instead of
+  every 25 folders, which on a network share was a line every nine seconds and
+  said nothing about how long was left.
+- **Written by Stata only, for now.** The id, `libraryid`, the keyed
+  cache and the saved index are written by the Stata client. Python reads the
+  saved catalogue and index (above) and writes neither yet. R still names its
+  caches by the root and leaves `root_unc` and `library_id` empty, and reads
+  the shared catalogue as before. Python's scan and walk, and R's catalogue
+  functions, come in 2.3.0.
+- **The error taxonomy says which R and Python classes exist.**
+  `config/error_taxonomy.csv` named an R class and a Python exception for
+  five conditions that neither leg raises: a failed conformance check, data
+  that would be lost, a target that exists, a file that cannot be read, and a
+  remote source that cannot be reached. Stata exits with these codes; in R
+  and Python these conditions end in a generic error. A new column,
+  `r_py_status`, says `planned` for those five and `raised` for the rest.
+  The classes come in 2.3.0.
+
+### Removed
+
+- **The six deprecated aliases: `_dlw`, `_mkdir`, `_vcheck`, `_svycheck`,
+  `_ctrycheck` and `_adaptcheck`.** Each forwarded to its `_dtlb_` name
+  (`_dtlb_load`, `_dtlb_mkdir`, `_dtlb_vcheck`, ...) with a once-per-session
+  notice that said it would be removed in v2.0. Nothing in the package, its
+  tests or the R and Python legs called them, and no do-file or ado-file in
+  the other repositories on the maintainer's machine does either. A do-file
+  that still calls one now stops with "command not found"; use the
+  `_dtlb_` name, or the verb (`datalib load`). This frees six of the 100 files
+  `net install` accepts (the package is now 94), for the commands phases C-F
+  of the index/catalogue plan add. The help pages of `_dtlb_adaptcheck`,
+  `_dtlb_ctrycheck`, `_dtlb_svycheck`, `_dtlb_vcheck` and `_dtlb_mkdir` now
+  use those names in their titles, syntax and examples, where they still used
+  the old ones; `datalib_explorer` and `datalib_api` point at `_dtlb_load`.
+  `_dtlb_ctrycheck`'s help had shipped an editing note in place of its syntax
+  line; it now shows the syntax.
+- **`_dtlb_show` as a command of its own.** The list/grid/matrix renderer is
+  now a subprogram of `datalib_browse.ado`, its only caller, and its help page
+  is gone. `datalib browse` draws exactly what it drew before. A do-file that
+  called `_dtlb_show` directly now stops with "command not found"; nothing in
+  the package, its tests or the other repositories on the maintainer's machine
+  did.
+- **`_dl_demo`, `_dl_require_stage` and `__dtlb_rmdir` as files of their
+  own.** The first two are now subprograms of `datalib_root.ado`, and
+  `__dtlb_rmdir` of `ibge.ado` (3.0.6); each had one caller in the package.
+  `datalib root` and `ibge` behave as before. `qa/verify_install.do` no
+  longer expects the two `_dl_` files to ship, and `qa/test_loaddefaults.do`
+  removes its test folders with Python's `shutil` instead of `__dtlb_rmdir`.
+  The package is now 89 files.
+
+### Fixed
+
+- **A vintage deposited without a module loads (Stata, R; #201).** `put`
+  with no `module` writes `<stem>.dta`. Python's `get` read it; R's reported
+  "holds no module files" for what its own `put` had just written; and
+  Stata's returned rc 0 having loaded nothing, the caller's data still in
+  memory, so a do-file carried on with the wrong dataset. With no module asked
+  for and no `<stem>_<module>.dta` beside it, all three now load `<stem>.dta`
+  with the `ctrycode`/`year` columns and the provenance stamp, `r(modules)`
+  empty; a vintage holding neither is error 601 in all three, never an empty
+  success. `_dtlb_load` 2.2.1.
+- **A root that starts with `/` is absolute (Stata, Python).** Only a drive
+  letter or `//` counted, so on macOS and Linux every root
+  (`/Volumes/datalib`, `/srv/datalib`) was put under the working directory,
+  and the catalogue beside the library and the per-user copy were looked for,
+  and written, under `<pwd>//Volumes/...`. In the Stata client since 2.0.0,
+  and in the Python reader as ported; found by the Python leg's tests on
+  Linux.
+- **A sidecar string holding `$name` is written as it came in (Stata).** The
+  quoting step expanded a global's name in a value on its second and third
+  lines. A library path holding `$name` still stops datalib before the
+  sidecar is written (measured); a `$` followed by a separator, as in an admin
+  share (`\\server\d$\lib`), is not expanded by Stata.
+
+- **The help says what the code does (Stata).** In `datalib.sthlp` (2.2.3),
+  `datalib_api.sthlp` (2.2.2), `datalib_create.sthlp`, `datalib_clone.sthlp`
+  and `datalib.pkg`:
+  - `datalib load` is master-first, as bare `datalib` with a full spec is;
+    `collection()` or `kind(adaptation)` asks for an adaptation, and
+    `datalib resolve` defaults to the HLT one. The help, comments in
+    `datalib.ado` and `datalib_load.ado`, and divergence register row 6 said
+    `load` defaulted to HLT.
+  - Divergence register row 2 said a partial specification errors 198; it
+    has searched since 2026-08-15.
+  - The front door loads only with all of `country()`, `year()` and
+    `survey()`; with fewer it searches, and `nav` opens the navigator.
+  - The root: `datalib root` runs every stage; the `datalib_*` commands read
+    `root()` (or `library()`), then `${datalib}`, then `DATALIB_ROOT`, and
+    not the configuration files. The front door fills `${datalib}` from the
+    user's file first when the global is empty, so there the file comes
+    before `DATALIB_ROOT`.
+  - `browse` is marked deprecated (use `list`), with its real options and
+    returns.
+  - No demo library ships: "the bundled demo" now reads "a demo library you
+    have built".
+  - The layout. From `year()` on, `datalib.sthlp`'s Options table printed as
+    raw markup: the `country()` entry had lost its `{p_end}` and an editing
+    note had been pasted in after it (since 049e6ac, 7 Sep; in v2.0.0 to
+    v2.1.2). The first Description paragraph and the Also-see blocks did not
+    close cleanly, a braced folder list in `datalib_api.sthlp` and a bold
+    phrase split over two lines in `datalib_create.sthlp` printed their markup.
+    Rendered with `translate, translator(smcl2txt)`, dev's `datalib.sthlp`
+    leaves 241 markup tokens in the text; the five help files here leave none.
+  - Gone: references to files that do not exist (`config/grammar.md`,
+    `tests/DIVERGENCES.md`, `paper/`), a help link to a private program
+    (`_dl_islib`), `datalib_create`'s duplicated syntax block, a manifest
+    path on one machine in `datalib_clone`'s example, and `datalib.pkg`'s
+    claim that a YAML parser ships (the yaml package is optional).
+- **The demo library in a working clone is found (Stata).** `_dl_demo`
+  looked in `<repo>/stata/examples/demo_library`, where nothing is built,
+  and not in `<repo>/examples/demo_library`, the folder its help names. Run
+  on two copies of the code, each with a library there: the old code found
+  none, the new one found it. `datalib_root` 2.2.1.
+- **R's configuration errors carry the classes the taxonomy declares.** No
+  library root (`datalib_error_root_unset`) lacked `datalib_error_input`,
+  and it, a missing configuration file and a missing user block all lacked
+  `datalib_error`, which `utils-errors.R` gives every datalib condition. A
+  handler written against either general class missed them. All three are now
+  built by `dl_stop`, as the others are, and carry the taxonomy's Stata code
+  (198, 601, 459) as `stata_rc`.
+
+### Tests
+
+- TEST 16c (CATALOG): makelib writes an id and `replace` keeps it; the RNG
+  state is unchanged on both paths; `libraryid` writes once, keeps the
+  marker's other lines, refuses an unwritable library with the line to add
+  and a plain folder; two Mata ids for one folder in one second differ; a
+  copy of a folder sharing its id is not served the original's cache, is
+  warned about, and gets its own id with `libraryid new`; a moved library
+  is served by its id, its source naming the old root; with the id out of
+  reach the cache is found by its log; with no id
+  the network address keys the cache and is logged. TESTS 14, 15b and 16b
+  expect the `library_id` column.
+- TEST 12h (CATALOG): the cache folder comes from the session global, else
+  `catalog_cache:` in the user's block (an alias of that name under
+  `libraries:` does not count), else `~/.datalib/catalog_cache`; a copy left
+  in the 2.1 folder is listed and moved by the next save; clearcache empties
+  both folders and leaves subfolders alone. TEST 12e expects the warning to
+  name `catalog_cache`.
+- TEST 17 (CATALOG): a complete walk writes `index.csv` beside the library
+  and per user, each described by its sidecar, every row carrying the walk;
+  the history names the walk, the library and the file, newest first; a
+  `maxnodes()` walk is `index.partial.csv` and leaves the complete index
+  byte for byte, and opens with an estimate; Break (`$DTLB_TEST_BREAKAT`)
+  saves a partial and returns 1, and the next estimate skips it; a complete
+  walk removes the partial; a subtree is `index__<slug>.csv`; a library copy
+  that does not read back (`$DTLB_TEST_NOREAD`) is not put in place while the
+  per-user copy is saved; a plain folder is never written into; progress
+  lines appear on the clock (`$DTLB_INDEX_TICK`); `saving()` writes a `.csv`
+  with its sidecar, and an existing `.csv` or `.yml` without `replace` is
+  error 602 and left as it was, a write that fails is an error, and a `.dta`
+  is still written; a library the index cannot be written beside (a file where its
+  `index/` folder must be) keeps the per-user copy and says so; a walk narrowed
+  by `maxdepth()` or `pattern()` is recorded as not complete in its sidecar
+  and history; a complete pair removes the partial even when its history
+  cannot be written; a per-user copy that does not verify is said as such.
+  Each new check was run against the code without its fix and failed. DSP-6, which
+  indexes the committed fixture, removes what its walk saves there, and
+  `test_dispatch.do` keeps its per-user copies in the run's scratch;
+  `.gitignore` ignores `**/.datalib/index/`.
+- TEST 18 (CATALOG): with nothing saved `datalib catalog` stops with r(601),
+  names the scan and keeps the data; `refresh` scans, saves and reads with
+  the contract columns first; a read leaves `scans.csv` as it was and
+  `country()` keeps one country; a catalogue made on HOST-A under `X:/lib`
+  (the new committed fixture `qa/fixtures/portable/`, made by
+  `make_portable.py`) is re-rooted by its id row for row, then by each of
+  the five rules in turn: `root()` before the root the copy records (a copy
+  of the library elsewhere is read there); a recorded root, a name or an
+  address whose marker holds another id, or a name whose marker holds none,
+  is passed over; a copy nothing places stops with r(601) naming host, root
+  and address. A CSV its sidecar does not describe is refused (r(459))
+  naming both files, and an edit that keeps the length by its SHA-256
+  (catalogue and index), which without Python reads as before; a missing
+  vintage is a warning; a library out of reach is served from the user's
+  copy and says so; `library.name` comes from the `libraries:` block;
+  `datalib, index use` and `datalib_index, use` with nothing saved name the
+  walk as `datalib, index library(...)`, and after one read its rows back;
+  `using()` with `path()` is r(198); a complete index beats a newer partial,
+  a damaged copy is passed over and named while another is read, and with
+  every complete copy damaged the partial is read, labelled, and not said to
+  be all that is saved; an index older than the last catalogue scan says
+  so; an index from HOST-A is re-rooted by its id; this user's copy of a
+  folder that shares the library's id is passed over and named.
+  `$DTLB_TEST_CFGFILE` points the configuration at the run's scratch, so the
+  gate never reads the user's own `libraries:` block.
+- `python/tests/test_saved.py`: TEST 18 for the Python reader, case by case,
+  on copies of the portable fixture with the saved files a scan or walk
+  leaves put in place; plus both fallbacks between a refused library copy
+  and this user's, a per-user copy proved by id (and refused when the root it
+  records is a copy of the library, checked where the loader finds it), an
+  older catalogue with absolute paths, and a subtree index found by its slug.
+  The cases added with #200's fixes: an edit that keeps the length refused by
+  its SHA-256, in a catalogue and an index; `root=` tried first, and a
+  recorded root, a named library or an address holding another id (or none)
+  passed over; a per-user copy newer than the library's served while the
+  library holds the scan it replaced; a refused complete walk named while a
+  partial one is served; this user's index walked under a copy of the
+  library named, and other libraries' copies passed over without a word;
+  `using=` with a subtree refused; a non-numeric year kept as text; a folder
+  named `My datalib` taken as a library, as Stata's last word takes it. The
+  per-user file names and index slugs are pinned to the values the Stata leg
+  gives for the same roots and keys, including a POSIX root, a root with
+  non-ASCII letters and one past 60 characters. Each fix was undone in turn
+  in a copy of the package, and a test failed on every one (23 of 23).
+- Each gate run builds its scratch trees in a folder of its own,
+  `dlqa_<session>_<seconds>` under Stata's temp directory, and removes it at
+  the end; `verify_install.ps1` uses `datalib_verify_run_<pid>`. Two gates
+  running at once on one machine used to share `dltest12` and the other
+  fixed names and fail each other with rc 603. Nothing shipped changes.
+- `scripts/verify_r.R` names each R test that fails or errors: one
+  `FAIL`/`ERROR <file>: <test>: <message>` line per expectation, before the
+  `FAILED=… PASSED=…` tally, which stays the last line in the same form for
+  the workflow and `scripts/verify.ps1`. The silent reporter printed only the
+  counts, so a test that failed on one CI run and passed on the next could
+  not be traced from the log. Nothing shipped changes.
+- LD-10/LD-11 (LOADDEF), with the same two cases in `R/tests/testthat/test-load.R`
+  and `python/tests/test_load_parity.py`: a vintage `put` without a module
+  loads its one file, with or without `vm(1)`, replacing the data in memory;
+  one with no data file is error 601. On the 2.2.0 loader, LD-10 and LD-11
+  fail in Stata and LD-10 in R.
+- TEST 16d (CATALOG): a sidecar value holding `$name` or a quote is written
+  as it came in; `/srv/lib` is an absolute root and a relative one is put
+  under the working directory; a per-user copy that does not verify is said
+  as such and the library's copy is read next; a per-user copy newer than
+  the library's is served while the library holds the scan it replaced, and
+  the library's again once it is rescanned. The failure hooks of (g) and (h)
+  name the library's CSV, not `/.datalib/`, which the per-user folder's path
+  holds too, and (k) checks that both files are named. Each new check was
+  run against the code without its fix and failed. TESTS 14 and 15b expect
+  the `replaces` column.
+- `python/tests/test_saved.py`: a sidecar whose hash is in upper case still
+  matches, as Stata's compare ignores case too; with the case fold removed the
+  test fails (review of #206).
+- `R/tests/testthat/test-config-resolution.R`: CFG-08 checks the no-root
+  error's whole class vector and its `stata_rc`; the missing-file and
+  missing-block errors carry `datalib_error`.
+- `python/tests/test_verbs.py` and `R/tests/testthat/test-verbs.R`: the
+  front-door tests compared the load time too, which is to the second, so two
+  loads that straddled a second failed them (#208's Python 3.12 run on
+  Windows). They now check that both loads are stamped and compare the rest.
+  With a 1.1-second pause between the loads, the old compare failed in both
+  languages and the new one held.
+- `python/tests/test_error_taxonomy.py`: a row marked `raised` names an R
+  class and a Python exception that are built, and one marked `planned` names
+  none that is. Marking a `planned` row `raised` fails it, and so does the
+  reverse.
+- Divergence register P12: the order in which this user's copies under other
+  keys are looked at (Stata: the file system's; Python: sorted, ignoring
+  case). It decides only between copies that tie on everything the reader
+  ranks by (review of #206).
+
 ## v2.1.2 — 2026-12-13
 
 The saved catalogue no longer records the scanner's drive letter, so every machine that reaches a shared library reads its catalogue, whatever it calls the drive.
