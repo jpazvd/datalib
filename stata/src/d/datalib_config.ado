@@ -2,7 +2,8 @@
 * datalib_config: read the operator's datalib configuration
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.2.1 13Dec2026  list: the catalogue cache folder and which setting chose it
+*! v2.2.2 14Dec2026  list: datalib's own folder (~/.datalib) is named, and a folder not made yet is marked (#214)
+* v2.2.1 13Dec2026  list: the catalogue cache folder and which setting chose it
 * v2.2.0 13Dec2026  libraryid: give an existing library its id
 * v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.15.5  2026-11-22  the scratch-library note agrees in number: "1 ... is", "n ... are"
@@ -673,7 +674,23 @@ program define _dtlb_config_list, rclass
     di as text ""
     di as text "  catalogue cache"
     di as text "  {hline `W'}"
-    di as text "  local        " `"`ndir'"'
+    * DATALIB'S OWN FOLDER (2.2.1, #214), named because a missing one was
+    * invisible: 2.2.0 never made it, so on a fresh machine the per-user copy
+    * was never kept, and nothing on this screen said why. A folder not made
+    * yet is said to be so; the next scan makes it.
+    local _hm ""
+    capture __dtlb_userhome
+    if (_rc==0) local _hm = subinstr(`"`r(datalib_home)'"', "\", "/", .)
+    if (`"`_hm'"'!="") {
+        mata: st_local("_hmx", strofreal(direxists(st_local("_hm"))))
+        if (`_hmx') di as text "  home         " `"`_hm'"'
+        else        di as text "  home         " `"`_hm'"' as text "   (not made yet: the next scan makes it)"
+        di as text "               datalib's own folder on this machine: your catalogue copies (by default),"
+        di as text "               the registry cache, the audit log and the offline-volume memo"
+    }
+    mata: st_local("_ndx", strofreal(direxists(st_local("ndir"))))
+    if (`_ndx') di as text "  local        " `"`ndir'"'
+    else        di as text "  local        " `"`ndir'"' as text "   (not made yet: the next scan makes it)"
     * Which setting chose the folder, so moving it is one look away.
     if ("`nsrc'"=="session") di as text "               set for this session by " as result "${datalib_catalog_cache}" as text " (global datalib_catalog_cache)"
     else if ("`nsrc'"=="config") di as text "               set by catalog_cache: in " `"`ncfg'"'

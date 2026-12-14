@@ -6,6 +6,31 @@ Commit hashes in the 2026-07-04 entry reference the mirror repo (jpazvd/datalib,
 
 Entries are version-headed from v1.1.0 onwards; the date-headed entries below it are kept as they were written.
 
+## v2.2.1 — 2026-12-14
+
+A fix to 2.2.0: on a machine that has never used `~/.datalib`, your own copy of the catalogue and of the index is now saved.
+
+### Fixed
+
+- **Your own copy is saved when `~/.datalib` does not exist yet (Stata; #214).**
+  2.2.0 moved the per-user copies to `~/.datalib/catalog_cache`, but created
+  only the last folder of that path. Stata's `mkdir` does not make parents, so
+  on a machine with no `~/.datalib` the save failed with r(603), and every
+  scan warned that "your own copy of the catalogue could not be written". The
+  copy beside the library was written and read, so nothing was lost, but the
+  per-user copy, which is the fallback when the library is out of reach and
+  the fast path when it is not, was never kept. The folder is now made with
+  every missing parent, for the catalogue and for the index, and for a
+  `catalog_cache:` folder whose parent is missing. Python and R only read
+  these copies and are unaffected.
+
+### Changed
+
+- **`datalib config, list` names datalib's own folder.** The catalogue cache
+  section opens with a `home` row for `~/.datalib` and what it holds. That row
+  and the `local` row say "not made yet: the next scan makes it" when the
+  folder does not exist.
+
 ## v2.2.0 — 2026-12-14
 
 A library is identified by what it is, not by how one machine spells its path, and what was walked once is read back on any machine. Phases B to D of the index/catalogue portability plan, and phase E's readers, in Stata and Python. Python's scan and walk, R's catalogue functions and phase F come in 2.3.0.

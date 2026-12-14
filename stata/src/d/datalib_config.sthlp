@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 2.2.1}
+{help datalib}{right:Version 2.2.2}
 {cmd:help datalib_config}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-09-08}
 {hline}
@@ -76,7 +76,9 @@ write to -- add a {cmd:catalog_cache:} line to your block of
 
 {pstd}For one session only, {cmd:global datalib_catalog_cache} {it:folder}
 outranks the file. {opt list} shows the folder in use and which setting chose
-it. Until datalib 2.1 the copies went to {cmd:~/.config/datalib_cache}; copies
+it, and above it datalib's own folder on this machine, {cmd:~/.datalib}. A
+folder not made yet is marked so; the next scan makes it, parents and all
+(datalib 2.2.0 did not, so the per-user copy was never kept). Until datalib 2.1 the copies went to {cmd:~/.config/datalib_cache}; copies
 left there are still read, each moves to the new folder the next time its
 library is scanned, and {opt clearcache} empties both. See
 {helpb _dtlb_catalog} for the details.{p_end}

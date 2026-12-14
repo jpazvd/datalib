@@ -49,9 +49,9 @@ again.
 
 | Component | Folder | Version | Requires | README | Changelog |
 |---|---|---|---|---|---|
-| **Stata** commands | [`stata/src/`](stata/src/) | 2.2.0 | Stata 15+ for `datalib`; 16+ for the catalogue, self-describing loads and `datalib clone` (with Python); optionally [`yaml`](https://github.com/jpazvd/yaml) 2.0.0+ for richer catalogue metadata | [stata/README.md](stata/README.md); [`help datalib`](stata/src/d/datalib.sthlp) | [CHANGELOG.md](CHANGELOG.md) |
-| **Python** package `datalib` | [`python/`](python/) | 2.2.0 | Python 3.9+ | [python/README.md](python/README.md) | [CHANGELOG.md](CHANGELOG.md) |
-| **R** package `datalib` | [`R/`](R/) | 2.2.0 | R with `haven`, `yaml` and `fs` | [R/README.md](R/README.md) | [CHANGELOG.md](CHANGELOG.md) |
+| **Stata** commands | [`stata/src/`](stata/src/) | 2.2.1 | Stata 15+ for `datalib`; 16+ for the catalogue, self-describing loads and `datalib clone` (with Python); optionally [`yaml`](https://github.com/jpazvd/yaml) 2.0.0+ for richer catalogue metadata | [stata/README.md](stata/README.md); [`help datalib`](stata/src/d/datalib.sthlp) | [CHANGELOG.md](CHANGELOG.md) |
+| **Python** package `datalib` | [`python/`](python/) | 2.2.1 | Python 3.9+ | [python/README.md](python/README.md) | [CHANGELOG.md](CHANGELOG.md) |
+| **R** package `datalib` | [`R/`](R/) | 2.2.1 | R with `haven`, `yaml` and `fs` | [R/README.md](R/README.md) | [CHANGELOG.md](CHANGELOG.md) |
 
 How to install each is in [Quick start](#quick-start). Python and R install from
 a clone: the Python package is not on PyPI (the `datalib` there is a different
