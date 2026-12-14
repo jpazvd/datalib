@@ -338,6 +338,22 @@ dl_load_engine <- function(country, year = NULL, survey = NULL, module = NULL,
   on_disk <- sub("[.]dta$", "", substring(tolower(dtas), nchar(pre) + 1L))
   on_disk <- on_disk[nzchar(on_disk)]
 
+  # A vintage deposited without a module -- datalib_put(module = NULL) writes
+  # <stem>.dta -- has one file and no module token to resolve. With no module
+  # asked for and no <stem>_<module>.dta beside it, that file IS the vintage's
+  # data, as in load.py and _dtlb_load.ado. This leg used to report "holds no
+  # module files" for exactly what its own put had just written (#201).
+  if (!module_given && !length(on_disk)) {
+    single <- dl_match_name(paste0(file, ".dta"), dl_list_files(file.path(vdir, "Data", "Stata")))
+    if (!is.na(single)) {
+      out <- dl_add_provenance(dl_read_dta(file.path(vdir, "Data", "Stata", single), verbose), ctry, year)
+      out <- dl_stamp(out, file, vdir, utils::modifyList(info, list(
+        modules = "", mergeplan = "", filename1 = single)))
+      attr(out, "datalib_files") <- single
+      return(if (isTRUE(as_list)) stats::setNames(list(out), single) else out)
+    }
+  }
+
   # module omitted on an undeclared adaptation of a registered collection: the
   # registry's DEFAULT modules this vintage has, in registry order, with the
   # absent ones named in one note and the vintage's other registry modules in

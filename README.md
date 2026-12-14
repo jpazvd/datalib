@@ -26,7 +26,7 @@ analyses per survey**.
 code rather than undocumented convention. It organizes microdata in the
 [IHSN](https://www.ihsn.org/) / World Bank Microdata Library folder standard —
 original **master** vintages (`CCC_YYYY_SSSS_vNN_M`, immutable) kept strictly
-separate from **harmonized adaptations** (`..._vNN_M_vMM_A_HHHH`) — and gives
+separate from **harmonized adaptations** (`..._vNN_M_vAA_A_HHHH`) — and gives
 one interface to deposit, discover, load and validate survey-versions across
 countries and vintages.
 
@@ -42,18 +42,24 @@ they are legible whether or not you run this code.
 **One vocabulary in three languages.** Every language has the same three verbs —
 `get` to load a survey-version by its coordinates, `put` to deposit one under the
 standard, `check` to validate an archive — with the same option names and values,
-and `datalib` itself as the front door. Behind them, a scan records what a
-library holds in a catalogue saved beside the library and in a per-user copy, so
-the next question is answered without walking the shares again.
+and `datalib` itself as the front door. Behind them, a scan (in Stata, for now)
+records what a library holds in a catalogue saved beside the library and in a
+per-user copy, so the next question is answered without walking the shares
+again.
 
-| Component | Folder | Install | Requires |
-|---|---|---|---|
-| Stata | [`stata/src/`](stata/src/) | `net install datalib, from(https://raw.githubusercontent.com/jpazvd/datalib/main/)` | Stata 16 or later; optionally [`yaml`](https://github.com/jpazvd/yaml) 2.0.0 or later for richer catalogue metadata (3.0.0 reads it faster) |
-| Python | [`python/`](python/) | `pip install -e python/` from a clone | Python 3.9 or later |
-| R | [`R/`](R/) | from a clone: `source()` the files, as in [Quick start](#quick-start) (packaging in progress) | R with `haven`, `yaml` and `fs` |
+| Component | Folder | Version | Requires | README | Changelog |
+|---|---|---|---|---|---|
+| **Stata** commands | [`stata/src/`](stata/src/) | 2.2.0 | Stata 15+ for `datalib`; 16+ for the catalogue, self-describing loads and `datalib clone` (with Python); optionally [`yaml`](https://github.com/jpazvd/yaml) 2.0.0+ for richer catalogue metadata | [stata/README.md](stata/README.md); [`help datalib`](stata/src/d/datalib.sthlp) | [CHANGELOG.md](CHANGELOG.md) |
+| **Python** package `datalib` | [`python/`](python/) | 2.2.0 | Python 3.9+ | [python/README.md](python/README.md) | [CHANGELOG.md](CHANGELOG.md) |
+| **R** package `datalib` | [`R/`](R/) | 2.2.0 | R with `haven`, `yaml` and `fs` | [R/README.md](R/README.md) | [CHANGELOG.md](CHANGELOG.md) |
 
-The version shipped is the [latest tag](https://github.com/jpazvd/datalib/releases);
-every change is recorded in [`CHANGELOG.md`](CHANGELOG.md).
+How to install each is in [Quick start](#quick-start). Python and R install from
+a clone: the Python package is not on PyPI (the `datalib` there is a different
+package), and the R package is not on CRAN yet. The three carry one version,
+the one in [`VERSION`](VERSION); `python/tests/test_version.py` fails when this
+table, `datalib.pkg` (Stata), `datalib.__version__` (Python) or `R/DESCRIPTION`
+disagree with it. Released versions are the
+[tags](https://github.com/jpazvd/datalib/releases).
 
 ## Contents
 
@@ -97,6 +103,8 @@ of the same deposit.
 All of `1`, `01`, `v01` and `V01` mean the same thing, as do `wrk`, `WRK`,
 `vwrk` and `vWRK` for the working vintage. **Omit `vm()` and the latest vintage
 loads and is announced**, so a log records which delivery produced the numbers.
+If the survey has a working vintage (`vWRK`), an omitted `vm()` loads that
+instead, and says so.
 
 **Keep a local copy, checked.** A project that reads library files from a local
 copy clones them: a local copy that matches the library's manifest is kept,
@@ -110,10 +118,10 @@ three languages:
 | **Python** | `datalib.clone("WLD_2023_TIMSS_v01_M/Data/Original", to="data/_datalib/datalib-edu", root="L:/datalib-edu")` |
 | **R** | `datalib_clone("WLD_2023_TIMSS_v01_M/Data/Original", to = "data/_datalib/datalib-edu", root = "L:/datalib-edu")` |
 
-The manifest (`manifest=`, default `DATALIB_MANIFEST`) holds one
-`<library>.tsv` per library root; a file with no row is refused unless you pass
-`unrecorded`, and `verify = "size"` checks existing copies by size instead of a
-full hash. See `help datalib_clone`.
+The manifest (`manifest()` / `manifest=`, default: the `DATALIB_MANIFEST`
+environment variable) holds one `<library>.tsv` per library root; a file with no
+row is refused unless you pass `unrecorded`, and `verify(size)` /
+`verify = "size"` checks existing copies by size instead of a full hash. See `help datalib_clone`.
 
 **Install**
 
@@ -144,8 +152,8 @@ pip install -e python/
 ```
 ```r
 # R (from a clone; packaging in progress)
-source("R/R/config.R")   # the root resolver -- must be sourced first
-source("R/R/datalib.R")
+for (f in list.files("R/R", pattern = "[.]R$", full.names = TRUE)) source(f)   # run from the repo root
+options(datalib.collections.path = "R/inst/collections.yml")                   # needed for adaptation loads
 ```
 
 **No archive to hand?** Build a synthetic one — the package ships the recipe,
@@ -160,23 +168,7 @@ not the data:
 **Learn by running:** self-contained, temp-folder-safe examples in
 [`examples/`](examples/) — one per language.
 
-Append to the section:
-
-"**More than one archive?** Declare them by alias in `~/.config/datalib_config.yml`, under your username -- this block is read only from that file, never from `user_config.yml`:
-
-```yaml
-<yourusername>:
-  datalib: S:/datalib          # the root, stage 5 above
-  libraries:
-    main: S:/datalib
-    edu:  S:/datalib-edu
-```
-
-```stata
-. datalib config, list        // every config file, which root wins, every library, the cache, the integrations
-. datalib config, libraries   // the declared block as data: r(n), r(file), frame dtlb_cfglibs
-. datalib config, clearcache  // empty the per-user catalogue mirror (~/.config/datalib_cache/)
-```
+## Point it at a library
 
 Every command reads a library root, resolved in this order and **without
 touching the disk**:
@@ -189,7 +181,15 @@ touching the disk**:
 | 4 | generic config | `~/.config/user_config.yml` → `datalib:` | same |
 | 5 | package config | `~/.config/datalib_config.yml` → `datalib:` | same |
 | 6 | discovered | the working directory and its ancestors, then your home | — |
-| 7 | demo | the demo library bundled with the package | — |
+| 7 | demo | a demo library you built at `~/.datalib/demo` (none ships with the package; build one with `datalib makelib`); failing that, an `examples/demo_library` folder found relative to the installed code | — |
+
+R also reads `options(datalib.root = ...)`, after `DATALIB_ROOT` and before the
+config files.
+
+Stata's front door (`datalib`, `datalib get`) reads the config files before
+`DATALIB_ROOT`. With no `library()` and `${datalib}` empty, it first fills
+`${datalib}` from the `datalib:` key, so a root there wins and is reported as
+stage `global`. `datalib root` called on its own follows the table.
 
 Stages 1-5 are pure candidate selection and never touch the disk. Stages 6 and
 7 run **only** when 1-5 yield nothing at all; both announce which library they
@@ -197,7 +197,8 @@ picked, neither writes `${datalib}`, and both are refused in batch runs so an
 unattended job can never read a library nobody named. `datalib_root,
 nodiscover` stops after stage 5.
 
-The first non-empty candidate wins and is returned **as given**. A configured
+The first non-empty candidate wins, and is never probed or replaced by a later
+stage (Stata returns it literally; R and Python normalise its spelling). A configured
 archive that is momentarily unreachable therefore fails when a file is opened,
 rather than resolving somewhere else whose numbers will not reconcile.
 
@@ -221,6 +222,24 @@ operators, and never rewrites a block that exists, so it cannot move a root your
 pipelines depend on. Only the Stata leg writes; R and Python read the same two
 files.
 
+**More than one archive?** Declare them by alias in `~/.config/datalib_config.yml`,
+under your username. This block is read only from that file, never from
+`user_config.yml`:
+
+```yaml
+<yourusername>:
+  datalib: S:/datalib          # the root, stage 5 above
+  libraries:
+    main: S:/datalib
+    edu:  S:/datalib-edu
+```
+
+```stata
+. datalib config, list        // every config file, which root wins, every library, the cache, the integrations
+. datalib config, libraries   // the declared block as data: r(n), r(file), frame dtlb_cfglibs
+. datalib config, clearcache  // empty the per-user catalogue mirror (~/.datalib/catalog_cache/)
+```
+
 ## Data organization convention
 
 Three words are used precisely throughout, and mean one thing each:
@@ -239,7 +258,7 @@ Three words are used precisely throughout, and mean one thing each:
 ```text
 datalib/                                          # library root
 ├── .datalib/                                     # the library's own folder (datalib writes it)
-│   ├── marker                                    # what this library is: demo: true, readonly: 1
+│   ├── marker                                    # what this library is: demo: true (with its id), or readonly: 1
 │   ├── catalog.csv                               # shared catalogue, written beside the library on a scan
 │   └── scans.csv
 └── CCC/                                          # country folder (ISO-3; also WLD, ECA)
@@ -257,7 +276,7 @@ datalib/                                          # library root
         │   │   └── Technical/                    # code lists, manuals, sampling, maps
         │   └── Programs/                         # entry, editing, tabulation, analysis
         │
-        └── CCC_YYYY_SSSS_vNN_M_vMM_A_HHHH/       # adaptation vintage folder (harmonized)
+        └── CCC_YYYY_SSSS_vNN_M_vAA_A_HHHH/       # adaptation vintage folder (harmonized)
             ├── Data/{Original,Stata,SPSS,R,Other}/
             ├── Doc/{Questionnaires,Reports,Technical}/
             └── Programs/
@@ -287,7 +306,7 @@ shared by all three languages; `_dtlb_folderplan` resolves it for the Stata leg.
 
 - **A** for adaptation, `HHHH` for the collection (`HLT`, `IPUMS`, `ECAPOV`,
   `GLAD`, …)
-- The `vNN` *before* `_A` is the master it was built from; the one *after* is the
+- The `vNN` *before* `_A` is the master it was built from; the `vAA` *after* is the
   adaptation's own version. Adaptation vintages are numbered **within** a
   master, so `v02_M_v01_A_HLT` is the first HLT built on master 2 and says
   nothing about HLT under master 1.
@@ -315,35 +334,31 @@ powershell -File qa/verify_install.ps1
 powershell -File qa/verify_install.ps1 -Stata "C:\Program Files\Stata18\StataSE-64.exe"
 ```
 
-Expected, from the last recorded `GATE GREEN` run in
-[`qa/test_history.txt`](qa/test_history.txt):
+What each suite checks:
 
-| Suite | Question it answers | Checks |
-|---|---|---|
-| `SMOKE` | Do the internals behave in place? | 53 |
-| `CHECKERS` | Do the folder-name checkers and vintage builder behave? | 11 |
-| `CONFIG` | Does the library root resolve — and refuse — as specified? | 84 |
-| `CATALOG` | Does the catalogue scan, cache and filter? | 38 |
-| `NADA` | Is the catalogue client invariant to library configuration? | 38 |
-| `NADAVERB` | Does every verb parse a planted-hazard fixture and a real response? | 28 |
-| `DISPATCH` | Does the subcommand dispatcher route and guard? | 9 |
-| `SEARCH` | Does a partial specification answer, and is nothing ignored? | 19 |
-| `LOADDEF` | What does a full specification load? | 9 |
-| `CONFORM` | Do the shared golden cases (`tests/cases_*.csv`) and the registry default pass in Stata? | 33 |
-| `INSTALL` | Does the **package a user receives** work? | 37 |
-| `DET` | Deterministic behaviour over a synthetic library | 70 |
-| `INT` | Does the vendored `yaml` coexist with a user's own? | 9 |
-| `DOC` | Do the documented examples still run? | 3 |
-| `VIEWS` | Do the display verbs put it on the screen? | 190 |
-| `CLONE` | Is every cloned file checked against the manifest? | 63 |
-| | **total** | **694, `GATE GREEN`** |
-| `pytest python/tests` | | 465 passed, 22 skipped |
+| Suite | Question it answers |
+|---|---|
+| `SMOKE` | Do the internals behave in place? |
+| `CHECKERS` | Do the folder-name checkers and vintage builder behave? |
+| `CONFIG` | Does the library root resolve — and refuse — as specified? |
+| `CATALOG` | Does the catalogue scan, cache and filter? |
+| `NADA` | Is the catalogue client invariant to library configuration? |
+| `NADAVERB` | Does every verb parse a planted-hazard fixture and a real response? |
+| `DISPATCH` | Does the subcommand dispatcher route and guard? |
+| `SEARCH` | Does a partial specification answer, and is nothing ignored? |
+| `LOADDEF` | What does a full specification load? |
+| `CONFORM` | Do the shared golden cases (`tests/cases_*.csv`) and the registry default pass in Stata? |
+| `INSTALL` | Does the **package a user receives** work? |
+| `DET` | Deterministic behaviour over a synthetic library |
+| `INT` | Does the vendored `yaml` coexist with a user's own? |
+| `DOC` | Do the documented examples still run? |
+| `VIEWS` | Do the display verbs put it on the screen? |
+| `CLONE` | Is every cloned file checked against the manifest? |
 
-These are the numbers a run produced, not a target: a suite that gains a check
-gains a number here on the next run, and `qa/run_tests.do` is the only thing
-that decides which suites exist.
-
-Anything else is a regression.
+How many checks each suite ran, and whether the gate was green, is recorded
+for every run in [`qa/test_history.txt`](qa/test_history.txt). The counts are
+not copied here, because they change whenever a suite gains a check.
+`qa/run_tests.do` is the only thing that decides which suites exist.
 
 `SMOKE` and `INSTALL` are **not** redundant, and the difference is the point.
 `run_smoke.do` adds `src/` to the adopath and tests the internals where they
@@ -359,12 +374,12 @@ recently — a helper added to `src/` and never registered, which every other ga
 passed while the installed package was broken.
 
 The Python and R suites also run in CI
-([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) on Ubuntu and
+(`.github/workflows/tests.yml`, in the development repository) on Ubuntu and
 Windows. **The Stata suites cannot**: the runners have no license, and batch
 Stata on Windows returns no usable exit code. They are a manual gate whose
 result is written to [`qa/test_history.txt`](qa/test_history.txt), and CI fails
-when the last recorded run is older than `VERSION`, is not `GATE GREEN`, or left
-a suite unfinished — rather than pretending it ran. See
+when the last recorded run's version differs from `VERSION`, is not `GATE GREEN`,
+did not run `INSTALL`, or left a suite unfinished — rather than pretending it ran. See
 [`qa/TESTING_GUIDE.md`](qa/TESTING_GUIDE.md).
 
 ## Documentation
@@ -377,6 +392,12 @@ a suite unfinished — rather than pretending it ran. See
 | [`config/folderplan.yml`](config/folderplan.yml) | what a vintage folder contains |
 | [`examples/`](examples/) | runnable, one per language |
 | [`CHANGELOG.md`](CHANGELOG.md) | what changed and why |
+
+**Language guides**, one per leg:
+
+- [`stata/README.md`](stata/README.md): Stata
+- [`python/README.md`](python/README.md): Python
+- [`R/README.md`](R/README.md): R
 
 ## Which repository is canonical
 

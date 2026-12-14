@@ -55,7 +55,7 @@ THIRD_PARTY = {"datazoom_pnad", "datazoom_pnadcontinua",
 #: not an exemption in principle: the link should either gain a page or become
 #: plain text. Listed so the count can only shrink.
 KNOWN_PAGELESS = {
-    "_dl_islib", "_dlw", "_uc_init", "mapzdrive",
+    "_dl_islib", "_uc_init", "mapzdrive",
 }
 
 _LINK = re.compile(r"\{help(?:b)?\s+([^:}]+?)(?:##[^:}]*)?(?::[^}]*)?\}")

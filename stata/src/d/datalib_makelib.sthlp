@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 2.1.0}
+{help datalib}{right:Version 2.2.0}
 {cmd:help datalib_makelib}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-08-15}
 {hline}
@@ -32,6 +32,8 @@ somewhere writable, and belongs to you.{p_end}
 {pstd}The generated library carries a {cmd:.datalib/marker} marker recording that it is
 synthetic. It is {it:not} marked read-only: it is your copy, in your directory,
 and depositing into it is the point.{p_end}
+
+{pstd}The marker also carries the library's {cmd:id:}, a UUID written on the first build and kept by {opt replace}. It identifies the library wherever it is mounted: the per-user catalogue cache is keyed by it, so two spellings of one path share one cache. The id is returned in {cmd:r(id)}. An existing library gets one with {helpb datalib_config:datalib config, libraryid}.{p_end}
 
 {title:Options} {synoptset 24 tabbed}{...}
 {synopthdr:Options} {synoptline}
@@ -102,6 +104,7 @@ builder.{p_end}
 {synoptline}
 {synopt:{cmd:r(path)}}the library root{p_end}
 {synopt:{cmd:r(vintages)}}number of vintages created{p_end}
+{synopt:{cmd:r(id)}}the library's id, from its marker{p_end}
 {synoptline}
 
 {pstd}A generated library is synthetic in every value, as the description

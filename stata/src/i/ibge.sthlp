@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help ibge}{right:Version 3.0.5}
+{help ibge}{right:Version 3.0.6}
 {right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-08-12}
 {hline}

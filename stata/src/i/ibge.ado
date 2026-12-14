@@ -2,7 +2,7 @@
 ** ibge: import PNAD and PNADC files into datalib
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version: 3.0.5       Date: <2026-12-12>
+*! Version: 3.0.6       Date: <2026-12-13>
 ** Description:
 * This program is designed to facilitate the process to import
 * PNAD and PNADC files into the datalib repository.
@@ -386,8 +386,10 @@ end
 * defect qa/verify_install.do:322-330 exists to catch, and the reason
 * _foldernav was extracted rather than left inline.
 *
-* __dtlb_rmdir stays its own file: __dtlb_move_and_clean calls it below, but
-* so do ibge directly and qa/test_loaddefaults.do:52.
+* __dtlb_rmdir is a subprogram of this file since v2.2.0 (it was
+* stata/src/_/__dtlb_rmdir.ado): ibge and __dtlb_move_and_clean are its only
+* callers. qa/test_loaddefaults.do, which also used it, removes its folders
+* another way.
 *******************************************************
 
 * --- internal: mode of a numeric variable, in r(mode) -----------------------
@@ -580,4 +582,47 @@ end
 *******************************************************/
 
 
+*===============================================================================
+* __dtlb_rmdir -- was stata/src/_/__dtlb_rmdir.ado until v2.2.0.
+*===============================================================================
+*******************************************************
+* __dtlb_rmdir: portable recursive directory removal.
+* Private to the datalib package; not intended for direct user call.
+*
+* Tracks the first non-zero _rc encountered during file or
+* subdirectory removal and returns it via r(rc). Callers that treat
+* cleanup as a postcondition (e.g. __dtlb_move_and_clean) can inspect
+* r(rc) and exit with that code rather than assume success.
+*  v1.1.0
+*******************************************************
+capture program drop __dtlb_rmdir
+program define __dtlb_rmdir, rclass
+    version 15
+    args dir
+    local first_rc 0
 
+    local files : dir "`dir'" files "*"
+    foreach f of local files {
+        cap erase "`dir'/`f'"
+        if (_rc != 0 & `first_rc' == 0) {
+            local first_rc = _rc
+            noi di as err "Could not erase file `dir'/`f' (_rc=" _rc ")."
+        }
+    }
+
+    local subs : dir "`dir'" dirs "*"
+    foreach s of local subs {
+        __dtlb_rmdir "`dir'/`s'"
+        if (`r(rc)' != 0 & `first_rc' == 0) {
+            local first_rc = `r(rc)'
+        }
+    }
+
+    cap rmdir "`dir'"
+    if (_rc != 0 & `first_rc' == 0) {
+        local first_rc = _rc
+        noi di as err "Could not remove directory `dir' (_rc=" _rc ")."
+    }
+
+    return scalar rc = `first_rc'
+end

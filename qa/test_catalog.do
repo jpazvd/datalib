@@ -25,6 +25,10 @@ log using "qa/logs/test_catalog.log", replace text
 
 *-- environment ----------------------------------------------------------------
 local repo "`c(pwd)'"
+
+* One scratch folder per run, so two runs at once do not share trees
+* (qa/_qa_scratch.do says why).
+include "`repo'/qa/_qa_scratch.do"
 adopath ++ "`repo'/stata/src/_"
 adopath ++ "`repo'/stata/src/d"
 adopath ++ "`repo'/stata/src/i"
@@ -284,6 +288,10 @@ display as text _dup(80) "="
 capture program drop datalib_browse
 capture program drop _dtlb_browse_crumb
 capture program drop _dtlb_browse_targets
+* _dtlb_show and its three renderers live in datalib_browse.ado since v2.2.0.
+foreach _p in _dtlb_show _dtlb_show_list _dtlb_show_grid _dtlb_show_matrix {
+    capture program drop `_p'
+}
 quietly run "`repo'/stata/src/d/datalib_browse.ado"
 
 capture frame drop dtlb_browse
@@ -364,10 +372,14 @@ display as text _dup(80) "="
 capture program drop datalib_browse
 capture program drop _dtlb_browse_crumb
 capture program drop _dtlb_browse_targets
+* _dtlb_show and its three renderers live in datalib_browse.ado since v2.2.0.
+foreach _p in _dtlb_show _dtlb_show_list _dtlb_show_grid _dtlb_show_matrix {
+    capture program drop `_p'
+}
 quietly run "`repo'/stata/src/d/datalib_browse.ado"
 
-local t9lib "`c(tmpdir)'/dltest9/datalib"
-capture mkdir "`c(tmpdir)'/dltest9"
+local t9lib "`QATMP'/dltest9/datalib"
+capture mkdir "`QATMP'/dltest9"
 quietly datalib_makelib, path("`t9lib'") families(qa) seed(7) replace
 
 local t9keep "${datalib}"
@@ -424,6 +436,10 @@ display as text _dup(80) "="
 capture program drop datalib_browse
 capture program drop _dtlb_browse_crumb
 capture program drop _dtlb_browse_targets
+* _dtlb_show and its three renderers live in datalib_browse.ado since v2.2.0.
+foreach _p in _dtlb_show _dtlb_show_list _dtlb_show_grid _dtlb_show_matrix {
+    capture program drop `_p'
+}
 quietly run "`repo'/stata/src/d/datalib_browse.ado"
 
 * ---- the unrenderable frame -------------------------------------------------
@@ -532,6 +548,7 @@ local libroot "`repo'/qa/fixtures/library"
 * writer look like a working one.
 capture erase "`libroot'/.datalib/catalog.csv"
 capture erase "`libroot'/.datalib/scans.csv"
+capture erase "`libroot'/.datalib/catalog.yml"
 
 *===============================================================================
 * TEST 11 — a scan persists the catalogue beside the library
@@ -647,7 +664,7 @@ file read `fh' hdr
 file read `fh' row1
 file close `fh'
 
-assert `"`hdr'"' == "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds,root_unc,walk_id"
+assert `"`hdr'"' == "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds,root_unc,walk_id,library_id,replaces"
 display as result "PASS: header names every column"
 
 local _c = strpos(`"`row1'"', ",")
@@ -718,14 +735,14 @@ display as text _dup(80) "="
 
 local slog "`libroot'/.datalib/scans.csv"
 local h2   "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds"
-local h3   "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds,root_unc,walk_id"
+local h3   "scanned_at,user,host,os,platform,datalib,format,root,n_vintages,seconds,root_unc,walk_id,library_id,replaces"
 local h1   "scanned_at,user,host,os,stata,datalib,format,n_vintages,seconds"
 local r1a  "2026-09-03T12:00:19,u1,host-a,Windows,17,1.15.0,1,729,182.0"
 local r1b  "2026-09-03T11:28:21,u1,host-a,Windows,17,1.15.0,1,729,177.0"
-local m1a  "2026-09-03T12:00:19,u1,host-a,Windows,Stata 17,1.15.0,1,,729,182.0,,"
-local m1b  "2026-09-03T11:28:21,u1,host-a,Windows,Stata 17,1.15.0,1,,729,177.0,,"
+local m1a  "2026-09-03T12:00:19,u1,host-a,Windows,Stata 17,1.15.0,1,,729,182.0,,,,"
+local m1b  "2026-09-03T11:28:21,u1,host-a,Windows,Stata 17,1.15.0,1,,729,177.0,,,,"
 local r2   "2026-11-20T09:00:00,u2,host-b,Windows,Stata 17,1.16.0,2,L:/datalib,1074,240.5"
-local m2   "2026-11-20T09:00:00,u2,host-b,Windows,Stata 17,1.16.0,2,L:/datalib,1074,240.5,,"
+local m2   "2026-11-20T09:00:00,u2,host-b,Windows,Stata 17,1.16.0,2,L:/datalib,1074,240.5,,,,"
 
 * Reads the whole log into lines `l0' (header) ... and counts them in `nl'.
 capture program drop _t15b_read
@@ -757,7 +774,7 @@ assert `"`r(l2)'"' == "`m1a'"
 assert `"`r(l3)'"' == "`m1b'"
 forvalues i = 0/3 {
     local _l `"`r(l`i')'"'
-    assert length(`"`_l'"') - length(subinstr(`"`_l'"', ",", "", .)) == 11
+    assert length(`"`_l'"') - length(subinstr(`"`_l'"', ",", "", .)) == 13
 }
 display as result "PASS: format-1 rows moved to the current columns by name"
 
@@ -788,7 +805,7 @@ file close `vh'
 assert "`stampv'" != ""
 _t15b_read "`slog'"
 local _r1 `"`r(l1)'"'
-assert length(`"`_r1'"') - length(subinstr(`"`_r1'"', ",", "", .)) == 11
+assert length(`"`_r1'"') - length(subinstr(`"`_r1'"', ",", "", .)) == 13
 assert ustrregexm(`"`_r1'"', "^(?:[^,]*,){5}([^,]*),")
 assert "`=ustrregexs(1)'" == "`stampv'"
 display as result "PASS: the new row records datalib `stampv', the version of the file that wrote it"
@@ -844,7 +861,12 @@ file open `sh' using "`libroot'/.datalib/scans.csv", read text
 file read `sh' shdr
 file read `sh' srow
 file close `sh'
-assert ustrregexm(`"`srow'"', ",([^,]*)$")
+* walk_id is found by its column, not by its place from the end: 2.2.0
+* appends replaces after library_id, and the next column will move it again.
+local _pre = substr(",`shdr',", 1, strpos(",`shdr',", ",walk_id,"))
+local _wi = length("`_pre'") - length(subinstr("`_pre'", ",", "", .))
+assert `_wi' > 0
+assert ustrregexm(`"`srow'"', "^(?:[^,]*,){`=`_wi'-1'}([^,]*)")
 local log_walk = ustrregexs(1)
 assert "`log_walk'" != ""
 
@@ -861,7 +883,7 @@ frame dtlb_catalog {
 display as result "PASS: rows carry relpath and the walk_id of the scan that wrote them; no absolute path"
 
 *-- (b) the library copy, read under another root ----------------------------------
-local t16   "`c(tmpdir)'/dltest16b"
+local t16   "`QATMP'/dltest16b"
 local moved "`t16'/moved"
 capture mkdir "`t16'"
 capture mkdir "`moved'"
@@ -921,6 +943,7 @@ frame drop t16old
 * that derives it is private to the ado); the library is rescanned after.
 capture erase "`moved'/.datalib/catalog.csv"
 capture erase "`moved'/.datalib/scans.csv"
+capture erase "`moved'/.datalib/catalog.yml"
 quietly _dtlb_catalog, scan path("`libroot'")
 local l_loccsv  `"`r(loccsv)'"'
 assert `"`l_loccsv'"' != ""
@@ -929,10 +952,11 @@ confirm file `"`l_locinfo'"'
 local lr = subinstr("`libroot'", "\", "/", .)
 erase "`libroot'/.datalib/catalog.csv"
 erase "`libroot'/.datalib/scans.csv"
+capture erase "`libroot'/.datalib/catalog.yml"
 
 tempname mh
 file open `mh' using `"`l_locinfo'"', write text replace
-file write `mh' "`h3'" _n "2026-12-13T10:00:00,u,h,Windows,Stata 17,2.1.2,3,Z:/another/library,`n16',1.0,," _n
+file write `mh' "`h3'" _n "2026-12-13T10:00:00,u,h,Windows,Stata 17,2.1.2,3,Z:/another/library,`n16',1.0,,," _n
 file close `mh'
 capture frame drop dtlb_catalog
 capture _dtlb_catalog, load path("`libroot'")
@@ -940,7 +964,7 @@ assert r(loaded) == 0
 display as result "PASS: a mirror whose scan log names another root is refused"
 
 file open `mh' using `"`l_locinfo'"', write text replace
-file write `mh' "`h3'" _n "2026-12-13T10:00:00,u,h,Windows,Stata 17,2.1.2,3,`libroot',`n16',1.0,," _n
+file write `mh' "`h3'" _n "2026-12-13T10:00:00,u,h,Windows,Stata 17,2.1.2,3,`libroot',`n16',1.0,,," _n
 file close `mh'
 capture frame drop dtlb_catalog
 _dtlb_catalog, load path("`libroot'")
@@ -953,6 +977,820 @@ quietly _dtlb_catalog, scan path("`libroot'")
 capture rmdir "`moved'/.datalib"
 capture rmdir "`moved'"
 capture rmdir "`t16'"
+capture frame drop dtlb_catalog
+
+*===============================================================================
+* TEST 16c — a library is identified by its id, else by its network address
+*===============================================================================
+* 2.2.0, plan section 5. The root as typed cannot identify a library across
+* machines, so the marker carries an id: datalib makelib writes one and keeps
+* it on -replace-, and datalib config, libraryid gives an existing library one
+* -- never replacing it, refusing where it cannot write and printing the line
+* to add. The per-user cache is keyed by the id, else by the drive's network
+* address, so two spellings of one library share one cache; a copy keyed by
+* an id the reader cannot see (the library unreachable) is found by its log.
+*===============================================================================
+display _newline as text _dup(80) "="
+display as text "TEST 16c — library identity: id in the marker, caches keyed by it"
+display as text _dup(80) "="
+
+local t16c "`QATMP'/dltest16c"
+capture mkdir "`t16c'"
+local uuidre "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+
+*-- (a) makelib writes an id, and -replace- keeps it ------------------------------
+local mlib "`t16c'/mlib"
+quietly datalib_makelib, path("`mlib'") families(demo) seed(7) replace
+local mid `"`r(id)'"'
+assert ustrregexm(`"`mid'"', "`uuidre'")
+__dtlb_libdir, root("`mlib'")
+assert `"`r(id)'"' == `"`mid'"'
+quietly datalib_makelib, path("`mlib'") families(demo) seed(7) replace
+assert `"`r(id)'"' == `"`mid'"'
+display as result "PASS: makelib writes an id (`mid') and a rebuild keeps it"
+
+* The id is drawn without moving the caller's random-number state.
+set seed 16
+local u1 = runiform()
+set seed 16
+quietly __dtlb_libdir, root("`t16c'/nolib") setid
+local u2 = runiform()
+assert `u1' == `u2'
+global DTLB_NOPYTHON 1
+capture mkdir "`t16c'/mata"
+capture mkdir "`t16c'/mata/.datalib"
+capture erase "`t16c'/mata/.datalib/marker"
+set seed 16
+quietly __dtlb_libdir, root("`t16c'/mata") setid
+local mataid `"`r(id)'"'
+local u3 = runiform()
+global DTLB_NOPYTHON
+assert `u1' == `u3'
+assert ustrregexm(`"`mataid'"', "`uuidre'")
+* A second Mata draw for the SAME folder, in the same second, differs. It did
+* not before the session counter: a temporary file's name is reused once the
+* program that made it exits, so the two sources were one (measured).
+global DTLB_NOPYTHON 1
+capture erase "`t16c'/mata/.datalib/marker"
+quietly __dtlb_libdir, root("`t16c'/mata") setid
+local mataid2 `"`r(id)'"'
+global DTLB_NOPYTHON
+assert ustrregexm(`"`mataid2'"', "`uuidre'")
+assert `"`mataid2'"' != `"`mataid'"'
+display as result "PASS: the id leaves the RNG state as it found it, with and without Python"
+
+*-- (b) datalib config, libraryid ---------------------------------------------------
+local ilib "`t16c'/ilib"
+capture mkdir "`ilib'"
+capture mkdir "`ilib'/.datalib"
+tempname ih
+file open `ih' using "`ilib'/.datalib/marker", write text replace
+file write `ih' "readonly: 0" _n
+file close `ih'
+datalib_config, libraryid root("`ilib'")
+assert r(written) == 1
+local iid `"`r(id)'"'
+assert ustrregexm(`"`iid'"', "`uuidre'")
+datalib_config, libraryid root("`ilib'")
+assert r(written) == 0
+assert `"`r(id)'"' == `"`iid'"'
+* the marker kept what it had
+tempname ir
+file open `ir' using "`ilib'/.datalib/marker", read text
+file read `ir' l1
+file close `ir'
+assert `"`l1'"' == "readonly: 0"
+display as result "PASS: libraryid writes an id once, reports it after, keeps the marker's other lines"
+
+local rlib "`t16c'/rlib"
+capture mkdir "`rlib'"
+capture mkdir "`rlib'/.datalib"
+capture mkdir "`rlib'/.datalib/marker"
+capture noisily datalib_config, libraryid root("`rlib'")
+assert _rc == 603
+assert ustrregexm(`"`r(newid)'"', "`uuidre'")
+assert r(written) == 0
+capture mkdir "`t16c'/plain"
+capture noisily datalib_config, libraryid root("`t16c'/plain")
+assert _rc == 459
+display as result "PASS: a library it cannot write is refused with the line to add; a plain folder gets nothing"
+
+*-- (c) the per-user copy is keyed by the id -----------------------------------------
+quietly _dtlb_catalog, scan path("`mlib'")
+local kloc `"`r(loccsv)'"'
+assert strpos(lower(`"`kloc'"'), "id_`=subinstr("`mid'", "-", "_", .)'") > 0
+local kinfo = substr(`"`kloc'"', 1, strlen(`"`kloc'"') - 4) + ".scans.csv"
+tempname kh
+file open `kh' using `"`kinfo'"', read text
+file read `kh' khdr
+file read `kh' krow
+file close `kh'
+* by its column, not as the last field: 2.2.0 appends replaces after it
+local _pre = substr(",`khdr',", 1, strpos(",`khdr',", ",library_id,"))
+local _ki = length("`_pre'") - length(subinstr("`_pre'", ",", "", .))
+assert `_ki' > 0
+assert ustrregexm(`"`krow'"', "^(?:[^,]*,){`=`_ki'-1'}([^,]*)")
+assert "`=ustrregexs(1)'" == "`mid'"
+frame dtlb_catalog: quietly count
+local nmlib = r(N)
+display as result "PASS: the per-user copy is named by the id, and its log records it"
+
+*-- (c1) a COPY of the folder carries the id: not served, said, and fixable ------------
+* Review of #191. Copying a library folder copies its marker, so -other- below
+* has mlib's id while mlib is still there and still a library: the copy keyed
+* by the id describes mlib, not -other-, and is refused. A scan of -other-
+* says the two share one id and returns the other folder; libraryid new gives
+* -other- an id of its own, keeping the marker's other lines; and after that a
+* scan of mlib no longer reports a shared id.
+local nrm = lower(subinstr("`mlib'", "\", "/", .))
+local other "`t16c'/other"
+capture mkdir "`other'"
+capture mkdir "`other'/.datalib"
+capture erase "`other'/.datalib/catalog.csv"
+capture erase "`other'/.datalib/scans.csv"
+capture erase "`other'/.datalib/catalog.yml"
+copy "`mlib'/.datalib/marker" "`other'/.datalib/marker", replace
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`other'")
+assert r(loaded) == 0
+display as result "PASS: a copy that shares the id is not served the original's catalogue"
+
+capture frame drop dtlb_catalog
+tempfile cap16c
+quietly log using "`cap16c'", replace text name(cap16c)
+_dtlb_catalog, scan path("`other'")
+local shr `"`r(shared_with)'"'
+local snote = r(save_note)
+quietly log close cap16c
+assert lower(subinstr(`"`shr'"', "\", "/", .)) == "`nrm'"
+assert `snote' == 1
+local said16c = 0
+tempname f16c
+file open `f16c' using "`cap16c'", read text
+file read `f16c' l16c
+while r(eof)==0 {
+    if strpos(`"`macval(l16c)'"', "libraryid new") local said16c = 1
+    file read `f16c' l16c
+}
+file close `f16c'
+assert `said16c' == 1
+display as result "PASS: a scan of the copy says the two folders share one id, with the line to fix it"
+
+datalib_config, libraryid new root("`other'")
+assert r(written) == 1
+assert `"`r(oldid)'"' == `"`mid'"'
+local oid `"`r(id)'"'
+assert ustrregexm(`"`oid'"', "`uuidre'")
+assert `"`oid'"' != `"`mid'"'
+__dtlb_libdir, root("`other'")
+assert `"`r(id)'"' == `"`oid'"'
+__dtlb_libdir, root("`mlib'")
+assert `"`r(id)'"' == `"`mid'"'
+* one id line, the marker's other lines kept
+local nid 0
+local nother 0
+local nmk 0
+tempname mh
+file open `mh' using "`mlib'/.datalib/marker", read text
+file read `mh' ml
+while r(eof)==0 {
+    local ++nmk
+    file read `mh' ml
+}
+file close `mh'
+file open `mh' using "`other'/.datalib/marker", read text
+file read `mh' ml
+while r(eof)==0 {
+    if lower(substr(trim(`"`ml'"'), 1, 3)) == "id:" local ++nid
+    else local ++nother
+    file read `mh' ml
+}
+file close `mh'
+assert `nid' == 1
+assert `nother' == `nmk' - 1
+* without -libraryid-, -new- is refused
+capture noisily datalib_config, new root("`other'")
+assert _rc == 198
+display as result "PASS: libraryid new gives the copy its own id and leaves the original's alone"
+
+quietly _dtlb_catalog, scan path("`other'")
+assert `"`r(shared_with)'"' == ""
+local oloc `"`r(loccsv)'"'
+quietly _dtlb_catalog, scan path("`mlib'")
+assert `"`r(shared_with)'"' == ""
+display as result "PASS: once the copy has its own id, neither scan reports a shared id"
+
+*-- (c2) a MOVED library: its old root is gone, and the id proves it ---------------------
+* The log is edited to name a root that no longer exists -- the library as it
+* was before it moved -- and a folder carrying the same marker is loaded: the
+* copy keyed by the id serves it, and the source says which root it was
+* scanned as. A rescan of mlib then puts its own root back on top of the log.
+local gone "`t16c'/gone16c"
+tempname rh2 wh2
+tempfile klog
+file open `rh2' using `"`kinfo'"', read text
+file open `wh2' using `"`klog'"', write text replace
+file read `rh2' kl
+local kn 0
+while r(eof)==0 {
+    local ++kn
+    if (`kn'==2) {
+        mata: _f = ustrsplit(st_local("kl"), ","); _f[8] = st_local("gone"); _s = _f[1]; for (_j=2; _j<=cols(_f); _j++) _s = _s + "," + _f[_j]; st_local("kl", _s)
+    }
+    file write `wh2' `"`kl'"' _n
+    file read `rh2' kl
+}
+file close `rh2'
+file close `wh2'
+copy `"`klog'"' `"`kinfo'"', replace
+local moved "`t16c'/moved"
+capture mkdir "`moved'"
+capture mkdir "`moved'/.datalib"
+copy "`mlib'/.datalib/marker" "`moved'/.datalib/marker", replace
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`moved'")
+assert r(loaded) == 1
+local msrc `"`r(source)'"'
+assert strpos(`"`msrc'"', "local mirror") == 1
+assert strpos(`"`msrc'"', "scanned as `gone'") > 0
+local ms = subinstr("`moved'", "\", "/", .)
+frame dtlb_catalog {
+    quietly count
+    assert r(N) == `nmlib'
+    assert path == "`ms'/" + relpath
+}
+display as result "PASS: a moved library is served by its id, and the source names the root it was scanned as"
+quietly _dtlb_catalog, scan path("`mlib'")
+
+*-- (d) id unknown (library unreachable): the copy is found by its log -------------
+erase "`mlib'/.datalib/marker"
+erase "`mlib'/.datalib/catalog.csv"
+erase "`mlib'/.datalib/scans.csv"
+capture erase "`mlib'/.datalib/catalog.yml"
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`mlib'")
+assert r(loaded) == 1
+assert strpos(`"`r(source)'"', "local mirror") == 1
+display as result "PASS: with the id out of reach, the per-user copy is found by the root its log names"
+
+*-- (e) no id: the drive's network address keys the cache --------------------------
+* Through the configuration pair, so the test needs no network: zDrive names
+* this drive, zDriveUNC an address for it. The session cache of the address is
+* cleared before and after, and the pair put back.
+local _zd  `"${zDrive}"'
+local _zu  `"${zDriveUNC}"'
+local _drv = upper(substr("`libroot'", 1, 1))
+local _rest = substr(subinstr("`libroot'", "\", "/", .), 3, .)
+global DTLB_UNC_`_drv' ""
+global zDrive    "`_drv':"
+global zDriveUNC "//fakehost/share16c"
+quietly _dtlb_catalog, scan path("`libroot'")
+local uloc `"`r(loccsv)'"'
+* A new name, not the root's, and the root-named copy TEST 16b used was taken
+* over: removed once the keyed one was written.
+assert `"`uloc'"' != `"`l_loccsv'"'
+capture confirm file `"`l_loccsv'"'
+assert _rc != 0
+local uinfo = substr(`"`uloc'"', 1, strlen(`"`uloc'"') - 4) + ".scans.csv"
+tempname uh
+file open `uh' using `"`uinfo'"', read text
+file read `uh' uhdr
+file read `uh' urow
+file close `uh'
+assert strpos(`"`urow'"', ",//fakehost/share16c`_rest',") > 0
+* served from it when the library holds no catalogue
+erase "`libroot'/.datalib/catalog.csv"
+erase "`libroot'/.datalib/scans.csv"
+capture erase "`libroot'/.datalib/catalog.yml"
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+assert r(loaded) == 1
+assert strpos(`"`r(source)'"', "local mirror") == 1
+display as result "PASS: with no id, the network address keys the cache and is recorded in the log"
+
+global zDrive    `"`_zd'"'
+global zDriveUNC `"`_zu'"'
+global DTLB_UNC_`_drv' ""
+capture erase `"`uloc'"'
+capture erase `"`uinfo'"'
+capture erase `"`=substr(`"`uloc'"', 1, strlen(`"`uloc'"') - 4)'.yml"'
+quietly _dtlb_catalog, scan path("`libroot'")
+
+* The scratch tree under this run's folder (QATMP) is left for a standalone
+* run to inspect; run_tests.do removes it. Every step above resets what it
+* uses, so a rerun starts from the same state.
+capture erase `"`kloc'"'
+capture erase `"`kinfo'"'
+capture erase `"`=substr(`"`kloc'"', 1, strlen(`"`kloc'"') - 4)'.yml"'
+capture erase `"`oloc'"'
+capture erase `"`=substr(`"`oloc'"', 1, strlen(`"`oloc'"') - 4)'.yml"'
+capture erase `"`=substr(`"`oloc'"', 1, strlen(`"`oloc'"') - 4)'.scans.csv"'
+capture frame drop dtlb_catalog
+
+*===============================================================================
+* TEST 16d — each catalogue travels with a sidecar that describes it
+*===============================================================================
+* 2.2.0, plan sections 4.3, 6.1 and 9 (phase C). A scan writes catalog.yml
+* beside catalog.csv, and <key>.yml beside the per-user copy: the walk that
+* wrote it, the machine and library, and the file's rows and bytes, every
+* string quoted. The loader refuses a CSV its sidecar does not describe --
+* other bytes, other rows, another walk -- and names both files; a CSV with
+* no sidecar (2.1.2 and earlier) is read as before. A copy that does not read
+* back is never put in place: the catalogue that was there is unchanged, no
+* temporary file is left, and the scan says why (r(693)).
+*===============================================================================
+display _newline as text _dup(80) "="
+display as text "TEST 16d — sidecars: written with each catalogue, checked on every read"
+display as text _dup(80) "="
+
+capture program drop _t16d_set
+program define _t16d_set
+    * Replace the line of a sidecar that starts with prefix() by line().
+    * first: only the first such line. A log's rows can share a stamp -- three
+    * scans in one second wrote three rows with the same one, and (f), which
+    * takes the newest row by its stamp, then found it three times.
+    syntax , file(string) prefix(string) line(string) [first]
+    tempfile out
+    tempname rh wh
+    file open `rh' using `"`file'"', read text
+    file open `wh' using `"`out'"', write text replace
+    local hit 0
+    file read `rh' l
+    while (r(eof)==0) {
+        if (substr(`"`macval(l)'"', 1, strlen(`"`prefix'"'))==`"`prefix'"' ///
+            & !("`first'"!="" & `hit'>0)) {
+            file write `wh' `"`line'"' _n
+            local ++hit
+        }
+        else file write `wh' `"`macval(l)'"' _n
+        file read `rh' l
+    }
+    file close `rh'
+    file close `wh'
+    assert `hit' == 1
+    copy `"`out'"' `"`file'"', replace
+end
+
+*-- (a) a scan writes both sidecars, and they describe their CSVs ---------------
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`libroot'")
+local d_loc `"`r(loccsv)'"'
+local d_lib "`libroot'/.datalib/catalog.csv"
+local d_libyml "`libroot'/.datalib/catalog.yml"
+local d_locyml = substr(`"`d_loc'"', 1, strlen(`"`d_loc'"') - 4) + ".yml"
+frame dtlb_catalog: quietly count
+local d_n = r(N)
+frame dtlb_catalog: local d_walk = walk_id[1]
+foreach f in lib loc {
+    confirm file `"`d_`f'yml'"'
+    _dtlb_catalog, sidecar path(`"`d_`f'yml'"')
+    assert r(found) == 1
+    assert `"`r(format)'"' == "1"
+    assert `"`r(kind)'"' == "catalog"
+    assert `"`r(walk_id)'"' == `"`d_walk'"'
+    assert `"`r(host)'"' == `"`c(hostname)'"'
+    assert `"`r(walk_complete)'"' == "true"
+    assert real(`"`r(file_rows)'"') == `d_n'
+    local sb = real(`"`r(file_bytes)'"')
+    quietly checksum `"`d_`f''"'
+    assert r(filelen) == `sb'
+}
+* every string quoted: a version or a host can never come back as a number
+local q_ok 0
+tempname yh
+file open `yh' using `"`d_libyml'"', read text
+file read `yh' yl
+while (r(eof)==0) {
+    if (ustrregexm(`"`yl'"', `"^datalib: "[0-9]+\.[0-9]+\.[0-9]+"$"')) local ++q_ok
+    if (ustrregexm(`"`yl'"', `"^kind: "catalog"$"')) local ++q_ok
+    if (ustrregexm(`"`yl'"', `"^  root: ".+"$"')) local ++q_ok
+    file read `yh' yl
+}
+file close `yh'
+assert `q_ok' == 3
+* and no temporary name left beside either
+local tmps : dir "`libroot'/.datalib" files "*.tmp"
+assert `"`tmps'"' == ""
+display as result "PASS: a scan writes catalog.yml and the per-user sidecar; walk, rows and bytes match"
+
+*-- (b) a pair that matches loads --------------------------------------------------
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+assert r(loaded) == 1
+assert `"`r(refused_csv)'"' == ""
+display as result "PASS: a catalogue its sidecar describes is read"
+
+*-- (c) a sidecar that does not describe its CSV is refused, both files named -----
+* The loader reads the per-user copy first here (its stamp equals the
+* library's), so that is the one whose sidecar is altered. Refused, it falls
+* back to the library's pair, which is sound and the same scan (review of
+* #195: it used to stop and rescan). Each case puts the sidecar back.
+tempfile keepyml keeplyml0
+copy `"`d_locyml'"' `"`keepyml'"', replace
+copy `"`d_libyml'"' `"`keeplyml0'"', replace
+local wrong = substr(`"`d_walk'"', 1, strlen(`"`d_walk'"') - 1) + cond(substr(`"`d_walk'"', -1, 1)=="X", "Y", "X")
+foreach case in bytes rows walk format kind {
+    copy `"`keepyml'"' `"`d_locyml'"', replace
+    if ("`case'"=="bytes")  _t16d_set, file(`"`d_locyml'"') prefix("  bytes: ") line("  bytes: 1")
+    if ("`case'"=="rows")   _t16d_set, file(`"`d_locyml'"') prefix("  rows: ")  line("  rows: `=`d_n'+1'")
+    if ("`case'"=="walk")   _t16d_set, file(`"`d_locyml'"') prefix("walk_id: ") line(`"walk_id: "`wrong'""')
+    if ("`case'"=="format") _t16d_set, file(`"`d_locyml'"') prefix("format: ")  line("format: 2")
+    if ("`case'"=="kind")   _t16d_set, file(`"`d_locyml'"') prefix("kind: ")    line(`"kind: "index""')
+    capture frame drop dtlb_catalog
+    _dtlb_catalog, load path("`libroot'")
+    local ld = r(loaded)
+    local ls_ `"`r(source)'"'
+    assert `ld' == 1
+    assert `"`ls_'"' == "library (local mirror refused)"
+    frame dtlb_catalog: quietly count
+    assert r(N) == `d_n'
+}
+copy `"`keepyml'"' `"`d_locyml'"', replace
+display as result "PASS: other bytes, rows, walk_id, format or kind in the per-user sidecar: refused, and the library's pair is read"
+
+* Both refused: nothing is served, and the last copy tried is named, CSV and
+* sidecar.
+_t16d_set, file(`"`d_locyml'"') prefix("  rows: ") line("  rows: `=`d_n'+1'")
+_t16d_set, file(`"`d_libyml'"') prefix("  rows: ") line("  rows: `=`d_n'+1'")
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+local ld = r(loaded)
+local rc_ = `"`r(refused_csv)'"'
+local ry_ = `"`r(refused_yml)'"'
+local rw_ = `"`r(refused_why)'"'
+copy `"`keepyml'"' `"`d_locyml'"', replace
+copy `"`keeplyml0'"' `"`d_libyml'"', replace
+assert `ld' == 0
+* compared as paths: the loader names them normalised (forward slashes)
+assert lower(subinstr(`"`rc_'"', "\", "/", .)) == lower(subinstr(`"`d_lib'"', "\", "/", .))
+assert lower(subinstr(`"`ry_'"', "\", "/", .)) == lower(subinstr(`"`d_libyml'"', "\", "/", .))
+assert strpos(`"`rw_'"', "rows") > 0
+capture frame dtlb_catalog: describe
+assert _rc != 0
+display as result "PASS: both copies refused: nothing served, and the CSV and sidecar named"
+
+*-- (d) no sidecar: a catalogue from before 2.2.0 is read as before ---------------
+erase `"`d_locyml'"'
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+assert r(loaded) == 1
+copy `"`keepyml'"' `"`d_locyml'"', replace
+display as result "PASS: a catalogue with no sidecar is still read"
+
+*-- (e) a write that does not read back is never put in place -----------------------
+quietly checksum `"`d_lib'"'
+local crc0 = r(checksum)
+local len0 = r(filelen)
+quietly checksum `"`d_libyml'"'
+local ycrc0 = r(checksum)
+global DTLB_TEST_BADCOPY 1
+capture frame drop dtlb_catalog
+tempfile cap16d
+quietly log using "`cap16d'", replace text name(cap16d)
+_dtlb_catalog, scan path("`libroot'")
+local s_lib = r(saved_lib)
+local s_lrc = r(lib_rc)
+quietly log close cap16d
+global DTLB_TEST_BADCOPY
+assert `s_lib' == 0
+assert `s_lrc' == 693
+quietly checksum `"`d_lib'"'
+assert r(checksum) == `crc0' & r(filelen) == `len0'
+quietly checksum `"`d_libyml'"'
+assert r(checksum) == `ycrc0'
+local tmps : dir "`libroot'/.datalib" files "*.tmp"
+assert `"`tmps'"' == ""
+local said16d 0
+tempname f16d
+file open `f16d' using "`cap16d'", read text
+file read `f16d' l16d
+while r(eof)==0 {
+    if strpos(`"`macval(l16d)'"', "r(693)") local said16d 1
+    file read `f16d' l16d
+}
+file close `f16d'
+assert `said16d' == 1
+display as result "PASS: a copy that does not read back leaves the old catalogue and its sidecar as they were, and says so"
+
+capture frame drop dtlb_catalog_unsaved
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`libroot'")
+
+*-- (f) a library copy refused falls back to this user's own copy ------------------
+* As when a release before 2.2.0 rescans the library: its log then names
+* another scan than the per-user copy's, so the library copy is read first,
+* and its CSV no longer matches the sidecar left beside it. The per-user copy
+* is served instead, and says so.
+local d_libscans "`libroot'/.datalib/scans.csv"
+tempfile keeplog keeplyml
+copy `"`d_libscans'"' `"`keeplog'"', replace
+copy `"`d_libyml'"' `"`keeplyml'"', replace
+tempname sh16
+file open `sh16' using `"`d_libscans'"', read text
+file read `sh16' sl1
+file read `sh16' sl2
+file close `sh16'
+local st0 = substr(`"`sl2'"', 1, strpos(`"`sl2'"', ",") - 1)
+_t16d_set, file(`"`d_libscans'"') prefix(`"`st0',"') first ///
+    line(`"2001-01-01T00:00:00`=substr(`"`sl2'"', strlen(`"`st0'"') + 1, .)'"')
+_t16d_set, file(`"`d_libyml'"') prefix("  rows: ") line("  rows: `=`d_n'+1'")
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+local ld = r(loaded)
+local lsrc `"`r(source)'"'
+copy `"`keeplog'"' `"`d_libscans'"', replace
+copy `"`keeplyml'"' `"`d_libyml'"', replace
+assert `ld' == 1
+assert `"`lsrc'"' == "local mirror (library copy refused)"
+frame dtlb_catalog: quietly count
+assert r(N) == `d_n'
+display as result "PASS: a library copy its sidecar refuses falls back to this user's own copy, and says so"
+capture frame drop dtlb_catalog
+
+*-- (g) the CSV put in place but not reading back: said as such -----------------
+* (review of #195) A verify that fails comes after the CSV was replaced, so the
+* note must not say the old copy is unchanged. The per-user leg still runs.
+* The next load refuses the library pair (a new CSV under the old sidecar) and
+* reads this user's copy.
+* The hooks name the library's CSV, not "/.datalib/" (review of #197): the
+* per-user copies default to ~/.datalib/catalog_cache, whose path holds
+* "/.datalib/" too, so run on its own this suite failed both legs.
+global DTLB_TEST_BADVERIFY "/.datalib/catalog.csv"
+capture frame drop dtlb_catalog
+tempfile cap16g
+quietly log using "`cap16g'", replace text name(cap16g)
+_dtlb_catalog, scan path("`libroot'")
+local s_lib = r(saved_lib)
+local s_loc = r(saved_local)
+local s_lrc = r(lib_rc)
+local s_lst `"`r(lib_step)'"'
+quietly log close cap16g
+global DTLB_TEST_BADVERIFY
+assert `s_lib' == 0
+assert `s_loc' == 1
+assert `s_lrc' == 693
+assert `"`s_lst'"' == "verify"
+local said 0
+local wrongsaid 0
+tempname f16g
+file open `f16g' using "`cap16g'", read text
+file read `f16g' l16
+while r(eof)==0 {
+    if strpos(`"`macval(l16)'"', "was put in place but did not read back") local said 1
+    if strpos(`"`macval(l16)'"', "the copy that was there is unchanged") local wrongsaid 1
+    file read `f16g' l16
+}
+file close `f16g'
+assert `said' == 1
+assert `wrongsaid' == 0
+local tmps : dir "`libroot'/.datalib" files "*.tmp"
+assert `"`tmps'"' == ""
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+assert r(loaded) == 1
+* The per-user copy is served either way: when this scan fell in the same
+* second as the last one, by equal stamps; else because its log names the
+* stamp the library still carries, the scan it replaced (review of #197).
+assert inlist(`"`r(source)'"', "local mirror", "local mirror (newer than the library copy)")
+display as result "PASS: a CSV that does not verify after it is put in place is said as such; the per-user copy is written and served"
+
+*-- (h) a read-back that fails is a copy that did not read back -----------------
+* (review of #195) An uncaptured read used to leave the save altogether: the
+* per-user copy was lost too and the temporary file stayed in the library.
+capture frame drop dtlb_catalog_unsaved
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`libroot'")
+quietly checksum `"`d_lib'"'
+local crc0 = r(checksum)
+global DTLB_TEST_NOREAD "/.datalib/catalog.csv"
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`libroot'")
+local s_lib = r(saved_lib)
+local s_loc = r(saved_local)
+local s_lrc = r(lib_rc)
+local s_src = r(save_rc)
+local s_lst `"`r(lib_step)'"'
+global DTLB_TEST_NOREAD
+assert `s_src' == 0
+assert `s_lib' == 0 & `s_lrc' == 693 & `"`s_lst'"' == "readback"
+assert `s_loc' == 1
+quietly checksum `"`d_lib'"'
+assert r(checksum) == `crc0'
+local tmps : dir "`libroot'/.datalib" files "*.tmp"
+assert `"`tmps'"' == ""
+display as result "PASS: a read-back that fails leaves the library pair as it was, no temporary file, and the per-user copy written"
+
+*-- (i) without Python: the same pair, no SHA-256 -------------------------------
+capture frame drop dtlb_catalog_unsaved
+global DTLB_NOPYTHON 1
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`libroot'")
+local s_lib = r(saved_lib)
+local s_loc = r(saved_local)
+global DTLB_NOPYTHON
+assert `s_lib' == 1 & `s_loc' == 1
+_dtlb_catalog, sidecar path(`"`d_libyml'"')
+assert `"`r(file_sha256)'"' == ""
+local tmps : dir "`libroot'/.datalib" files "*.tmp"
+assert `"`tmps'"' == ""
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+assert r(loaded) == 1
+display as result "PASS: without Python the pair is written (copy, then erase), read back and loaded"
+
+*-- (j) a sound library pair is served as the library's ------------------------
+* Equal stamps choose the per-user copy; with its CSV gone, the library's is
+* the same scan, and is read (review of #195: this used to give up).
+erase `"`d_loc'"'
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+assert r(loaded) == 1
+assert `"`r(source)'"' == "library"
+quietly _dtlb_catalog, scan path("`libroot'")
+display as result "PASS: with the per-user CSV gone, the library's pair is served as the library's"
+
+*-- (k) datalib list names both files when it refuses a saved catalogue ---------
+* Both sidecars altered, so nothing is served; datalib list says why, naming
+* the CSV and its sidecar, and scans again, which rewrites both.
+_t16d_set, file(`"`d_locyml'"') prefix("  rows: ") line("  rows: 1")
+_t16d_set, file(`"`d_libyml'"') prefix("  rows: ") line("  rows: 1")
+capture frame drop dtlb_catalog
+global dtlb_list_root ""
+tempfile cap16k
+quietly log using "`cap16k'", replace text name(cap16k)
+datalib_list, root("`libroot'")
+quietly log close cap16k
+local said 0
+local named 0
+tempname f16k
+file open `f16k' using "`cap16k'", read text
+file read `f16k' l16
+while r(eof)==0 {
+    if strpos(`"`macval(l16)'"', "does not match its sidecar") local said 1
+    * the log wraps a long path, so its start is what is matched
+    if strpos(`"`macval(l16)'"', "/.datalib/cata") local ++named
+    file read `f16k' l16
+}
+file close `f16k'
+assert `said' == 1
+* both files: the CSV and its sidecar (review of #197: >= 1 passed on one)
+assert `named' >= 2
+_dtlb_catalog, sidecar path(`"`d_libyml'"')
+assert real(`"`r(file_rows)'"') == `d_n'
+display as result "PASS: datalib list says a saved catalogue was refused, names its sidecar, and the rescan rewrites the pair"
+capture frame drop dtlb_catalog
+capture frame drop dtlb_catalog_unsaved
+global dtlb_list_root ""
+
+* The checks below call the catalogue's helpers, which are private to its
+* ado-file: -run- defines them where this file can reach them. Every program
+* the file defines is dropped first, so a session that ran it already does
+* not stop on r(110). The commands then in use are the same file's.
+* The names are read with Mata: the file's lines hold unbalanced quotes,
+* which a macro cannot carry.
+findfile _dtlb_catalog.ado
+local _catfn `"`r(fn)'"'
+mata:
+_catl = cat(st_local("_catfn"))
+_catp = J(1, 0, "")
+for (_i = 1; _i <= rows(_catl); _i++) {
+    if (regexm(_catl[_i], "^program define ([A-Za-z0-9_]+)")) _catp = _catp, regexs(1)
+}
+st_local("_catprogs", invtokens(_catp))
+mata drop _catl _catp _i
+end
+assert wordcount("`_catprogs'") > 20
+foreach _p of local _catprogs {
+    capture program drop `_p'
+}
+quietly run `"`_catfn'"'
+
+*-- (l) a sidecar value holding $name is written as it came in ------------------
+* (review of #197) _dtlb_catalog_yq quotes every string of the sidecar. With
+* macval() on its first line only, a value holding a global's name was
+* expanded on the second and third: C:/lib$dtlbqa/x was written as
+* C:/libEXPANDED/x. (A LIBRARY PATH holding $name stops datalib before the
+* sidecar -- measured 14 Dec 2026, the scan reads the folder as expanded --
+* while a $ before a separator, as in an admin share \\server\d$\lib, is
+* never expanded by Stata.)
+global dtlbqa "EXPANDED"
+local yv `"C:/a"b\$dtlbqa/x"'
+_dtlb_catalog_yq yq_ `"`macval(yv)'"'
+global dtlbqa
+local yw `""C:/a\"b\$dtlbqa/x""'
+assert `"`macval(yq_)'"' == `"`macval(yw)'"'
+display as result "PASS: a sidecar value holding a global's name or a quote is written as it came in"
+
+*-- (m) a root with a leading slash is absolute ----------------------------------
+* (review of #206) The test was a drive letter or //, so /srv/lib -- every
+* root on macOS and Linux -- was put under the working directory.
+_dtlb_catalog_cachedirs, root("/srv/lib")
+assert `"`r(root)'"' == "/srv/lib"
+assert `"`r(libcsv)'"' == "/srv/lib/.datalib/catalog.csv"
+_dtlb_catalog_cachedirs, root("rel/lib")
+assert `"`r(root)'"' == subinstr(`"`c(pwd)'"', "\", "/", .) + "/rel/lib"
+display as result "PASS: a root with a leading slash is absolute; a relative one is put under the working directory"
+
+*-- (n) the per-user note is worded from the step that failed -------------------
+* (review of #197) A per-user CSV put in place that then did not verify was
+* reported as "could not be written", and the note said the next call would
+* scan again -- while the library's copy, saved, is the one read next. The
+* paragraph is read on one line: linesize 255 for the capture.
+local d_locbase = substr(`"`d_loc'"', strrpos(subinstr(`"`d_loc'"', "\", "/", .), "/") + 1, .)
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`libroot'")
+sleep 1100
+local _ls16 = c(linesize)
+set linesize 255
+global DTLB_TEST_BADVERIFY `"`d_locbase'"'
+capture frame drop dtlb_catalog
+tempfile cap16n
+quietly log using "`cap16n'", replace text name(cap16n)
+_dtlb_catalog, scan path("`libroot'")
+local s_lib = r(saved_lib)
+local s_loc = r(saved_local)
+local s_lst `"`r(loc_step)'"'
+quietly log close cap16n
+global DTLB_TEST_BADVERIFY
+set linesize `_ls16'
+assert `s_lib' == 1 & `s_loc' == 0
+assert `"`s_lst'"' == "verify"
+local said 0
+local instead 0
+local wrongsaid 0
+tempname f16n
+file open `f16n' using "`cap16n'", read text
+file read `f16n' l16
+while r(eof)==0 {
+    if strpos(`"`macval(l16)'"', "was put in place but did not read back as written") local said 1
+    if strpos(`"`macval(l16)'"', "reads the copy beside the library instead") local instead 1
+    if strpos(`"`macval(l16)'"', "could not be written") local wrongsaid 1
+    file read `f16n' l16
+}
+file close `f16n'
+assert `said' == 1
+assert `instead' == 1
+assert `wrongsaid' == 0
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+assert r(loaded) == 1
+assert `"`r(source)'"' == "library"
+display as result "PASS: a per-user copy that does not verify is said as such, and the library's copy, saved, is read next"
+capture frame drop dtlb_catalog
+capture frame drop dtlb_catalog_unsaved
+quietly _dtlb_catalog, scan path("`libroot'")
+
+*-- (o) a newer per-user copy is served while the library holds the scan it replaced --
+* (review of #197) A scan that cannot write the library's copy -- a share
+* this user may only read -- still writes this user's, and its log names the
+* stamp the library carried then (replaces). While the library still carries
+* it, this user's copy, the newer, is served: it used to be the library's
+* older one, while the scan's note said the new scan was in use. Once anyone
+* rescans the library, its stamp moves on and it is served again. Stamps are
+* to the second, hence the pauses.
+_dtlb_catalog_readstamp, file("`libroot'/.datalib/scans.csv")
+local st_o1 `"`r(stamp)'"'
+sleep 1100
+global DTLB_TEST_NOREAD "/.datalib/catalog.csv"
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`libroot'")
+local s_lib = r(saved_lib)
+local s_loc = r(saved_local)
+global DTLB_TEST_NOREAD
+assert `s_lib' == 0 & `s_loc' == 1
+_dtlb_catalog_readstamp, file("`libroot'/.datalib/scans.csv")
+assert `"`r(stamp)'"' == `"`st_o1'"'
+capture frame drop dtlb_catalog
+capture frame drop dtlb_catalog_unsaved
+_dtlb_catalog, load path("`libroot'")
+local ld = r(loaded)
+local lsrc `"`r(source)'"'
+local lst `"`r(stamp)'"'
+assert `ld' == 1
+assert `"`lsrc'"' == "local mirror (newer than the library copy)"
+assert `"`lst'"' > `"`st_o1'"'
+frame dtlb_catalog: quietly count
+assert r(N) == `d_n'
+display as result "PASS: a per-user copy newer than the library's, which still holds the scan it replaced, is served and says so"
+
+* Another user rescans the library. This user's copy is not rewritten -- its
+* leg is failed here to stand for that -- so the library's is now the newer.
+sleep 1100
+global DTLB_TEST_NOREAD `"`d_locbase'"'
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`libroot'")
+local s_lib = r(saved_lib)
+local s_loc = r(saved_local)
+global DTLB_TEST_NOREAD
+assert `s_lib' == 1 & `s_loc' == 0
+capture frame drop dtlb_catalog
+_dtlb_catalog, load path("`libroot'")
+assert r(loaded) == 1
+assert `"`r(source)'"' == "library"
+display as result "PASS: once the library is rescanned, its copy is served again"
+capture frame drop dtlb_catalog
+capture frame drop dtlb_catalog_unsaved
+quietly _dtlb_catalog, scan path("`libroot'")
 capture frame drop dtlb_catalog
 
 *===============================================================================
@@ -971,12 +1809,13 @@ display _newline as text _dup(80) "="
 display as text "TEST 12b — legacy marker file: recognised, left alone by a scan, converted on request"
 display as text _dup(80) "="
 
-local t12 "`c(tmpdir)'/dltest12"
+local t12 "`QATMP'/dltest12"
 capture mkdir "`t12'"
 local oldlib "`t12'/oldlib"
 capture erase "`oldlib'/.datalib/marker"
 capture erase "`oldlib'/.datalib/catalog.csv"
 capture erase "`oldlib'/.datalib/scans.csv"
+capture erase "`oldlib'/.datalib/catalog.yml"
 capture rmdir "`oldlib'/.datalib"
 capture erase "`oldlib'/.datalib"
 capture mkdir "`oldlib'"
@@ -1092,6 +1931,7 @@ display as result "PASS: an empty .datalib/ marks a library, and reads as neithe
 capture erase "`oldlib'/.datalib/marker"
 capture erase "`oldlib'/.datalib/catalog.csv"
 capture erase "`oldlib'/.datalib/scans.csv"
+capture erase "`oldlib'/.datalib/catalog.yml"
 capture rmdir "`oldlib'/.datalib"
 capture rmdir "`oldlib'/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M"
 capture rmdir "`oldlib'/XAA/XAA_2015_XHS"
@@ -1121,7 +1961,7 @@ display _newline as text _dup(80) "="
 display as text "TEST 12c — a scan does not promote a directory to a library"
 display as text _dup(80) "="
 
-local t12c "`c(tmpdir)'/dltest12c"
+local t12c "`QATMP'/dltest12c"
 capture mkdir "`t12c'"
 local plain "`t12c'/notalibrary"
 capture erase "`plain'/somefile.txt"
@@ -1150,6 +1990,7 @@ display as result "PASS: scanning an ordinary folder wrote nothing into it and l
 local named "`t12c'/datalib"
 capture erase "`named'/.datalib/catalog.csv"
 capture erase "`named'/.datalib/scans.csv"
+capture erase "`named'/.datalib/catalog.yml"
 capture rmdir "`named'/.datalib"
 capture rmdir "`named'"
 capture mkdir "`named'"
@@ -1165,6 +2006,7 @@ capture erase "`plain'/somefile.txt"
 capture rmdir "`plain'"
 capture erase "`named'/.datalib/catalog.csv"
 capture erase "`named'/.datalib/scans.csv"
+capture erase "`named'/.datalib/catalog.yml"
 capture rmdir "`named'/.datalib"
 capture rmdir "`named'"
 capture rmdir "`t12c'"
@@ -1194,10 +2036,11 @@ display _newline as text _dup(80) "="
 display as text "TEST 12e — a failed save is said, with the way to keep the catalogue"
 display as text _dup(80) "="
 
-local t12e "`c(tmpdir)'/dltest12e"
+local t12e "`QATMP'/dltest12e"
 local lib12e "`t12e'/datalib"
 capture rmdir "`lib12e'/.datalib/catalog.csv"
 capture erase "`lib12e'/.datalib/scans.csv"
+capture erase "`lib12e'/.datalib/catalog.yml"
 capture rmdir "`lib12e'/.datalib"
 capture rmdir "`lib12e'/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M"
 capture rmdir "`lib12e'/XAA/XAA_2015_XHS"
@@ -1295,9 +2138,10 @@ capture frame dtlb_catalog_unsaved: describe, short
 assert _rc == 0
 display as result "PASS: datalib's quiet scan still says it, and keeps the frame it names"
 
-* (d) the per-user copy fails too: a warning, naming DATALIB_CONFIG_DIR
+* (d) the per-user copy fails too: a warning, naming the catalog_cache setting
 local e_logs = subinstr(`"`e_loc'"', ".csv", ".scans.csv", 1)
 capture erase `"`e_loc'"'
+capture erase `"`=substr(`"`e_loc'"', 1, strlen(`"`e_loc'"') - 4)'.yml"'
 capture mkdir `"`e_loc'"'
 mata: st_local("blk12e2", strofreal(direxists(st_local("e_loc"))))
 assert "`blk12e2'" == "1"
@@ -1316,7 +2160,7 @@ file open `f12e' using "`cap12e3'", read text
 file read `f12e' l12e
 while r(eof)==0 {
     if strpos(`"`macval(l12e)'"', "Warning:")           local warn12e = `warn12e' + 1
-    if strpos(`"`macval(l12e)'"', "DATALIB_CONFIG_DIR") local env12e = `env12e' + 1
+    if strpos(`"`macval(l12e)'"', "catalog_cache") local env12e = `env12e' + 1
     file read `f12e' l12e
 }
 file close `f12e'
@@ -1340,9 +2184,11 @@ display as result "PASS: a clean rescan says nothing and drops the leftover fram
 * leave nothing behind: the scratch tree, and this tree's per-user mirror
 * (the registry lists every *.scans.csv in the cache as a library)
 capture erase `"`e_loc'"'
+capture erase `"`=substr(`"`e_loc'"', 1, strlen(`"`e_loc'"') - 4)'.yml"'
 capture erase `"`e_logs'"'
 capture erase "`lib12e'/.datalib/catalog.csv"
 capture erase "`lib12e'/.datalib/scans.csv"
+capture erase "`lib12e'/.datalib/catalog.yml"
 capture rmdir "`lib12e'/.datalib"
 capture rmdir "`lib12e'/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M"
 capture rmdir "`lib12e'/XAA/XAA_2015_XHS"
@@ -1353,6 +2199,132 @@ capture rmdir "`t12e'/alt"
 capture rmdir "`t12e'"
 capture frame drop dtlb_catalog
 capture frame drop dtlb_catalog_unsaved
+
+*===============================================================================
+* TEST 12h — where the per-user copies go, and the folder datalib 2.1 used
+*===============================================================================
+* 2.2.0 moved the per-user copies out of ~/.config/datalib_cache. In order:
+* the session global $datalib_catalog_cache, then catalog_cache: in the
+* user's block of datalib_config.yml, then ~/.datalib/catalog_cache. The 2.1
+* folder is still read, a save moves its library's copy out of it, and
+* clearcache empties it.
+*
+* THE OPERATOR'S FOLDERS ARE NEVER TOUCHED. qa/_qa_scratch.do already points
+* both folders into the run's scratch; this test points them at its own
+* subfolders and puts the run's values back at the end. cfgfile() reads a
+* fixture configuration instead of the operator's.
+*===============================================================================
+display _newline as text _dup(80) "="
+display as text "TEST 12h — the per-user cache folder: session, config, default; the 2.1 folder"
+display as text _dup(80) "="
+
+local t12h "`QATMP'/dltest12h"
+capture python: import shutil; shutil.rmtree(r"`t12h'", ignore_errors=True)
+capture mkdir "`t12h'"
+local keepcc `"${datalib_catalog_cache}"'
+local keepod `"${DTLB_CC_OLDDIR}"'
+
+* a fixture configuration: the key in the user's block, and a library alias
+* of the same name one level down, which must not be taken for it
+local u12h "`c(username)'"
+tempname h12h
+file open `h12h' using "`t12h'/cfg.yml", write text replace
+file write `h12h' "`u12h':" _n
+file write `h12h' `"  datalib: "X:/nowhere""' _n
+file write `h12h' "  libraries:" _n
+file write `h12h' `"    catalog_cache: "`t12h'/alias""' _n
+file write `h12h' `"  catalog_cache: "`t12h'/cfg"   # a comment"' _n
+file close `h12h'
+file open `h12h' using "`t12h'/cfg2.yml", write text replace
+file write `h12h' "`u12h':" _n
+file write `h12h' "  libraries:" _n
+file write `h12h' `"    catalog_cache: "`t12h'/alias""' _n
+file close `h12h'
+
+* (a) the session global outranks a configured folder
+global datalib_catalog_cache "`t12h'/sess"
+_dtlb_catalog, cachedir cfgfile("`t12h'/cfg.yml")
+assert "`r(src)'" == "session"
+assert `"`r(dir)'"' == "`t12h'/sess"
+display as result "PASS: the session global outranks the configuration"
+
+* (b) the configured folder, from the user's own block only
+global datalib_catalog_cache
+_dtlb_catalog, cachedir cfgfile("`t12h'/cfg.yml")
+assert "`r(src)'" == "config"
+assert `"`r(dir)'"' == "`t12h'/cfg"
+display as result "PASS: catalog_cache: in the user's block is read, quotes and comment stripped"
+
+* (c) nothing configured: the default, under datalib's per-user home
+_dtlb_catalog, cachedir cfgfile("`t12h'/cfg2.yml")
+assert "`r(src)'" == "default"
+assert substr(`"`r(dir)'"', -23, .) == "/.datalib/catalog_cache"
+display as result "PASS: an alias called catalog_cache is not the setting; the default is ~/.datalib/catalog_cache"
+
+* (d) the 2.1 folder: a copy left there is listed, and the next save moves it
+global datalib_catalog_cache "`t12h'/new"
+global DTLB_CC_OLDDIR "`t12h'/old"
+local lib12h "`t12h'/lib"
+capture mkdir "`lib12h'"
+capture mkdir "`lib12h'/XAA"
+capture mkdir "`lib12h'/XAA/XAA_2015_XHS"
+capture mkdir "`lib12h'/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M"
+capture mkdir "`lib12h'/.datalib"
+capture frame drop dtlb_catalog
+_dtlb_catalog, scan path("`lib12h'")
+local h_loc `"`r(loccsv)'"'
+assert substr(`"`h_loc'"', 1, strlen("`t12h'/new/")) == "`t12h'/new/"
+local h_log = subinstr(`"`h_loc'"', ".csv", ".scans.csv", 1)
+local h_base = substr(`"`h_loc'"', strlen("`t12h'/new/") + 1, .)
+local h_lbase = subinstr(`"`h_base'"', ".csv", ".scans.csv", 1)
+capture mkdir "`t12h'/old"
+copy `"`h_loc'"' "`t12h'/old/`h_base'", replace
+copy `"`h_log'"' "`t12h'/old/`h_lbase'", replace
+erase `"`h_loc'"'
+erase `"`h_log'"'
+display as result "PASS: a scan writes its copy into the folder in use"
+
+_dtlb_catalog, registry
+assert r(n_oldfiles) == 2
+local h_root = lower(subinstr("`lib12h'", "\", "/", .))
+frame dtlb_registry: quietly count if lower(subinstr(root, "\", "/", .)) == "`h_root'"
+assert r(N) == 1
+display as result "PASS: a copy left in the 2.1 folder is still listed"
+
+capture frame drop dtlb_catalog
+_dtlb_catalog, scan path("`lib12h'")
+capture confirm file `"`h_loc'"'
+assert _rc == 0
+capture confirm file "`t12h'/old/`h_base'"
+assert _rc != 0
+capture confirm file "`t12h'/old/`h_lbase'"
+assert _rc != 0
+display as result "PASS: the next save moves the library's copy out of the 2.1 folder"
+
+* (e) clearcache empties both folders, files only
+capture mkdir "`t12h'/new/index"
+tempname h12i
+file open `h12i' using "`t12h'/new/index/keep.txt", write text replace
+file write `h12i' "kept" _n
+file close `h12i'
+file open `h12i' using "`t12h'/old/stale.csv", write text replace
+file write `h12i' "x" _n
+file close `h12i'
+_dtlb_catalog, clearcache
+assert `"`r(olddir)'"' == "`t12h'/old"
+local left : dir "`t12h'/new" files "*"
+assert `"`left'"' == ""
+local left : dir "`t12h'/old" files "*"
+assert `"`left'"' == ""
+capture confirm file "`t12h'/new/index/keep.txt"
+assert _rc == 0
+display as result "PASS: clearcache empties both folders and leaves subfolders alone"
+
+global datalib_catalog_cache `"`keepcc'"'
+global DTLB_CC_OLDDIR `"`keepod'"'
+capture frame drop dtlb_catalog
+capture frame drop dtlb_registry
+capture python: import shutil; shutil.rmtree(r"`t12h'", ignore_errors=True)
 
 *===============================================================================
 * TEST 12d — the yaml capability is a VERSION question, not a presence one
@@ -1379,7 +2351,7 @@ assert r(found) == 1
 assert r(usable) == 1
 display as result "PASS: the installed yaml (`realver') reads as usable"
 
-local t12d "`c(tmpdir)'/dltest12d"
+local t12d "`QATMP'/dltest12d"
 capture mkdir "`t12d'"
 capture mkdir "`t12d'/y"
 tempname yh
@@ -1429,11 +2401,1053 @@ capture erase "`t12d'/y/yaml_read.ado"
 capture rmdir "`t12d'/y"
 capture rmdir "`t12d'"
 
+*===============================================================================
+* TEST 17 — the index is saved beside the library and per user, and says where
+*===============================================================================
+* 2.2.0, plan sections 4.1, 4.4, 6.1 and 9 (phase D). datalib_index writes
+* <root>/.datalib/index/index.csv when the tree is a library, and a per-user
+* copy always, each with a sidecar (kind "index") and a history row. A walk
+* that did not cover the tree -- maxnodes(), Break, a pattern or a depth -- is
+* index.partial.csv and never replaces a complete index; a complete walk
+* removes the partial it supersedes. A subtree is index__<slug>.csv. A tree
+* that is not a library is never written into. A library copy that does not
+* read back keeps the per-user copy and says so. Progress is on a clock
+* ($DTLB_INDEX_TICK sets it here), and the opening estimate comes from the
+* last walk of the same path. The per-user copies land in this run's scratch
+* (qa/_qa_scratch.do).
+*===============================================================================
+display _newline as text _dup(80) "="
+display as text "TEST 17 — the index: saved beside the library and per user, progress, estimate"
+display as text _dup(80) "="
+
+capture program drop _t17_saw
+program define _t17_saw, rclass
+    * r(saw) 1 when a line of the log file() contains text().
+    syntax , file(string) text(string)
+    local saw 0
+    tempname fh
+    file open `fh' using `"`file'"', read text
+    file read `fh' l
+    while (r(eof)==0) {
+        if strpos(`"`macval(l)'"', `"`text'"') local saw 1
+        file read `fh' l
+    }
+    file close `fh'
+    return scalar saw = `saw'
+end
+
+capture program drop _t17_isdir
+program define _t17_isdir, rclass
+    syntax , path(string)
+    mata: st_numscalar("r(isdir)", direxists(st_local("path")))
+    return scalar isdir = r(isdir)
+end
+
+capture program drop _t17_norm
+program define _t17_norm, rclass
+    * A path as compared here: lower case, forward slashes, no doubled ones.
+    syntax , path(string)
+    local p = lower(subinstr(`"`path'"', "\", "/", .))
+    while strpos(`"`p'"', "//") {
+        local p = subinstr(`"`p'"', "//", "/", .)
+    }
+    return local path `"`p'"'
+end
+
+capture program drop _t17_keep
+program define _t17_keep
+    * datalib_index's r(), kept as the caller's k_* locals: -log close-
+    * empties r(), and each walk below is run inside a captured log.
+    foreach s in saved_lib saved_local partial save_rc truncated nodes {
+        c_local k_`s' = r(`s')
+    }
+    foreach s in walk_id libcsv loccsv {
+        c_local k_`s' `"`r(`s')'"'
+    }
+end
+
+local t17 "`QATMP'/dltest17"
+capture python: import shutil; shutil.rmtree(r"`t17'", ignore_errors=True)
+capture mkdir "`t17'"
+local t17lib "`t17'/lib"
+quietly datalib_makelib, path("`t17lib'") families(qa) seed(7) replace
+local ix "`t17lib'/.datalib/index"
+global DTLB_INDEX_TICK
+global DTLB_TEST_BREAKAT
+global DTLB_TEST_NOREAD
+
+*-- (a) a complete walk writes both copies, each with its sidecar --------------
+tempfile cap17a
+quietly log using "`cap17a'", replace text name(cap17a)
+datalib_index, root("`t17lib'") clear maxnodes(5000)
+_t17_keep
+quietly log close cap17a
+local a_walk `"`k_walk_id'"'
+local a_lib  `"`k_libcsv'"'
+local a_loc  `"`k_loccsv'"'
+local a_nodes = `k_nodes'
+assert `k_saved_lib' == 1
+assert `k_saved_local' == 1
+assert `k_partial' == 0
+assert `k_save_rc' == 0
+assert `k_truncated' == 0
+local a_n = _N
+_t17_norm, path(`"`a_lib'"')
+local a_libn `"`r(path)'"'
+_t17_norm, path("`ix'/index.csv")
+assert `"`a_libn'"' == `"`r(path)'"'
+foreach f in "`ix'/index.csv" "`ix'/index.yml" "`ix'/scans.csv" `"`a_loc'"' {
+    confirm file `"`f'"'
+}
+local a_locyml = substr(`"`a_loc'"', 1, strlen(`"`a_loc'"') - 4) + ".yml"
+confirm file `"`a_locyml'"'
+foreach y in "`ix'/index.yml" `"`a_locyml'"' {
+    _dtlb_catalog, sidecar path(`"`y'"')
+    assert r(found) == 1
+    assert `"`r(kind)'"' == "index"
+    assert `"`r(format)'"' == "1"
+    assert `"`r(walk_id)'"' == `"`a_walk'"'
+    assert `"`r(walk_complete)'"' == "true"
+    assert `"`r(walk_path)'"' == "."
+    assert real(`"`r(walk_nodes)'"') == `a_nodes'
+    assert real(`"`r(file_rows)'"') == `a_n'
+    assert `"`r(file_name)'"' == "index.csv"
+}
+local tmps : dir "`ix'" files "*.tmp"
+assert `"`tmps'"' == ""
+_t17_saw, file("`cap17a'") text("index saved beside the library")
+assert r(saw) == 1
+_t17_saw, file("`cap17a'") text("your own copy")
+assert r(saw) == 1
+* every row carries the walk that wrote it
+preserve
+quietly import delimited using "`ix'/index.csv", varnames(1) stringcols(_all) clear
+assert _N == `a_n'
+assert walk_id == `"`a_walk'"'
+restore
+display as result "PASS: a complete walk writes index.csv beside the library and per user, each described by its sidecar"
+
+*-- (b) the history: newest first, the walk named, the columns of section 4.4 --
+tempname h17
+file open `h17' using "`ix'/scans.csv", read text
+file read `h17' hdr
+file read `h17' row1
+file close `h17'
+foreach c in walked_at user host datalib root path maxnodes pattern complete stopped_by nodes n_files n_dirs seconds root_unc walk_id library_id file {
+    assert strpos(`",`hdr',"', ",`c',") > 0
+}
+assert strpos(`"`row1'"', `"`a_walk'"') > 0
+assert strpos(`"`row1'"', ",index.csv") > 0
+display as result "PASS: the index history names the walk, the library and the file, newest first"
+
+*-- (c) the next walk opens with an estimate from the last one ----------------
+_dtlb_catalog, indexlast root("`t17lib'") path("")
+assert r(found) == 1
+assert r(nodes) == `a_nodes'
+assert "`r(from)'" == "local"
+assert r(rate) > 0 & r(rate) < .
+checksum "`ix'/index.csv"
+local a_crc = r(checksum)
+
+*-- (d) a walk stopped by maxnodes() is a partial, and leaves the complete one -
+tempfile cap17d
+quietly log using "`cap17d'", replace text name(cap17d)
+datalib_index, root("`t17lib'") clear maxnodes(2)
+_t17_keep
+quietly log close cap17d
+assert `k_partial' == 1
+assert `k_saved_lib' == 1
+assert `k_truncated' == 1
+local d_walk `"`k_walk_id'"'
+confirm file "`ix'/index.partial.csv"
+confirm file "`ix'/index.partial.yml"
+checksum "`ix'/index.csv"
+assert r(checksum) == `a_crc'
+_dtlb_catalog, sidecar path("`ix'/index.partial.yml")
+assert `"`r(walk_complete)'"' == "false"
+assert `"`r(walk_stopped_by)'"' == "maxnodes"
+assert `"`r(walk_id)'"' == `"`d_walk'"'
+_dtlb_catalog, sidecar path("`ix'/index.yml")
+assert `"`r(walk_id)'"' == `"`a_walk'"'
+_t17_saw, file("`cap17d'") text("last walk of this folder on this computer")
+assert r(saw) == 1
+_t17_saw, file("`cap17d'") text("This walk did not cover the whole tree")
+assert r(saw) == 1
+display as result "PASS: a capped walk is saved as index.partial.csv, the complete index is untouched, and the walk opens with an estimate"
+
+*-- (e) Break saves what was walked, as a partial, and returns 1 -------------
+global DTLB_TEST_BREAKAT 3
+capture noisily datalib_index, root("`t17lib'") clear maxnodes(5000)
+local e_rc = _rc
+global DTLB_TEST_BREAKAT
+assert `e_rc' == 1
+_dtlb_catalog, sidecar path("`ix'/index.partial.yml")
+assert `"`r(walk_stopped_by)'"' == "break"
+assert real(`"`r(walk_nodes)'"') == 3
+checksum "`ix'/index.csv"
+assert r(checksum) == `a_crc'
+* the estimate is not taken from a walk of three folders
+_dtlb_catalog, indexlast root("`t17lib'") path("")
+assert r(nodes) >= 25
+display as result "PASS: Break saves the folders walked as a partial and returns 1; the estimate skips walks of a few folders"
+
+*-- (f) a complete walk removes the partial it supersedes --------------------
+quietly datalib_index, root("`t17lib'") clear maxnodes(5000)
+capture confirm file "`ix'/index.partial.csv"
+assert _rc != 0
+capture confirm file "`ix'/index.partial.yml"
+assert _rc != 0
+checksum "`ix'/index.csv"
+local a_crc = r(checksum)
+display as result "PASS: a complete walk removes index.partial.csv and its sidecar"
+
+*-- (g) a subtree is index__<slug>.csv, named by its path ---------------------
+local subs : dir "`t17lib'" dirs "*"
+local sub ""
+foreach s of local subs {
+    if ("`sub'"=="" & substr("`s'", 1, 1)!=".") local sub "`s'"
+}
+assert "`sub'" != ""
+quietly datalib_index, root("`t17lib'") path("`sub'") clear maxnodes(5000)
+local g_lib `"`r(libcsv)'"'
+assert r(saved_lib) == 1
+assert r(partial) == 0
+_t17_norm, path(`"`g_lib'"')
+local g_libn `"`r(path)'"'
+_t17_norm, path("`ix'/index__`sub'_")
+assert strpos(`"`g_libn'"', `"`r(path)'"') == 1
+local g_yml = substr(`"`g_lib'"', 1, strlen(`"`g_lib'"') - 4) + ".yml"
+_dtlb_catalog, sidecar path(`"`g_yml'"')
+assert `"`r(walk_path)'"' == "`sub'"
+checksum "`ix'/index.csv"
+assert r(checksum) == `a_crc'
+display as result "PASS: a subtree walk is saved as index__<slug>.csv and leaves the whole-tree index alone"
+
+*-- (h) a library copy that does not read back keeps the per-user copy -------
+* the library's index only: the per-user folder's path can hold /.datalib/ too
+global DTLB_TEST_NOREAD "/.datalib/index/index.csv"
+tempfile cap17h
+quietly log using "`cap17h'", replace text name(cap17h)
+datalib_index, root("`t17lib'") clear maxnodes(5000)
+_t17_keep
+quietly log close cap17h
+global DTLB_TEST_NOREAD
+assert `k_save_rc' == 0
+assert `k_saved_lib' == 0
+assert `k_saved_local' == 1
+checksum "`ix'/index.csv"
+assert r(checksum) == `a_crc'
+local tmps : dir "`ix'" files "*.tmp"
+assert `"`tmps'"' == ""
+_t17_saw, file("`cap17h'") text("Note: the index was written to a temporary file")
+assert r(saw) == 1
+display as result "PASS: a library copy that does not read back is not put in place; the per-user copy is saved and the note says so"
+
+*-- (i) a tree that is not a library is never written into ------------------
+local t17p "`t17'/plain"
+capture mkdir "`t17p'"
+capture mkdir "`t17p'/a"
+tempfile cap17i
+quietly log using "`cap17i'", replace text name(cap17i)
+datalib_index, root("`t17p'") clear
+_t17_keep
+quietly log close cap17i
+assert `k_saved_lib' == 0
+assert `k_saved_local' == 1
+assert `"`k_libcsv'"' == ""
+_t17_isdir, path("`t17p'/.datalib")
+assert r(isdir) == 0
+local pf : dir "`t17p'" files "*"
+assert `"`pf'"' == ""
+_t17_saw, file("`cap17i'") text("Not written into")
+assert r(saw) == 1
+display as result "PASS: a plain folder is never written into; its walk is kept per user, and the note says why"
+
+*-- (j) progress on a clock -------------------------------------------------
+global DTLB_INDEX_TICK 0
+tempfile cap17j
+quietly log using "`cap17j'", replace text name(cap17j)
+datalib_index, root("`t17lib'") clear maxnodes(6)
+quietly log close cap17j
+global DTLB_INDEX_TICK
+_t17_saw, file("`cap17j'") text("Progress every 0 s")
+assert r(saw) == 1
+_t17_saw, file("`cap17j'") text("folders, ")
+assert r(saw) == 1
+_t17_saw, file("`cap17j'") text(" queued")
+assert r(saw) == 1
+display as result "PASS: progress is printed on a clock, with folders, files and the queue"
+
+*-- (k) saving(): a .csv writes the pair there, a .dta is written as before ---
+quietly datalib_index, root("`t17lib'") clear maxnodes(5000) saving("`t17'/mine.csv")
+assert r(save_rc) == 0
+confirm file "`t17'/mine.csv"
+confirm file "`t17'/mine.yml"
+_dtlb_catalog, sidecar path("`t17'/mine.yml")
+assert `"`r(kind)'"' == "index"
+assert `"`r(file_name)'"' == "mine.csv"
+* An existing file is not replaced without replace, and that is the
+* command's error, 602, as for a .dta (review of #198: it returned 0). The
+* index stays in memory.
+checksum "`t17'/mine.csv"
+local k_crc = r(checksum)
+capture noisily datalib_index, root("`t17lib'") clear maxnodes(3) saving("`t17'/mine.csv")
+assert _rc == 602
+assert _N > 0
+checksum "`t17'/mine.csv"
+assert r(checksum) == `k_crc'
+* nor is its sidecar alone (it was overwritten)
+tempname yh17
+file open `yh17' using "`t17'/only.yml", write text replace
+file write `yh17' "format: 1" _n
+file close `yh17'
+checksum "`t17'/only.yml"
+local k_ycrc = r(checksum)
+tempfile cap17k
+quietly log using "`cap17k'", replace text name(cap17k)
+capture noisily datalib_index, root("`t17lib'") clear maxnodes(3) saving("`t17'/only.csv")
+local k_rc = _rc
+quietly log close cap17k
+assert `k_rc' == 602
+capture confirm file "`t17'/only.csv"
+assert _rc != 0
+checksum "`t17'/only.yml"
+assert r(checksum) == `k_ycrc'
+_t17_saw, file("`cap17k'") text("only.yml")
+assert r(saw) == 1
+* and a pair that cannot be written is an error too
+capture noisily datalib_index, root("`t17lib'") clear maxnodes(3) saving("`t17'/nofolder/x.csv")
+assert _rc != 0
+assert _N > 0
+quietly datalib_index, root("`t17lib'") clear maxnodes(5000) saving("`t17'/mine.dta")
+confirm file "`t17'/mine.dta"
+display as result "PASS: saving() writes a .csv with its sidecar; an existing .csv or .yml without replace, or a failed write, is the command's error; a .dta is written as before"
+
+*-- (l) a library it cannot write to keeps the per-user copy, and says so ----
+* A read-only drive cannot be made portably from a do-file (TEST 12e), so the
+* write is made to fail the way it fails there, at its first step: a FILE
+* named index sits where the folder must be, so no copy can be written
+* beside the library. The plan's phase D gate: a read-only root writes the
+* per-user copy and says so.
+local t17r "`t17'/rolib"
+quietly datalib_makelib, path("`t17r'") families(qa) seed(7) replace
+tempname bh17
+file open `bh17' using "`t17r'/.datalib/index", write text replace
+file write `bh17' "not a folder" _n
+file close `bh17'
+tempfile cap17l
+quietly log using "`cap17l'", replace text name(cap17l)
+datalib_index, root("`t17r'") clear maxnodes(5000)
+_t17_keep
+quietly log close cap17l
+assert `k_save_rc' == 0
+assert `k_saved_lib' == 0
+assert `k_saved_local' == 1
+confirm file `"`k_loccsv'"'
+_t17_saw, file("`cap17l'") text("Note: the index could not be written")
+assert r(saw) == 1
+_t17_saw, file("`cap17l'") text("your own copy")
+assert r(saw) == 1
+local tmps : dir "`t17r'/.datalib" files "*.tmp"
+assert `"`tmps'"' == ""
+display as result "PASS: a library the index cannot be written beside keeps the per-user copy, and the note says so"
+
+*-- (m) a walk narrowed by maxdepth() or pattern() is not complete -------------
+* (review of #198) Saved as index.partial.csv, but its sidecar and history
+* said complete: true -- and the reader ranks a complete index first, so a
+* narrowed walk could be served as the whole tree.
+quietly datalib_index, root("`t17lib'") clear maxnodes(5000)
+checksum "`ix'/index.csv"
+local m_crc = r(checksum)
+foreach nar in maxdepth pattern {
+    if ("`nar'"=="maxdepth") quietly datalib_index, root("`t17lib'") clear maxnodes(5000) maxdepth(1)
+    else                     quietly datalib_index, root("`t17lib'") clear maxnodes(5000) pattern("*.dta")
+    assert r(partial) == 1
+    _dtlb_catalog, sidecar path("`ix'/index.partial.yml")
+    assert `"`r(walk_complete)'"' == "false"
+    assert `"`r(walk_stopped_by)'"' == ""
+    * the history row, by its column
+    tempname mh
+    file open `mh' using "`ix'/scans.csv", read text
+    file read `mh' mhdr
+    file read `mh' mrow
+    file close `mh'
+    local _pre = substr(",`mhdr',", 1, strpos(",`mhdr',", ",complete,"))
+    local _ci = length("`_pre'") - length(subinstr("`_pre'", ",", "", .))
+    assert `_ci' > 0
+    assert ustrregexm(`"`mrow'"', "^(?:[^,]*,){`=`_ci'-1'}([^,]*)")
+    assert "`=ustrregexs(1)'" == "0"
+    checksum "`ix'/index.csv"
+    assert r(checksum) == `m_crc'
+}
+display as result "PASS: a walk narrowed by maxdepth() or pattern() is recorded as not complete, in its sidecar and its history"
+
+*-- (n) the partial goes when the complete pair is in place -------------------
+* (review of #198) It was removed only when the history row was written too,
+* so a history that could not be updated left the out-of-date partial beside
+* the index that replaced it. The history is made unwritable here by a FOLDER
+* named scans.csv.
+local t17q "`t17'/qlib"
+quietly datalib_makelib, path("`t17q'") families(qa) seed(7) replace
+capture mkdir "`t17q'/.datalib/index"
+capture mkdir "`t17q'/.datalib/index/scans.csv"
+quietly datalib_index, root("`t17q'") clear maxnodes(2)
+confirm file "`t17q'/.datalib/index/index.partial.csv"
+quietly datalib_index, root("`t17q'") clear maxnodes(5000)
+assert r(saved_lib) == 0
+confirm file "`t17q'/.datalib/index/index.csv"
+confirm file "`t17q'/.datalib/index/index.yml"
+capture confirm file "`t17q'/.datalib/index/index.partial.csv"
+assert _rc != 0
+capture confirm file "`t17q'/.datalib/index/index.partial.yml"
+assert _rc != 0
+display as result "PASS: a complete pair put in place removes the partial, even when its history cannot be written"
+
+*-- (o) the per-user note is worded from the step that failed -----------------
+* (review of #198) A per-user index put in place that then did not verify was
+* reported as "could not be written". Read on one line: linesize 255.
+local _ls17 = c(linesize)
+set linesize 255
+global DTLB_TEST_BADVERIFY `"`a_loc'"'
+tempfile cap17o
+quietly log using "`cap17o'", replace text name(cap17o)
+datalib_index, root("`t17lib'") clear maxnodes(5000)
+_t17_keep
+quietly log close cap17o
+global DTLB_TEST_BADVERIFY
+set linesize `_ls17'
+assert `k_saved_lib' == 1
+assert `k_saved_local' == 0
+_t17_saw, file("`cap17o'") text("your own copy of the index was put in place but did not read back as written")
+assert r(saw) == 1
+_t17_saw, file("`cap17o'") text("your own copy of the index could not be written")
+assert r(saw) == 0
+quietly datalib_index, root("`t17lib'") clear maxnodes(5000)
+display as result "PASS: a per-user index that does not verify is said as such"
+
+capture python: import shutil; shutil.rmtree(r"`t17'", ignore_errors=True)
+global DTLB_INDEX_TICK
+global DTLB_TEST_BREAKAT
+global DTLB_TEST_NOREAD
+global DTLB_TEST_BADVERIFY
+
+*===============================================================================
+* TEST 18 — reading back: the saved catalogue and index into memory (2.2.0, E)
+*===============================================================================
+* Plan section 6.2 and the phase E gate (section 9): with no saved copy the
+* read names the scan or walk and does not run it; a copy made on HOST-A
+* (qa/fixtures/portable) is re-rooted here by each rule of step 3, and step
+* 3.5 stops with rc 601 and what the copy records. Every library is a copy of
+* the portable fixture in the run's scratch, so the committed fixture is only
+* ever read.
+display _newline as text _dup(80) "="
+display as text "TEST 18 — reading back: datalib catalog and datalib, index use"
+display as text _dup(80) "="
+
+capture program drop _t18_lib
+program define _t18_lib
+    * A copy of the portable fixture library at to(). id() replaces the id
+    * in its marker, for a copy that must not share the fixture's; idless
+    * writes a marker with no id at all. (Not -noid-: syntax reads an option
+    * named no<x> as the negation of <x>, and it would swallow id().)
+    syntax , from(string) to(string) [id(string) idless]
+    capture python: import shutil; shutil.rmtree(r"`to'", ignore_errors=True)
+    python: import shutil; shutil.copytree(r"`from'", r"`to'")
+    if (`"`id'"'!="" | "`idless'"!="") {
+        tempname o
+        quietly file open `o' using `"`to'/.datalib/marker"', write text replace
+        file write `o' "# datalib library marker" _n
+        file write `o' "demo: true" _n
+        if (`"`id'"'!="") file write `o' "id: `id'" _n
+        file close `o'
+    }
+end
+
+capture program drop _t18_edit
+program define _t18_edit
+    * Change a saved CSV without changing its length: the first occurrence of
+    * from() becomes to(), which must be as long. Rows, bytes and walk_id
+    * still match the sidecar; only the SHA-256 does not.
+    syntax , file(string) from(string) to(string)
+    assert strlen(`"`from'"') == strlen(`"`to'"')
+    python: _p = r"`file'"; _b = open(_p, "rb").read(); assert b"`from'" in _b; open(_p, "wb").write(_b.replace(b"`from'", b"`to'", 1))
+end
+
+capture program drop _t18_pair
+program define _t18_pair
+    * Copy a saved CSV and its sidecar (from() and to() without extension),
+    * replacing the sidecar's host, or a field of its library: section, where
+    * given; "_" empties it. The CSV is copied as it is, so the pair still
+    * pairs: the walk_id, rows and bytes in the sidecar describe it.
+    syntax , from(string) to(string) [host(string) root(string) unc(string) ///
+             id(string) name(string)]
+    quietly copy `"`from'.csv"' `"`to'.csv"', replace
+    tempname i o
+    file open `i' using `"`from'.yml"', read text
+    quietly file open `o' using `"`to'.yml"', write text replace
+    local sect ""
+    file read `i' l
+    while (r(eof)==0) {
+        local l = subinstr(`"`macval(l)'"', char(13), "", .)
+        if (substr(`"`macval(l)'"', 1, 1)!=" ") {
+            local sect ""
+            if (substr(`"`macval(l)'"', -1, 1)==":") local sect = substr(`"`macval(l)'"', 1, strlen(`"`macval(l)'"')-1)
+        }
+        if (`"`host'"'!="" & substr(`"`macval(l)'"', 1, 6)=="host: ") {
+            local v = cond(`"`host'"'=="_", "", `"`host'"')
+            local l `"host: "`v'""'
+        }
+        if ("`sect'"=="library") {
+            foreach k in root unc id name {
+                local key = cond("`k'"=="unc", "root_unc", "`k'")
+                local pre "  `key': "
+                if (`"``k''"'!="" & substr(`"`macval(l)'"', 1, strlen("`pre'"))=="`pre'") {
+                    local v = cond(`"``k''"'=="_", "", `"``k''"')
+                    local l `"`pre'"`v'""'
+                }
+            }
+        }
+        file write `o' `"`macval(l)'"' _n
+        file read `i' l
+    }
+    file close `i'
+    file close `o'
+end
+
+capture program drop _t18_cfg
+program define _t18_cfg
+    * A datalib_config.yml declaring one library, at the file the run reads
+    * ($DTLB_TEST_CFGFILE); no alias() erases it.
+    syntax [, alias(string) path(string)]
+    capture erase `"${DTLB_TEST_CFGFILE}"'
+    if (`"`alias'"'=="") exit
+    tempname o
+    quietly file open `o' using `"${DTLB_TEST_CFGFILE}"', write text replace
+    file write `o' "`c(username)':" _n
+    file write `o' "  libraries:" _n
+    file write `o' `"    `alias': "`path'""' _n
+    file close `o'
+end
+
+capture program drop _t18_keep
+program define _t18_keep
+    * r() of a read, kept as the caller's k_* locals: -log close- empties r().
+    foreach s in found n nmiss nchk reachable partial age_days catalog_newer nrefused ///
+                 complete_refused ndropped {
+        c_local k_`s' = r(`s')
+    }
+    foreach s in by root source csv walk_id host recorded_root library_name ///
+                 miss1 stopped_by {
+        c_local k_`s' `"`r(`s')'"'
+    }
+end
+
+capture program drop _t18_lines
+program define _t18_lines, rclass
+    * Lines in a text file.
+    syntax , file(string)
+    local n 0
+    tempname fh
+    capture file open `fh' using `"`file'"', read text
+    if (_rc==0) {
+        file read `fh' l
+        while (r(eof)==0) {
+            local ++n
+            file read `fh' l
+        }
+        file close `fh'
+    }
+    return scalar n = `n'
+end
+
+local t18 "`QATMP'/dltest18"
+capture python: import shutil; shutil.rmtree(r"`t18'", ignore_errors=True)
+capture mkdir "`t18'"
+local fx    "`repo'/qa/fixtures/portable"
+local fxlib "`fx'/lib"
+local fxa   "`fx'/host-a"
+local fxid  "5e1f7a2c-0b3d-4c6e-9f81-a2b4c6d8e0f1"
+local t18lib "`t18'/lib"
+_t18_lib, from("`fxlib'") to("`t18lib'")
+local keepdl `"${datalib}"'
+local keepcf `"${DTLB_TEST_CFGFILE}"'
+global datalib
+global DTLB_TEST_CFGFILE "`t18'/datalib_config.yml"
+_t18_cfg
+
+*-- (a) no saved catalogue: says so, names the scan, does not scan -------------
+clear
+set obs 3
+gen byte keepme = 1
+tempfile cap18a
+quietly log using "`cap18a'", replace text name(cap18a)
+capture noisily datalib_catalog, clear root("`t18lib'")
+local rc = _rc
+quietly log close cap18a
+assert `rc' == 601
+assert _N == 3
+confirm variable keepme
+capture confirm file "`t18lib'/.datalib/catalog.csv"
+assert _rc != 0
+capture confirm file "`t18lib'/.datalib/scans.csv"
+assert _rc != 0
+_t17_saw, file("`cap18a'") text("No saved catalogue of")
+assert r(saw) == 1
+_t17_saw, file("`cap18a'") text("datalib catalog, clear refresh")
+assert r(saw) == 1
+display as result "PASS: with no saved catalogue, datalib catalog names the scan, does not run it, and keeps the data"
+
+*-- (b) refresh scans, saves, and gives the catalogue's columns ----------------
+tempfile cap18b
+quietly log using "`cap18b'", replace text name(cap18b)
+datalib_catalog, clear root("`t18lib'") refresh
+_t18_keep
+quietly log close cap18b
+assert "`k_by'" == "scan"
+assert _N == 4
+confirm variable country year survey kind master_version adaptation_version ///
+    collection survey_folder vintage_folder relpath abspath has_yaml producer ///
+    license modules
+confirm file "`t18lib'/.datalib/catalog.csv"
+confirm file "`t18lib'/.datalib/catalog.yml"
+quietly count if kind == "adaptation"
+assert r(N) == 1
+assert collection == "EDU" if kind == "adaptation"
+assert adaptation_version == 1 if kind == "adaptation"
+assert missing(adaptation_version) if kind == "master"
+assert vintage_folder == upper(substr(relpath, strrpos(relpath, "/") + 1, .))
+_t17_norm, path("`t18lib'")
+local nlib `"`r(path)'"'
+gen strL _want = `"`nlib'/"' + lower(relpath)
+assert lower(subinstr(abspath, "\", "/", .)) == _want
+drop _want
+local keepvars country year survey kind master_version adaptation_version collection survey_folder vintage_folder relpath
+tempfile rows_b
+preserve
+keep `keepvars'
+save `rows_b'
+restore
+display as result "PASS: refresh scans and saves, and the rows carry the catalogue's columns plus relpath and abspath"
+
+*-- (c) read back without scanning: the same rows -----------------------------
+_t18_lines, file("`t18lib'/.datalib/scans.csv")
+local scans0 = r(n)
+tempfile cap18c
+quietly log using "`cap18c'", replace text name(cap18c)
+datalib_catalog, clear root("`t18lib'")
+_t18_keep
+quietly log close cap18c
+_t18_lines, file("`t18lib'/.datalib/scans.csv")
+assert r(n) == `scans0'
+assert inlist("`k_by'", "library", "mirror")
+assert _N == 4
+assert `"`: char _dta[datalib_kind]'"' == "catalog"
+assert `"`: char _dta[datalib_walk_id]'"' != ""
+preserve
+keep `keepvars'
+cf _all using `rows_b'
+restore
+_t17_saw, file("`cap18c'") text("read from")
+assert r(saw) == 1
+datalib_catalog, clear root("`t18lib'") country(xab)
+assert _N == 1
+assert country == "XAB"
+display as result "PASS: datalib catalog reads the saved copy back without scanning, and country() filters it"
+
+*-- (d) a copy made on HOST-A, re-rooted by the library's id (rule 2) ----------
+tempfile cap18d
+quietly log using "`cap18d'", replace text name(cap18d)
+datalib_catalog, clear using("`fxa'/catalog.csv") root("`t18lib'")
+_t18_keep
+quietly log close cap18d
+assert "`k_by'" == "id"
+assert "`k_host'" == "HOST-A"
+assert `"`k_recorded_root'"' == "X:/lib"
+assert `"`k_library_name'"' == "portable"
+assert `k_nmiss' == 0 & `k_nchk' == 3
+preserve
+keep `keepvars'
+cf _all using `rows_b'
+restore
+gen strL _want = `"`nlib'/"' + lower(relpath)
+assert lower(subinstr(abspath, "\", "/", .)) == _want
+drop _want
+assert `"`: char _dta[datalib_host]'"' == "HOST-A"
+assert `"`: char _dta[datalib_recorded_root]'"' == "X:/lib"
+assert `"`: char _dta[datalib_library_id]'"' == "`fxid'"
+_t17_saw, file("`cap18d'") text("scanned on HOST-A from X:/lib; read here under")
+assert r(saw) == 1
+display as result "PASS: a catalogue made on HOST-A under X:/lib is re-rooted by its id, row for row the scan's"
+
+*-- (e) rule 1: made on this computer, and its root is still there -------------
+_t18_pair, from("`fxa'/catalog") to("`t18'/c_host") host("`c(hostname)'") root("`t18lib'")
+datalib_catalog, clear using("`t18'/c_host.csv")
+_t18_keep
+assert "`k_by'" == "host"
+_t17_norm, path(`"`k_root'"')
+assert `"`r(path)'"' == `"`nlib'"'
+* root() comes first (review of #200): a copy of the library at another
+* folder, named by root(), is read there, not under the root the copy records
+local t18cp "`t18'/lib_copy"
+_t18_lib, from("`t18lib'") to("`t18cp'")
+datalib_catalog, clear using("`t18'/c_host.csv") root("`t18cp'")
+_t18_keep
+assert "`k_by'" == "id"
+_t17_norm, path(`"`k_root'"')
+local got `"`r(path)'"'
+_t17_norm, path("`t18cp'")
+assert `"`got'"' == `"`r(path)'"'
+* ...and the root it records must still hold the library: one that now holds
+* another id is passed over, and nothing else places the copy
+local t18o "`t18'/lib_other"
+_t18_lib, from("`fxlib'") to("`t18o'") id("33333333-3333-4333-8333-333333333333")
+_t18_pair, from("`fxa'/catalog") to("`t18'/c_host2") host("`c(hostname)'") root("`t18o'")
+clear
+set obs 2
+capture noisily datalib_catalog, clear using("`t18'/c_host2.csv")
+assert _rc == 601
+assert _N == 2
+display as result "PASS: rule 1 -- a copy made on this computer is read under the root it records, if that root still holds the library; root() comes first"
+
+*-- (f) rule 2: a root the caller names, and a copy that names no library ------
+_t18_pair, from("`fxa'/catalog") to("`t18'/c_anon") id("_") unc("_") name("_")
+datalib_catalog, clear using("`t18'/c_anon.csv") root("`t18lib'")
+_t18_keep
+assert "`k_by'" == "given"
+* ...but not when the copy names another library: the id outranks the caller
+_t18_pair, from("`fxa'/catalog") to("`t18'/c_other") id("00000000-0000-4000-8000-000000000000") name("_")
+clear
+set obs 2
+capture noisily datalib_catalog, clear using("`t18'/c_other.csv") root("`t18lib'")
+assert _rc == 601
+assert _N == 2
+display as result "PASS: rule 2 -- a named root is taken for a copy that names no library, and refused for one that names another"
+
+*-- (g) rule 3: the libraries: block, by name and by id ------------------------
+_t18_cfg, alias(portable) path("`t18lib'")
+datalib_catalog, clear using("`fxa'/catalog.csv")
+_t18_keep
+assert "`k_by'" == "name"
+_t17_norm, path(`"`k_root'"')
+assert `"`r(path)'"' == `"`nlib'"'
+_t18_cfg, alias(elsewhere) path("`t18lib'")
+datalib_catalog, clear using("`fxa'/catalog.csv")
+_t18_keep
+assert "`k_by'" == "libid"
+* the name is not enough (review of #200): a named folder whose marker holds
+* another id, or no id, is not the library the copy records
+_t18_cfg, alias(portable) path("`t18o'")
+clear
+set obs 2
+capture noisily datalib_catalog, clear using("`fxa'/catalog.csv")
+assert _rc == 601
+local t18n "`t18'/lib_noid"
+_t18_lib, from("`fxlib'") to("`t18n'") idless
+_t18_cfg, alias(portable) path("`t18n'")
+capture noisily datalib_catalog, clear using("`fxa'/catalog.csv")
+assert _rc == 601
+assert _N == 2
+_t18_cfg
+display as result "PASS: rule 3 -- a libraries: entry places the copy, by its name or by the id in its marker, never against the marker"
+
+*-- (h) rule 4: the network address the copy records, reached -----------------
+_t18_pair, from("`fxa'/catalog") to("`t18'/c_addr") id("_") name("_") unc("`t18lib'")
+datalib_catalog, clear using("`t18'/c_addr.csv")
+_t18_keep
+assert "`k_by'" == "address"
+* with the id kept: read there when the address holds that id, and passed
+* over when it holds another (review of #200)
+_t18_pair, from("`fxa'/catalog") to("`t18'/c_addr2") name("_") unc("`t18lib'")
+datalib_catalog, clear using("`t18'/c_addr2.csv")
+_t18_keep
+assert "`k_by'" == "address"
+_t18_pair, from("`fxa'/catalog") to("`t18'/c_addr3") name("_") unc("`t18o'")
+clear
+set obs 2
+capture noisily datalib_catalog, clear using("`t18'/c_addr3.csv")
+assert _rc == 601
+assert _N == 2
+display as result "PASS: rule 4 -- a copy whose recorded address can be reached, and holds the library, is read there"
+
+*-- (i) rule 5: nothing places it -- rc 601, with what the copy records --------
+clear
+set obs 2
+tempfile cap18i
+quietly log using "`cap18i'", replace text name(cap18i)
+capture noisily datalib_catalog, clear using("`fxa'/catalog.csv")
+local rc = _rc
+quietly log close cap18i
+assert `rc' == 601
+assert _N == 2
+foreach s in "HOST-A" "X:/lib" "//host-a.invalid/share/lib" "Point at the library with" {
+    _t17_saw, file("`cap18i'") text("`s'")
+    assert r(saw) == 1
+}
+display as result "PASS: rule 5 -- a copy nothing places stops with rc 601, naming its host, root and address"
+
+*-- (j) a copy its sidecar does not describe is refused, naming both ----------
+quietly copy "`fxa'/catalog.csv" "`t18'/c_bad.csv", replace
+quietly copy "`fxa'/catalog.yml" "`t18'/c_bad.yml", replace
+tempname fh
+file open `fh' using "`t18'/c_bad.csv", write text append
+file write `fh' "XAC,2020,XHS,v01,master,,,XAC/XAC_2020_XHS/XAC_2020_XHS_v01_M,0,,,,lib,20261201T090000_HOST-A" _n
+file close `fh'
+tempfile cap18j
+quietly log using "`cap18j'", replace text name(cap18j)
+capture noisily datalib_catalog, clear using("`t18'/c_bad.csv") root("`t18lib'")
+local rc = _rc
+quietly log close cap18j
+assert `rc' == 459
+foreach s in "c_bad.csv" "c_bad.yml" "bytes" {
+    _t17_saw, file("`cap18j'") text("`s'")
+    assert r(saw) == 1
+}
+* an edit that keeps the length (v01 -> v02) is caught by the SHA-256 the
+* sidecar records (review of #200); without Python only the length is
+* checked, and the same file reads
+quietly copy "`fxa'/catalog.csv" "`t18'/c_sha.csv", replace
+quietly copy "`fxa'/catalog.yml" "`t18'/c_sha.yml", replace
+_t18_edit, file("`t18'/c_sha.csv") from("_v01_M") to("_v02_M")
+tempfile cap18j2
+quietly log using "`cap18j2'", replace text name(cap18j2)
+capture noisily datalib_catalog, clear using("`t18'/c_sha.csv") root("`t18lib'")
+local rc = _rc
+quietly log close cap18j2
+assert `rc' == 459
+_t17_saw, file("`cap18j2'") text("SHA-256")
+assert r(saw) == 1
+global DTLB_NOPYTHON 1
+capture noisily datalib_catalog, clear using("`t18'/c_sha.csv") root("`t18lib'")
+local rc = _rc
+global DTLB_NOPYTHON
+assert `rc' == 0
+display as result "PASS: a catalogue its sidecar does not describe is refused (rc 459), naming both files; a same-length edit by its SHA-256"
+
+*-- (k) three rows are looked for under the root; a miss is a warning ---------
+local t18k "`t18'/libk"
+_t18_lib, from("`fxlib'") to("`t18k'")
+capture python: import shutil; shutil.rmtree(r"`t18k'/XAB", ignore_errors=True)
+tempfile cap18k
+quietly log using "`cap18k'", replace text name(cap18k)
+datalib_catalog, clear using("`fxa'/catalog.csv") root("`t18k'")
+_t18_keep
+quietly log close cap18k
+assert _N == 4
+assert `k_nmiss' == 1
+assert `"`k_miss1'"' == "XAB/XAB_2018_XLF/XAB_2018_XLF_v01_M"
+_t17_saw, file("`cap18k'") text("is in the catalogue but not under")
+assert r(saw) == 1
+display as result "PASS: a vintage the catalogue names but the library lacks is a warning, not a stop"
+
+*-- (l) the library out of reach: this user's copy, said to be one -------------
+python: import shutil; shutil.move(r"`t18lib'", r"`t18'/lib_away")
+tempfile cap18l
+quietly log using "`cap18l'", replace text name(cap18l)
+capture noisily datalib_catalog, clear root("`t18lib'")
+local rc = _rc
+_t18_keep
+quietly log close cap18l
+python: import shutil; shutil.move(r"`t18'/lib_away", r"`t18lib'")
+assert `rc' == 0
+assert _N == 4
+assert "`k_by'" == "mirror"
+assert `k_reachable' == 0
+_t17_saw, file("`cap18l'") text("cannot be reached from here")
+assert r(saw) == 1
+display as result "PASS: a library out of reach is read from this user's copy, and the read says so"
+
+*-- (m) library.name: from this user's libraries: block, into both sidecars ---
+_t18_cfg, alias(portable) path("`t18lib'")
+quietly datalib_catalog, clear root("`t18lib'") refresh
+_dtlb_catalog, sidecar path("`t18lib'/.datalib/catalog.yml")
+assert `"`r(library_name)'"' == "portable"
+quietly datalib_index, root("`t18lib'") clear maxnodes(5000)
+_dtlb_catalog, sidecar path("`t18lib'/.datalib/index/index.yml")
+assert `"`r(library_name)'"' == "portable"
+_t18_cfg
+quietly datalib_catalog, clear root("`t18lib'") refresh
+_dtlb_catalog, sidecar path("`t18lib'/.datalib/catalog.yml")
+assert `"`r(library_name)'"' == ""
+display as result "PASS: library.name is the alias this user's libraries: block gives the root, and empty without one"
+
+*-- (n) index use: none saved names the walk; a walk reads back as itself ------
+local t18i "`t18'/libi"
+_t18_lib, from("`fxlib'") to("`t18i'") id("11111111-1111-4111-8111-111111111111")
+clear
+set obs 2
+tempfile cap18n
+quietly log using "`cap18n'", replace text name(cap18n)
+capture noisily datalib_index, use root("`t18i'") clear
+local rc = _rc
+quietly log close cap18n
+assert `rc' == 601
+assert _N == 2
+_t17_saw, file("`cap18n'") text("No saved index of")
+assert r(saw) == 1
+* the walk it names is one -datalib- runs: library(), not root() (review of
+* #200); the message wraps, so library( is looked for on its own
+_t17_saw, file("`cap18n'") text("library(")
+assert r(saw) == 1
+* this user's copies of other libraries, looked at because this one has none
+* under its own key, are not named as passed over
+_t17_saw, file("`cap18n'") text("Passed over your saved copy")
+assert r(saw) == 0
+* using() names the file: a path() beside it is refused, not dropped
+capture datalib_index, use using("`fxa'/index.csv") path("XAB") clear
+assert _rc == 198
+assert _N == 2
+capture confirm file "`t18i'/.datalib/index/index.csv"
+assert _rc != 0
+quietly datalib_index, root("`t18i'") clear maxnodes(5000)
+* the walk of a copy of the fixture library finds the files host-a's index lists
+preserve
+keep relpath
+sort relpath
+tempfile walked
+save `walked'
+quietly import delimited using "`fxa'/index.csv", varnames(1) stringcols(_all) clear
+keep relpath
+sort relpath
+cf _all using `walked'
+restore
+tempfile walk_n
+save `walk_n'
+datalib_index, use root("`t18i'") clear
+_t18_keep
+assert `k_found' == 1 & `k_partial' == 0
+assert inlist("`k_by'", "library", "mirror")
+assert `"`: char _dta[datalib_kind]'"' == "index"
+drop abspath
+cf _all using `walk_n'
+* the dispatcher's option-mode reads the same copy: -datalib, index use-
+quietly datalib, index use library("`t18i'") clear
+assert r(found) == 1
+drop abspath
+cf _all using `walk_n'
+display as result "PASS: index use with nothing saved names the walk; after one, it reads back the walk's rows"
+
+*-- (o) newest complete wins; a refused copy is passed over; a partial last ----
+local w_full = `"`: char _dta[datalib_walk_id]'"'
+sleep 1100
+quietly datalib_index, root("`t18i'") clear maxnodes(2)
+confirm file "`t18i'/.datalib/index/index.partial.csv"
+datalib_index, use root("`t18i'") clear
+_t18_keep
+assert `k_partial' == 0
+assert `"`k_walk_id'"' == `"`w_full'"'
+* this user's complete copy damaged: the library's is next
+_t17_norm, path("`t18i'/.datalib/index/index.csv")
+local lib_full `"`r(path)'"'
+_dtlb_catalog, indexread root("`t18i'")
+local loc_full `"`r(csv)'"'
+_t17_norm, path(`"`loc_full'"')
+assert `"`r(path)'"' != `"`lib_full'"'
+file open `fh' using `"`loc_full'"', write text append
+file write `fh' "x" _n
+file close `fh'
+tempfile cap18o1
+quietly log using "`cap18o1'", replace text name(cap18o1)
+datalib_index, use root("`t18i'") clear
+_t18_keep
+quietly log close cap18o1
+assert `k_partial' == 0 & `k_nrefused' == 1 & `k_complete_refused' == 1
+_t17_norm, path(`"`k_csv'"')
+assert `"`r(path)'"' == `"`lib_full'"'
+* the copy passed over is named although another is served (review of #200)
+_t17_saw, file("`cap18o1'") text("Note: passed over")
+assert r(saw) == 1
+* both complete copies damaged -- the library's by a same-length edit, which
+* only its SHA-256 shows: the partial, said to be one, and not said to be
+* all that is saved
+_t18_edit, file("`t18i'/.datalib/index/index.csv") from("XAB_2018") to("XAB_2019")
+tempfile cap18o
+quietly log using "`cap18o'", replace text name(cap18o)
+datalib_index, use root("`t18i'") clear
+_t18_keep
+quietly log close cap18o
+assert `k_partial' == 1 & `k_nrefused' == 2 & `k_complete_refused' == 2
+_t17_saw, file("`cap18o'") text("This index is PARTIAL")
+assert r(saw) == 1
+_t17_saw, file("`cap18o'") text("SHA-256")
+assert r(saw) == 1
+_t17_saw, file("`cap18o'") text("A complete walk is saved but could not be read")
+assert r(saw) == 1
+_t17_saw, file("`cap18o'") text("No complete walk is saved")
+assert r(saw) == 0
+display as result "PASS: index use serves the newest complete copy, passes over and names a refused one, and labels a partial"
+
+*-- (p) the catalogue scanned after the walk: said -----------------------------
+local t18c "`t18'/libc"
+_t18_lib, from("`fxlib'") to("`t18c'") id("22222222-2222-4222-8222-222222222222")
+quietly datalib_index, root("`t18c'") clear maxnodes(5000)
+sleep 1100
+quietly datalib_catalog, clear root("`t18c'") refresh
+tempfile cap18p
+quietly log using "`cap18p'", replace text name(cap18p)
+datalib_index, use root("`t18c'") clear
+_t18_keep
+quietly log close cap18p
+assert `k_catalog_newer' == 1
+_t17_saw, file("`cap18p'") text("after this walk")
+assert r(saw) == 1
+display as result "PASS: an index older than the library's last catalogue scan says so"
+
+*-- (q) index using(): re-rooted like the catalogue, or stopped ---------------
+datalib_index, use using("`fxa'/index.csv") root("`t18lib'") clear
+_t18_keep
+assert "`k_by'" == "id" & _N == 5 & `k_nmiss' == 0
+gen strL _want = `"`nlib'/"' + lower(relpath)
+assert lower(subinstr(abspath, "\", "/", .)) == _want
+clear
+set obs 2
+capture noisily datalib_index, use using("`fxa'/index.csv") clear
+assert _rc == 601
+* a same-length edit is refused by the SHA-256, as for the catalogue
+quietly copy "`fxa'/index.csv" "`t18'/i_sha.csv", replace
+quietly copy "`fxa'/index.yml" "`t18'/i_sha.yml", replace
+_t18_edit, file("`t18'/i_sha.csv") from("XAB_2018") to("XAB_2019")
+capture noisily datalib_index, use using("`t18'/i_sha.csv") root("`t18lib'") clear
+assert _rc == 459
+assert _N == 2
+display as result "PASS: an index made on HOST-A is re-rooted by its id, and stops with rc 601 when nothing places it"
+
+*-- (r) this user's copy of a copy: passed over, and said (review of #200) -----
+* A library folder copied, marker and id with it, before the original was
+* walked: the walk's per-user copy is keyed by the id the two share, and
+* describes the original. Read for the copy, it is passed over and named.
+local t18a "`t18'/liba"
+local t18b "`t18'/liba_copy"
+_t18_lib, from("`fxlib'") to("`t18a'") id("44444444-4444-4444-8444-444444444444")
+_t18_lib, from("`t18a'") to("`t18b'")
+quietly datalib_index, root("`t18a'") clear maxnodes(5000)
+_dtlb_catalog, indexread root("`t18b'")
+_t18_keep
+assert `k_found' == 0 & `k_ndropped' == 1
+assert strpos(`"`r(dropped_why1)'"', "a copy of the other") > 0
+clear
+set obs 2
+tempfile cap18r
+quietly log using "`cap18r'", replace text name(cap18r)
+capture noisily datalib_index, use root("`t18b'") clear
+local rc = _rc
+quietly log close cap18r
+assert `rc' == 601
+assert _N == 2
+_t17_saw, file("`cap18r'") text("Passed over your saved copy")
+assert r(saw) == 1
+display as result "PASS: this user's copy of another folder that carries the library's id is passed over, counted and named"
+
+capture python: import shutil; shutil.rmtree(r"`t18'", ignore_errors=True)
+global datalib `"`keepdl'"'
+global DTLB_TEST_CFGFILE `"`keepcf'"'
+clear
+
 *-- leave the fixture as it was found ------------------------------------------
 * The fixture is COMMITTED. A suite that leaves generated files inside it makes
 * the next -git status- lie about the working tree.
 capture erase "`libroot'/.datalib/catalog.csv"
 capture erase "`libroot'/.datalib/scans.csv"
+capture erase "`libroot'/.datalib/catalog.yml"
 
 display _newline as result _dup(80) "="
 if (${dtlb_cat_fail} > 0) {

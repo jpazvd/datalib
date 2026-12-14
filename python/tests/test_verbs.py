@@ -63,7 +63,11 @@ def test_the_package_is_callable_as_the_front_door(capsys) -> None:
 
     assert len(a) > 0
     pd.testing.assert_frame_equal(b, a)
-    assert b.attrs["datalib"] == a.attrs["datalib"]
+    # the same provenance but for the load time, which is to the second: two
+    # loads that straddle a second differ there (#208's CI, 14 Dec 2026)
+    assert a.attrs["datalib"]["loaded"] and b.attrs["datalib"]["loaded"]
+    assert ({k: v for k, v in b.attrs["datalib"].items() if k != "loaded"}
+            == {k: v for k, v in a.attrs["datalib"].items() if k != "loaded"})
     assert b.attrs["datalib"]["vintage"] == "v02"
     # the same announcements, so a log reads the same whichever was typed
     assert said_call == said_get

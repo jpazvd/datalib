@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 2.1.0}
+{help datalib}{right:Version 2.2.1}
 {cmd:help datalib_root}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-09-07}
 {hline}

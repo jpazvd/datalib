@@ -1,8 +1,9 @@
 """The version manifest must agree across every surface that carries it.
 
-VERSION at the repository root is the single source of truth. Six other files
-repeat it, and a release where they disagree is worse than one where they are
-all wrong together: an operator reading `datalib.ado`'s stamp, a `pip show`, and
+VERSION at the repository root is the single source of truth. Seven other
+files repeat it (the README in its first table, once per language), and a
+release where they disagree is worse than one where they are all wrong
+together: an operator reading `datalib.pkg`, a `pip show`, and
 `packageVersion("datalib")` would each get a different answer about what they
 are running, and nothing would fail to tell them.
 """
@@ -27,6 +28,12 @@ SURFACES = [
     # Not `^version:` alone -- that also matches `cff-version:`, which is the
     # schema version and never moves with a release.
     ("CITATION.cff",              r"^version:\s*['\"]?([^'\"\s]+)"),
+    # The first table of the README: one row per language, the version in the
+    # third column (Component | Folder | Version | ...). A reader's first
+    # answer to "which version is this?".
+    ("README.md",                 r"^\|\s*\*\*Stata\*\*[^|]*\|[^|]*\|\s*([^|\s]+)\s*\|"),
+    ("README.md",                 r"^\|\s*\*\*Python\*\*[^|]*\|[^|]*\|\s*([^|\s]+)\s*\|"),
+    ("README.md",                 r"^\|\s*\*\*R\*\*[^|]*\|[^|]*\|\s*([^|\s]+)\s*\|"),
 ]
 
 

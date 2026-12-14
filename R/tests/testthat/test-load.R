@@ -227,3 +227,30 @@ test_that("the registry speaks only for an HLT/IPUMS vintage that declares nothi
   expect_identical(attr(df, "datalib")$mergeplan, "adult <- household")
   expect_identical(nrow(df), 3L)   # the declared join keeps the finest module's rows
 })
+
+test_that("LD-10 a vintage deposited without a module loads its one file (#201)", {
+  root <- file.path(tempfile("dl_nomod_"))
+  dir.create(root)
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  df0 <- data.frame(hhid = 1:4, poor = c(0, 1, 1, 0))
+  datalib_put(df0, country = "XAA", year = 2020, survey = "XNM", root = root)
+  # put wrote <stem>.dta, no module token: this used to be "holds no module files"
+  df <- suppressMessages(datalib_get(country = "XAA", year = 2020, survey = "XNM", root = root))
+  expect_identical(nrow(df), 4L)
+  expect_true(all(c("hhid", "poor", "ctrycode", "year") %in% names(df)))
+  i <- attr(df, "datalib")
+  expect_identical(i$modules, "")
+  expect_identical(i$filename1, "XAA_2020_XNM_v01_M.dta")
+  expect_identical(attr(df, "datalib_files"), "XAA_2020_XNM_v01_M.dta")
+  df1 <- suppressMessages(datalib_get(country = "XAA", year = 2020, survey = "XNM", vm = 1, root = root))
+  expect_identical(nrow(df1), 4L)
+})
+
+test_that("LD-11 a vintage with no data file at all is an error (601)", {
+  root <- file.path(tempfile("dl_nomod_"))
+  dir.create(root)
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  f <- datalib_put(data.frame(hhid = 1:2), country = "XAA", year = 2020, survey = "XNM", root = root)
+  unlink(f)
+  expect_identical(rc_of(datalib_get(country = "XAA", year = 2020, survey = "XNM", root = root)), 601L)
+})

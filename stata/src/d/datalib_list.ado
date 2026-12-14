@@ -1,7 +1,7 @@
 *******************************************************
 * datalib_list: the library as a table -- four grains, countries by default
 * Author: Joao Pedro Azevedo
-*! Version: 2.1.1       Date: <2026-12-12>
+*! Version: 2.2.2       Date: <2026-12-13>
 * Four views over one scan, with nada's navigation vocabulary: limit(), page(),
 * all. Reads a frame; never touches the caller's data.
 *******************************************************
@@ -162,6 +162,17 @@ program define datalib_list, rclass
                     global dtlb_list_stamp `"`r(stamp)'"'
                     global dtlb_list_src   `"`r(source)'"'
                 }
+                * A SAVED CATALOGUE ITS SIDECAR DOES NOT DESCRIBE (2.2.0) is
+                * refused, and the rescan below replaces both. Said, naming
+                * both files, so a copy that keeps going wrong can be found.
+                else if (_rc==0 & `"`r(refused_csv)'"'!="") {
+                    local _rfc `"`r(refused_csv)'"'
+                    local _rfy `"`r(refused_yml)'"'
+                    local _rfw `"`r(refused_why)'"'
+                    noi di as text `"{p}Note: the saved catalogue does not match its sidecar (`_rfw'), so the library is scanned again. The two files:{p_end}"'
+                    noi di as result `"    `_rfc'"'
+                    noi di as result `"    `_rfy'"'
+                }
             }
             if (!`_loaded') {
                 * path(), not root(): _dtlb_catalog spells the library root
@@ -183,7 +194,9 @@ program define datalib_list, rclass
                         markerfile(`r(marker_file)') notalib(`r(not_a_library)') ///
                         saverc(`r(save_rc)') librc(`r(lib_rc)') locrc(`r(loc_rc)') ///
                         libcsv(`"`r(libcsv)'"') loccsv(`"`r(loccsv)'"')       ///
-                        unsaved(`"`r(unsaved)'"')
+                        unsaved(`"`r(unsaved)'"')               ///
+                        sharedwith(`"`r(shared_with)'"')      ///
+                        libstep(`"`r(lib_step)'"') locstep(`"`r(loc_step)'"')
                 }
                 * A scan just read the library, so the clock is zero by
                 * definition -- not "unknown".
@@ -737,6 +750,22 @@ program define datalib_list, rclass
             }
             else if (strpos("${dtlb_list_src}", "holds no catalogue")>0) {
                 noi di as text "             from your own copy; the library has no shared catalogue yet"
+            }
+            else if (strpos("${dtlb_list_src}", "library copy refused")>0) {
+                noi di as text "             from your own copy; the library's catalogue does not match its sidecar"
+            }
+            else if (strpos("${dtlb_list_src}", "local mirror refused")>0) {
+                noi di as text "             from the library's copy; your own copy does not match its sidecar"
+            }
+            * The copy was proved by the library's id or network address, and
+            * was scanned under another name for it (a moved library, or one
+            * mapped under another letter). Said so the reader knows the rows
+            * were matched by identity rather than by the root they typed.
+            local _sa = strpos(`"${dtlb_list_src}"', "scanned as ")
+            if (`_sa'>0) {
+                local _sas = substr(`"${dtlb_list_src}"', `_sa'+11, .)
+                local _sas = substr(`"`_sas'"', 1, strlen(`"`_sas'"')-1)
+                noi di as text "             scanned when the library was reached as " as result `"`_sas'"'
             }
         }
         * HOW BIG IS THE THING BEING FILTERED. The footer counts what MATCHED;

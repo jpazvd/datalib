@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 2.1.0}
+{help datalib}{right:Version 2.2.1}
 {right:Date: 2026-12-12}
 {hline}
 
@@ -14,7 +14,7 @@
 
 {title:Description}
 {pstd}{cmd:_dtlb_load} is designed to facilitate the loading, processing, and merging of survey data modules across different countries and years. The utility provides options to select specific surveys, modules, and collections, with default settings for common use cases. It allows for the navigation of folder structures in the datalib repository and supports handling of master and adaptation files.{p_end}
-{pstd}{cmd:_dlw} is a deprecated alias that forwards here with a one-time per-session notice.{p_end}
+{pstd}{cmd:_dlw}, its old name, was removed in 2.2.0; call {cmd:_dtlb_load}, or {cmd:datalib load}.{p_end}
 
 {title:Options}
 {synoptset 27 tabbed}{...}
@@ -23,7 +23,7 @@
 {synopt:{opt country(string)}}Specifies the country code for which the data is to be processed. This option is required.{p_end}
 {synopt:{opt year(string)}}Specifies the survey year. If not specified, the latest available year is used by default.{p_end}
 {synopt:{opt survey(string)}}Specifies the survey name. If not specified, the latest available survey for the selected country and year is used.{p_end}
-{synopt:{opt MODule(string)}}Specifies the data modules to be loaded. If not specified, all available modules are selected -- for an adaptation of a registered collection (HLT, IPUMS) whose vintage has no {cmd:module_schema:} block, the collection registry's {bf:default} modules that the vintage has, in registry order -- every module for HLT, {cmd:hh} and {cmd:hl} for IPUMS. The absent ones are named in one note, for example {cmd:note: the IPUMS registry loads 2 modules by default; this vintage has 1 (hh). Not found: hl.}, and the vintage's other registry modules in a second, for example {cmd:note: the IPUMS default is hh hl; this vintage also has ch fs wm mn, loaded only when you name them.} IPUMS loads only {cmd:hh} and {cmd:hl} because its person modules side by side share variables -- {cmd:serial}, {cmd:psu}, the interview dates -- and a join keeps the first module's values; name {cmd:ch}, {cmd:fs}, {cmd:wm}, {cmd:mn} or {cmd:bh} in {opt module()} to load them. None present is error 601, and modules named in {opt module()} are never trimmed: a missing one is an error. See {help _dtlb_load##join:How modules are joined}.{p_end}
+{synopt:{opt MODule(string)}}Specifies the data modules to be loaded. If not specified, all available modules are selected -- for an adaptation of a registered collection (HLT, IPUMS) whose vintage has no {cmd:module_schema:} block, the collection registry's {bf:default} modules that the vintage has, in registry order -- every module for HLT, {cmd:hh} and {cmd:hl} for IPUMS. The absent ones are named in one note, for example {cmd:note: the IPUMS registry loads 2 modules by default; this vintage has 1 (hh). Not found: hl.}, and the vintage's other registry modules in a second, for example {cmd:note: the IPUMS default is hh hl; this vintage also has ch fs wm mn, loaded only when you name them.} IPUMS loads only {cmd:hh} and {cmd:hl} because its person modules side by side share variables -- {cmd:serial}, {cmd:psu}, the interview dates -- and a join keeps the first module's values; name {cmd:ch}, {cmd:fs}, {cmd:wm}, {cmd:mn} or {cmd:bh} in {opt module()} to load them. None present is error 601, and modules named in {opt module()} are never trimmed: a missing one is an error. A vintage deposited without a module holds one {it:stem}{cmd:.dta} and no {it:stem}{cmd:_}{it:module}{cmd:.dta}: with no {opt module()}, that file is loaded, and {cmd:r(modules)} is empty; a vintage holding neither is error 601. See {help _dtlb_load##join:How modules are joined}.{p_end}
 {synopt:{opt filename(string)}}Specifies the filename to be used when loading data. If not specified, a filename is constructed based on other options.{p_end}
 {synopt:{opt MASter}}Require a master vintage, refusing the adaptation fallback. Master is the default, so this option's job is to make the absence of one an error rather than a silent substitution. Cannot be combined with {opt adaptation}, {opt collection()} or {opt harmonization()}.{p_end}
 {synopt:{opt adaptation}}Indicates that the program should check for adaptation files. This option is optional.{p_end}

@@ -1,0 +1,5 @@
+country,year,survey,version,kind,adaptation,aversion,relpath,has_yaml,producer,license,modules,library,walk_id
+XAA,2015,XHS,v01,master,,,XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M,0,,,,lib,20261201T090000_HOST-A
+XAA,2015,XHS,v02,master,,,XAA/XAA_2015_XHS/XAA_2015_XHS_v02_M,0,,,,lib,20261201T090000_HOST-A
+XAA,2015,XHS,v02,adaptation,EDU,v01,XAA/XAA_2015_XHS/XAA_2015_XHS_v02_M_v01_A_EDU,0,,,,lib,20261201T090000_HOST-A
+XAB,2018,XLF,v01,master,,,XAB/XAB_2018_XLF/XAB_2018_XLF_v01_M,0,,,,lib,20261201T090000_HOST-A

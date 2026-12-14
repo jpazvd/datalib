@@ -1,10 +1,11 @@
 v 3
 d datalib. Survey microdata as a versioned asset (IHSN-organized archive)
-d Version 2.1.2
+d Version 2.2.0
 d
 d Commands to read (datalib get), deposit (datalib put) and validate (datalib check)
 d survey microdata organized in the datalib / IHSN folder taxonomy, plus the
-d IBGE import pipeline (ibge) and a vendored YAML parser used by the registry.
+d IBGE import pipeline (ibge). The yaml package (jpazvd/yaml) is optional: it
+d enriches catalogue metadata when installed.
 d
 d Modules declare their own structure -- unit of observation, keys and parent --
 d in module_schema: in datalib.yaml, mirrored into dataset characteristics, so
@@ -16,7 +17,7 @@ d contract is implemented by the Python and R datalib packages).
 d
 d Requires: Stata 15+ for datalib itself (datalib.ado and _dtlb_load
 d declare version 15). Stata 16+ for the catalog and everything
-d built on it -- _dtlb_catalog, _dtlb_catalogregistry, _dtlb_show and
+d built on it -- _dtlb_catalog, _dtlb_catalogregistry and
 d datalib_browse all declare version 16 -- and for any load of a
 d self-describing vintage, where _dtlb_load hands the join to
 d _dtlb_mergeplan (version 16). The gate is DECLARATION, not module
@@ -89,18 +90,12 @@ f stata/src/_/__dtlb_ipums_api_read.ado
 f stata/src/_/__dtlb_json.ado
 f stata/src/_/__dtlb_libdir.ado
 f stata/src/_/__dtlb_regname.ado
-f stata/src/_/__dtlb_rmdir.ado
 f stata/src/_/__dtlb_userhome.ado
 f stata/src/_/__dtlb_volstate.ado
 f stata/src/_/__dtlb_yamlver.ado
-f stata/src/_/_adaptcheck.ado
-f stata/src/_/_ctrycheck.ado
-f stata/src/_/_dl_demo.ado
 f stata/src/_/_dl_fileaction.ado
 f stata/src/_/_dl_isdemo.ado
 f stata/src/_/_dl_islib.ado
-f stata/src/_/_dl_require_stage.ado
-f stata/src/_/_dlw.ado
 f stata/src/_/_dtlb_adaptcheck.ado
 f stata/src/_/_dtlb_catalog.ado
 f stata/src/_/_dtlb_catalogregistry.ado
@@ -113,13 +108,9 @@ f stata/src/_/_dtlb_mergeplan.ado
 f stata/src/_/_dtlb_mkdir.ado
 f stata/src/_/_dtlb_modspec.ado
 f stata/src/_/_dtlb_put.ado
-f stata/src/_/_dtlb_show.ado
 f stata/src/_/_dtlb_svycheck.ado
 f stata/src/_/_dtlb_vcheck.ado
 f stata/src/_/_foldernav.ado
-f stata/src/_/_mkdir.ado
-f stata/src/_/_svycheck.ado
-f stata/src/_/_vcheck.ado
 f stata/src/_/__dtlb_api_read.sthlp
 f stata/src/_/_dtlb_adaptcheck.sthlp
 f stata/src/_/_dtlb_catalog.sthlp
@@ -133,7 +124,6 @@ f stata/src/_/_dtlb_mergeplan.sthlp
 f stata/src/_/_dtlb_mkdir.sthlp
 f stata/src/_/_dtlb_modspec.sthlp
 f stata/src/_/_dtlb_put.sthlp
-f stata/src/_/_dtlb_show.sthlp
 f stata/src/_/_dtlb_svycheck.sthlp
 f stata/src/_/_dtlb_vcheck.sthlp
 f stata/src/_/_foldernav.sthlp

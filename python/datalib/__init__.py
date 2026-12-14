@@ -33,6 +33,7 @@ from .catalog import (AdaptationInfo, AdaptationVintage, VintageCatalog,
 from .load import load
 from .access import get, put, check
 from .clone import clone
+from .saved import datalib_catalog, datalib_index
 from . import taxonomy
 
 # ---- contract-v1 names (stata/src/d/datalib_<verb>.ado) ------------------
@@ -77,6 +78,13 @@ datalib_check = check
 root = datalib_root
 config = datalib_config
 
+# ---- the saved catalogue and index: Stata's -datalib catalog- and
+# -datalib, index use- (2.2.0, plan phase E). `catalog` covers the attribute
+# of the catalog submodule, as `config`, `load` and `clone` cover theirs;
+# `from datalib.catalog import ...` still reaches the module.
+catalog = datalib_catalog
+index = datalib_index
+
 
 def _callable_package():
     import sys
@@ -102,6 +110,8 @@ __all__ = [
     "load", "datalib_load",
     # local copies, each checked against the library's manifest
     "clone", "datalib_clone",
+    # the saved catalogue and index, read back
+    "catalog", "datalib_catalog", "index", "datalib_index",
     "datalib_countries", "datalib_surveys", "datalib_vintages",
     "datalib_adaptations", "datalib_resolve", "datalib_files",
     "VintagePaths", "VintageCatalog", "AdaptationVintage", "AdaptationInfo",
@@ -116,4 +126,4 @@ __all__ = [
     "FileNotFoundInLibrary", "MergeKeyError", "IntegrityError",
     "ConfigFileNotFound", "UserBlockNotFound", "DatalibRootNotSet",
 ]
-__version__ = "2.1.2"
+__version__ = "2.2.0"

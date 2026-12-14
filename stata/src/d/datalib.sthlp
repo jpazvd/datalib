@@ -1,8 +1,8 @@
 {smcl}
 {hline}
-{cmd:help datalib}{right:Version 2.1.1}
+{cmd:help datalib}{right:Version 2.2.3}
 {right:Author: Joao Pedro Azevedo}
-{right:Date: 2026-12-12}
+{right:Date: 2026-12-14}
 {hline}
 
 {title:Title}
@@ -30,6 +30,8 @@
 {p 6 19 2}{cmd:datalib}{cmd:,} {opt index} [{opt library(string)} {opt path(string)}
 {opt dirs} {opt sizes} {opt clear} {opt maxdepth(#)} {opt maxnodes(#)}
 {opt pattern(string)} {opt saving(string)} {opt replace}]{p_end}
+{p 6 19 2}{cmd:datalib}{cmd:,} {opt index} {opt use} [{opt library(string)} {opt path(string)}
+{opt using(file.csv)}] {opt clear}{p_end}
 
 {pstd}Called with no options at all, {cmd:datalib} lists the library -- it runs
 {helpb datalib_list:datalib list} and shows the country view. Add {opt nav} to
@@ -59,7 +61,7 @@ the question the one above it leaves open.{p_end}
 {synopt:{helpb datalib_makelib:makelib}}no library yet? build one to practise on{p_end}
 
 {syntab:Finding what is there -- widest question first}
-{synopt:{helpb datalib_browse:browse}}walk the whole library by clicking{p_end}
+{synopt:{helpb datalib_browse:browse}}walk the whole library by clicking (deprecated: use {cmd:list}){p_end}
 {synopt:{helpb datalib_list:list}}the library as a table: countries, or every vintage{p_end}
 {synopt:{helpb datalib_study:study}}what one vintage is, before you open it{p_end}
 {synopt:{helpb datalib_api##countries:countries}}which countries it holds{p_end}
@@ -72,7 +74,7 @@ the question the one above it leaves open.{p_end}
 {syntab:Loading}
 {synopt:{helpb datalib_api##resolve:resolve}}which folder a specification names, before you commit{p_end}
 {synopt:{help datalib##verbs:get}}load it: the same as {cmd:datalib} with its options{p_end}
-{synopt:{helpb datalib_api##load:load}}load it through {cmd:datalib resolve}'s defaults{p_end}
+{synopt:{helpb datalib_api##load:load}}load it by the contract names shared with R and Python{p_end}
 
 {syntab:Afterwards}
 {synopt:{helpb datalib_whence:whence}}where the data in memory came from{p_end}
@@ -111,8 +113,13 @@ does exactly what {cmd:datalib, country(XAA) year(2015) survey(XHS)} does -- the
 options, defaults, answers and {cmd:r()}, and with no options it lists the library,
 as bare {cmd:datalib} does. In R the same is true of {cmd:datalib_get()} and
 {cmd:datalib()}, and in Python of {cmd:datalib.get()} and {cmd:datalib()}. It is not
-{cmd:datalib load}, which resolves through {cmd:datalib resolve} and defaults to an
-adaptation (see {help datalib##loaddefaults:what a full specification loads}).{p_end}
+{cmd:datalib load}, which takes the contract names shared with R and Python
+({opt kind()}, {opt master_version()}, {opt adaptation_version()}, {opt modules()});
+it too loads the latest master unless you name a {opt collection()} or
+{opt kind(adaptation)} (see
+{help datalib##loaddefaults:what a full specification loads}). Nor is it
+{cmd:datalib resolve}, which returns paths and defaults to the HLT
+adaptation.{p_end}
 
 {pstd}{cmd:datalib put} runs {helpb _dtlb_put} and {cmd:datalib check} runs
 {helpb _dtlb_check}, with the same options and the same {cmd:r()}; both names stay
@@ -198,7 +205,9 @@ subcommand performs an archive verb inside the guardrail; an option-mode runs
 
 {pstd}{helpb datalib_explorer:explorer} is interactive and loads nothing.
 {helpb datalib_index:index} is its batch twin: one row per file, replacing the
-data in memory, which is why it takes {opt clear}.{p_end}
+data in memory, which is why it takes {opt clear}. A walk is saved; {opt index use}
+reads the saved one back without walking, and {opt using()} names an index saved
+anywhere, also on another machine (see {help datalib_index##use:Reading it back}).{p_end}
 
 {title:Description}
 
@@ -208,7 +217,7 @@ data in memory, which is why it takes {opt clear}.{p_end}
 per country, with how many surveys, how many vintages and how recent. Until 2026-08-20 it opened the
 folder navigator, which answered the same question with a column of ISO codes
 and a click needed for every question after the first. The navigator is still
-there and now has a word: {cmd:datalib, nav}.
+there and now has a word: {cmd:datalib, nav}.{p_end}
 
 {pstd}{cmd:datalib} loads, processes and merges survey data modules across
 countries and years, and answers questions about what an archive holds.{p_end}
@@ -241,6 +250,7 @@ the selected parameters.{p_end}
 folders
 based on specified parameters.{p_end}
 
+{marker root}{...}
 {title:Library root}
 
 {pstd}Name the library for a single call with {opt library()}:{p_end}
@@ -268,7 +278,12 @@ of every call.{p_end}
 {pstd}With nothing given at all, {cmd:datalib} resolves the root itself
 through the
 chain below. It is no longer an error to call {cmd:datalib} before setting
-{cmd:${datalib}}.{p_end}
+{cmd:${datalib}}. One step comes first: when {cmd:${datalib}} is empty,
+{cmd:datalib} runs {helpb getuserconfig}, which fills it from the
+{cmd:datalib:} key of your configuration file. So on this command a root in
+the configuration file is used ahead of {cmd:DATALIB_ROOT}, and
+{cmd:r(source_stage)} reports it as {cmd:global}; {cmd:datalib root} on its
+own follows the order below.{p_end}
 
 {pstd}{helpb datalib_root:datalib root} resolves the root from, in order: its own
 {opt root()} option, {cmd:${datalib}}, the {cmd:DATALIB_ROOT} environment
@@ -376,14 +391,17 @@ silent fall back to a published one.{p_end}
 underscore-joined stub (for example {cmd:ZZA_2022_XHS}). This is the option
 the navigation links themselves emit, so it is what a click resolves
 to.{p_end}
-{synopt:{opt country(string)}}Specifies the country code to filter the data
-country(): "...to filter the data search. If not specified, {cmd:datalib} lists the library instead of loading." year(): "...If not specified, the latest available year is used, or -- with an incomplete specification -- the call searches." survey(): "...If not specified, the latest available survey is used, or the call searches." In all three, replace "interactive navigation starts" with the search/list behaviour and point at {opt nav} for the navigator.
-{synopt:{opt year(string)}}Specifies the year of the survey data. If not
-specified, interactive navigation starts, or the latest available year is
-selected.{p_end}
+{synopt:{opt country(string)}}Specifies the country code. With none of
+{opt country()}, {opt year()} and {opt survey()}, {cmd:datalib} lists the
+library instead of loading; with some but not all three, it searches the
+library for what was named (see
+{help datalib##search:a partial specification is a question}), and {opt nav}
+opens the folder navigator instead.{p_end}
+{synopt:{opt year(string)}}Specifies the year of the survey data. Without it
+nothing is loaded: the call searches the library for what was named.{p_end}
 {synopt:{opt survey(string)}}Specifies the survey name to filter the data
-search. If not specified, interactive navigation starts, or the latest
-available survey is selected.{p_end}
+search. Without it nothing is loaded: the call searches the library for what
+was named.{p_end}
 {synopt:{opt module(string)}}Specifies the module(s) to be loaded. If not
 specified, all available modules are loaded -- except for an IPUMS adaptation,
 which loads {cmd:hh} and {cmd:hl} and names its other modules in a note: name
@@ -407,8 +425,9 @@ different object. Cannot be combined with {opt adaptation} or {opt collection()}
 adaptation files.{p_end}
 {synopt:{opt latest}}Indicates that the program should automatically select
 the latest available survey year.{p_end}
-{synopt:{opt collection(string)}}Specifies the collection name for organizing
-data. Defaults to 'HLT' if not specified.{p_end}
+{synopt:{opt collection(string)}}Names the adaptation collection to load, for
+example {cmd:HLT}; naming one asks for an adaptation. With {opt adaptation}
+and no {opt collection()}, {cmd:HLT} is used.{p_end}
 {synopt:{opt harmonization(string)}}Specifies the harmonization file name if
 applicable.{p_end}
 {synopt:{opt vm(string)}}Master vintage to load. Accepts {cmd:1}, {cmd:01},
@@ -640,7 +659,7 @@ describes.{p_end}
 {p 8 12}{stata "datalib root" :. datalib root}{p_end}
 
 {p 6 16 2}No library yet? {helpb datalib_makelib:datalib makelib} builds one to
-practise on -- see {it:Library root} below for the two lines.{p_end}
+practise on -- see {help datalib##root:Library root} above for the two lines.{p_end}
 
 {p 6 16 2}Which countries does it hold, and which surveys for one of them?{p_end}
 {p 8 12}{stata "datalib countries" :. datalib countries}{p_end}
@@ -748,12 +767,10 @@ remote one as a catalogue rather than as an inventory of what will load.
 Library root and configuration: {helpb datalib_root:datalib root}
 {helpb datalib_config:datalib config} {helpb getuserconfig}
 {helpb datalib_makelib:datalib makelib}
-
 {p_end}
 {psee}
 Deposit and validate: {helpb _dtlb_put:datalib put} {helpb _dtlb_check:datalib check}
 {helpb _dtlb_mkdir}
-
 {p_end}
 {psee}
 Internals: {helpb _dtlb_load} {helpb _foldernav} {helpb _dtlb_ctrycheck}

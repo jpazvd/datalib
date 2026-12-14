@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 2.1.0}
+{help datalib}{right:Version 2.2.1}
 {cmd:help datalib_config}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-09-08}
 {hline}
@@ -14,10 +14,10 @@
 {p 6 16 2}{cmd:datalib config} [{cmd:,} {opt user(name)} {opt config(file)} {opt configdir(dir)} {opt quiet:ly}]{p_end}
 
 {p 6 16 2}{cmd:datalib config}{cmd:,} {opt create} [{opt root(path)} {opt user(name)} {opt configdir(dir)} {opt quiet:ly}]{p_end}
-{p 6 16 2}{cmd:datalib config}{cmd:,} {opt edit} [{opt user(name)} {opt config(file)} {opt configdir(dir)}]{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt list}{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt lib:raries} [{opt config(file)} {opt user(name)}]{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt open(path)}{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt clearc:ache}{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt retryv:olumes}{p_end}
+{p 6 16 2}{cmd:datalib config}{cmd:,} {opt edit} [{opt user(name)} {opt config(file)} {opt configdir(dir)}]{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt list}{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt lib:raries} [{opt config(file)} {opt user(name)}]{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt open(path)}{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt clearc:ache}{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt retryv:olumes}{p_end} {p 6 16 2}{cmd:datalib config}{cmd:,} {opt libraryid} [{opt new} {opt root(path)}]{p_end}
 {title:Description}
-{pstd}{cmd:datalib config} is mostly an alias for {helpb getuserconfig}, under the name R ({cmd:datalib_config()}) and Python ({cmd:datalib.config()}) use for the same operation; {cmd:datalib_config} stays callable. For every option below except {opt list}, {opt libraries}, {opt open()}, {opt clearcache} and {opt retryvolumes}, the option is passed through unchanged and every saved result is the one {cmd:getuserconfig} returned.{p_end}
-{pstd}{opt list}, {opt libraries}, {opt open()}, {opt clearcache} and {opt retryvolumes} are handled here and do not reach {cmd:getuserconfig}: they report, act on, and repair state that belongs to this package rather than to the configuration file.{p_end}
+{pstd}{cmd:datalib config} is mostly an alias for {helpb getuserconfig}, under the name R ({cmd:datalib_config()}) and Python ({cmd:datalib.config()}) use for the same operation; {cmd:datalib_config} stays callable. For every option below except {opt list}, {opt libraries}, {opt open()}, {opt clearcache}, {opt retryvolumes} and {opt libraryid}, the option is passed through unchanged and every saved result is the one {cmd:getuserconfig} returned.{p_end}
+{pstd}{opt list}, {opt libraries}, {opt open()}, {opt clearcache}, {opt retryvolumes} and {opt libraryid} are handled here and do not reach {cmd:getuserconfig}: they report, act on, and repair state that belongs to this package rather than to the configuration file.{p_end}
 
 {title:Reporting and repair}
 {pstd}{opt list} reports what this installation is and every library it knows about:{p_end} {p2colset 8 26 28 2}{...}
@@ -65,6 +65,22 @@ sees only five flat keys. The split is deliberate: {cmd:user_config.yml} is
 shared with other tooling, and teaching the shared reader to nest would put
 those tools behind a parser change they did not ask for.{p_end}
 
+{pstd}{bf:Where your catalogue copies go.} Each library you open leaves a copy
+of its catalogue on this computer, in {cmd:~/.datalib/catalog_cache} unless
+you say otherwise. To keep them elsewhere -- a larger drive, a folder you can
+write to -- add a {cmd:catalog_cache:} line to your block of
+{cmd:datalib_config.yml}:{p_end}
+
+{phang2}{cmd:jpazevedo:}{p_end}
+{phang2}{space 2}{cmd:catalog_cache: "D:/datalib_cache"}{p_end}
+
+{pstd}For one session only, {cmd:global datalib_catalog_cache} {it:folder}
+outranks the file. {opt list} shows the folder in use and which setting chose
+it. Until datalib 2.1 the copies went to {cmd:~/.config/datalib_cache}; copies
+left there are still read, each moves to the new folder the next time its
+library is scanned, and {opt clearcache} empties both. See
+{helpb _dtlb_catalog} for the details.{p_end}
+
 {pstd}{opt libraries} returns the declared block as data rather than as a
 table -- {cmd:r(n)} entries in frame {cmd:dtlb_cfglibs}, with {opt config()}
 and {opt user()} to point it at a file other than your own.{p_end}
@@ -72,8 +88,9 @@ and {opt user()} to point it at a file other than your own.{p_end}
 {pstd}{opt open()} opens a folder in the system file browser. It is what the
 path links call.{p_end}
 
-{pstd}{opt clearcache} empties the local catalogue cache and says how many
-files it removed. It is scoped to that one directory: the catalogues written
+{pstd}{opt clearcache} empties the local catalogue cache, and the folder
+datalib 2.1 used, and says how many files it removed. It is scoped to those
+folders, and to the files directly in them: the catalogues written
 beside the libraries are shared, and are not this machine's to discard.
 Everything it removes is rebuilt by one rescan, which is what makes it safe to
 offer as a single click.{p_end}
@@ -84,6 +101,27 @@ a mapped drive does not respond, datalib records it and skips it thereafter
 operating system's own timeout — measured at over six minutes. That record
 has to be forgettable, or a drive that comes back would stay invisible. Run
 this after reconnecting one.{p_end}
+
+{pstd}{opt libraryid} gives an existing library its id: a UUID written as an
+{cmd:id:} line in its marker, {cmd:<root>/.datalib/marker}. The root as typed
+cannot identify a library across machines -- one person's {cmd:L:/datalib} is
+another's network path -- and the id travels with the data, so the per-user
+catalogue cache is keyed by it and every spelling of the library shares one
+cache. {helpb datalib_makelib:datalib makelib} writes one into every new
+library; this is for a library built any other way, run once by someone with
+write access, on {opt root()} or else {cmd:${datalib}}. An id that is already
+there is reported and never replaced. A library you cannot write to is
+refused (rc 603) with the line to add printed, for someone who can.{p_end}
+
+{pstd}{opt new} replaces the id. {bf:Copying a library folder copies its id}:
+the marker travels with the copy, so a subset taken for travel, or a test copy,
+shares the original's id and with it the original's cached catalogue on each
+computer. datalib still keeps the two apart -- a cached catalogue proved only
+by an id is not served for one folder while the folder it was scanned as is
+still a library -- but each scan of one replaces the other's copy, and a scan
+says so. Run {cmd:datalib config, libraryid new root(}{it:copy}{cmd:)} on the
+copy, never on the original: every cache keyed by the old id is orphaned, and
+rebuilt by the next scan.{p_end}
 
 {pstd}Two names for one command is deliberate. The command it wraps is not
 datalib-specific — one configuration file is meant to serve sibling tools, and
@@ -100,7 +138,8 @@ whoever set the machine up.{p_end}
 {pstd}For the pass-through options, see {helpb getuserconfig}. The locally handled options return their own:{p_end}
 {synopt:{opt list}}{cmd:r(n_libs)} (= {cmd:r(n_sources)}), {cmd:r(n_declared)}, {cmd:r(n_missing)}, {cmd:r(n_scratch)}, {cmd:r(n_demo)}, {cmd:r(n_hidden)}, {cmd:r(winner)}, {cmd:r(cachedir)}, {cmd:r(version)}{p_end}
 {synopt:{opt libraries}}{cmd:r(n)}, {cmd:r(file)}, and frame {cmd:dtlb_cfglibs}{p_end}
-{synopt:{opt clearcache}}{cmd:r(n_erased)}, {cmd:r(dir)}{p_end}
+{synopt:{opt clearcache}}{cmd:r(n_erased)}, {cmd:r(dir)}, {cmd:r(olddir)}{p_end}
+{synopt:{opt libraryid}}{cmd:r(root)}, {cmd:r(written)}, and {cmd:r(id)} or, when refused, {cmd:r(newid)}; {cmd:r(marker)}; with {opt new}, {cmd:r(oldid)}{p_end}
 {synopt:{opt open()}, {opt retryvolumes}}nothing{p_end}
 
 {title:Authors}

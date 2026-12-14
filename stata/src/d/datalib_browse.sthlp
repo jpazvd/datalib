@@ -1,7 +1,6 @@
 {smcl}
-{* *! version 2.1.0  20Aug2026}{...}
+{* *! version 2.2.0  13Dec2026}{...}
 {vieweralsosee "datalib" "help datalib"}{...}
-{vieweralsosee "_dtlb_show" "help _dtlb_show"}{...}
 {viewerjumpto "Syntax" "datalib_browse##syntax"}{...}
 {viewerjumpto "Description" "datalib_browse##description"}{...}
 {viewerjumpto "Options" "datalib_browse##options"}{...}
@@ -134,5 +133,5 @@ log that will be read outside Stata, where a link is only noise.
 {title:Also see}
 
 {psee}
-Online: {helpb datalib}, {helpb _dtlb_show}, {helpb _dtlb_catalog}
+Online: {helpb datalib}, {helpb _dtlb_catalog}
 {p_end}

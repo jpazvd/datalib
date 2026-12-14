@@ -22,7 +22,12 @@ test_that("datalib_get loads what datalib loads, announcements included", {
   m_front <- testthat::capture_messages(a <- datalib("XAA", 2015, "XHS", root = root))
   m_verb  <- testthat::capture_messages(b <- datalib_get("XAA", 2015, "XHS", root = root))
   expect_gt(nrow(a), 0)
-  expect_identical(b, a)
+  # the same frame but for the load time, which is to the second: two loads
+  # that straddle a second differ there, so the stamp is checked, not compared
+  unstamp <- function(x) { attr(x, "datalib_loaded") <- NULL; x }
+  expect_true(nzchar(attr(a, "datalib_loaded")))
+  expect_true(nzchar(attr(b, "datalib_loaded")))
+  expect_identical(unstamp(b), unstamp(a))
   expect_identical(m_verb, m_front)
   expect_identical(attr(b, "datalib")$vintage, "v02")
 })

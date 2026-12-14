@@ -1,6 +1,6 @@
 {smcl}
-{* *! version 2.1.0  12Dec2026
-{cmd:help datalib_clone}{right:Version 2.1.0}
+{* *! version 2.2.0  14Dec2026
+{cmd:help datalib_clone}{right:Version 2.2.0}
 {hline}
 
 {title:Title}
@@ -125,7 +125,7 @@ load, it refuses to run (rc 198) and says why.{p_end}
 {pstd}Clone one archive from the education library into a project's data
 folder, checking it against the manifest:{p_end}
 
-{phang}{cmd:. datalib clone, paths("WLD_2023_TIMSS_v01_M/Data/Original/T23_Data_SPSS_G4.zip") to("data/_datalib/datalib-edu") root("L:/datalib-edu") manifest("C:/GitHub/datalib-manifest/manifest")}{p_end}
+{phang}{cmd:. datalib clone, paths("WLD_2023_TIMSS_v01_M/Data/Original/T23_Data_SPSS_G4.zip") to("data/_datalib/datalib-edu") root("L:/datalib-edu") manifest("../datalib-manifest/manifest")}{p_end}
 
 {pstd}Every file of a vintage's {cmd:Data/Original} folder, checking existing
 local copies by size only:{p_end}

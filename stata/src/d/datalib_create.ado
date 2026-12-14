@@ -1,7 +1,8 @@
 *******************************************************
 * datalib_create: contract v1 vintage-tree creator (check-mode by default)
 * Author: Joao Pedro Azevedo
-*! Version: 2.1.0      Date: <2026-12-12>
+*! Version: 2.2.0      Date: <2026-12-14>  comment: help only: one syntax block, no editing note
+*  Version: 2.1.0      Date: <2026-12-12>
 * Without -create-, reports the paths that WOULD be made (zero side effects).
 * With -create-, builds the vintage folder and its subfolders from a named
 * plan; data() and doc() vary one axis each. vm()/va() resolve -latest-/-next-

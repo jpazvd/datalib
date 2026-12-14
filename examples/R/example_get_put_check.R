@@ -1,15 +1,21 @@
 # datalib example (R): put / get / check.
-# Self-contained - uses a temp folder as the archive root; safe to run as-is.
-# Requires: haven. Run from the REPO ROOT so the source() calls below resolve:
+# Self-contained - each run deposits into a NEW folder under tempdir(), so it is
+# safe to run as-is, and again; R removes tempdir() when the session ends.
+# Requires: haven, yaml and fs. Run from the REPO ROOT so the source() calls
+# below resolve:
 #   Rscript examples/R/example_get_put_check.R
 
-for (f in list.files("R/R", pattern = "[.]R$", full.names = TRUE)) source(f)
-if (!requireNamespace("haven", quietly = TRUE)) {
-  stop("This example needs the 'haven' package:  install.packages(\"haven\")")
+for (p in c("haven", "yaml", "fs")) {
+  if (!requireNamespace(p, quietly = TRUE)) {
+    stop(sprintf("This example needs the '%s' package:  install.packages(\"%s\")", p, p))
+  }
 }
+for (f in list.files("R/R", pattern = "[.]R$", full.names = TRUE)) source(f)
 
-demo_root <- file.path(tempdir(), "datalib_demo")
-dir.create(demo_root, showWarnings = FALSE)
+# A fresh folder per run: a master is immutable, so a second run into the same
+# folder would be refused at step 1.
+demo_root <- tempfile("datalib_demo_")
+dir.create(demo_root)
 cat("demo archive root:", demo_root, "\n")
 
 df <- data.frame(

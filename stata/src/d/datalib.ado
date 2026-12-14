@@ -2,7 +2,11 @@
 ** datalib
 * Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.1.1 12Dec2026  a scan whose catalogue could not be saved says so, and how to keep it
+*! v2.2.3 14Dec2026  comment: -datalib load- is master-first, as this command is
+* v2.2.2 14Dec2026  -datalib, index use- reads the saved index back; using() names a file
+* v2.2.1 13Dec2026  the save note says at which step a copy failed
+* v2.2.0 13Dec2026  a scan that finds another folder with the same library id says so
+* v2.1.1 12Dec2026  a scan whose catalogue could not be saved says so, and how to keep it
 * v2.1.0 12Dec2026  -datalib get-, -datalib put-, -datalib check-: the three verbs
 * v2.0.0 10Dec2026  release 2.0.0: registry contract 2; IPUMS keys and defaults
 * v1.17.0 10Dec2026  help: an IPUMS adaptation loads hh and hl by default
@@ -55,7 +59,9 @@ program define datalib, rclass
     *
     *   get    IS the front door: -datalib get ...- is exactly -datalib ...-,
     *          options, defaults, answers and r() alike. NOT -datalib load-,
-    *          which resolves through datalib_resolve and defaults to an HLT
+    *          which takes the contract names (kind(), master_version(), ...);
+    *          it too loads the master unless a collection() or kind(adaptation)
+    *          is named. -datalib resolve- is the one that defaults to an HLT
     *          adaptation (3.8's asymmetry note). The rest of the command line
     *          becomes this call's own and falls through to the code below, so
     *          there is one path, not two that could drift.
@@ -222,6 +228,8 @@ program define datalib, rclass
                 pattern(string)          ///
                 saving(string)           ///
                 replace                  ///
+                use                      ///
+                using(string)            ///
             ]
 
     *---------------------------------------------------------------------------
@@ -246,10 +254,17 @@ program define datalib, rclass
 
     * Note -index- REPLACES the data in memory -- that is why `clear' is passed
     * through rather than assumed.
+    *
+    * -use- reads the saved index back instead of walking (2.2.0); using() names
+    * a saved index file to read. Both go to datalib_index, which refuses them
+    * beside the walk's own options. using() is forwarded only when given, so a
+    * walk never sees an empty using() it would have to tell from a missing one.
     if ("`index'"!="") {
+        local _idxuse
+        if (`"`using'"'!="") local _idxuse `"using(`"`using'"')"'
         datalib_index, path(`"`path'"') root(`"`library'"') `dirs' `sizes' `clear' ///
             maxdepth(`maxdepth') maxnodes(`maxnodes') ///
-            pattern(`"`pattern'"') saving(`"`saving'"') `replace'
+            pattern(`"`pattern'"') saving(`"`saving'"') `replace' `use' `_idxuse'
         return add
         exit
     }
@@ -500,7 +515,9 @@ program define datalib, rclass
                     markerfile(`r(marker_file)') notalib(`r(not_a_library)') ///
                     saverc(`r(save_rc)') librc(`r(lib_rc)') locrc(`r(loc_rc)') ///
                     libcsv(`"`r(libcsv)'"') loccsv(`"`r(loccsv)'"')       ///
-                    unsaved(`"`r(unsaved)'"')
+                    unsaved(`"`r(unsaved)'"')               ///
+                    sharedwith(`"`r(shared_with)'"')      ///
+                    libstep(`"`r(lib_step)'"') locstep(`"`r(loc_step)'"')
             }
 
             * Filter in the frame. -year- is numeric there and a string here,

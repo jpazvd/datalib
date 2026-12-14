@@ -1,0 +1,6 @@
+# datalib library marker
+#
+# The portable fixture (qa/fixtures/portable/make_portable.py). The id is
+# what lets a catalogue saved on another machine be matched to this folder.
+demo: true
+id: 5e1f7a2c-0b3d-4c6e-9f81-a2b4c6d8e0f1

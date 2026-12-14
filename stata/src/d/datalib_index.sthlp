@@ -1,16 +1,18 @@
 {smcl}
-{* *! version 2.1.0  12Dec2026
+{* *! version 2.2.1  14Dec2026
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_explorer" "help datalib_explorer"}{...}
 {vieweralsosee "datalib_api" "help datalib_api"}{...}
 {viewerjumpto "Syntax" "datalib_index##syntax"}{...}
 {viewerjumpto "Description" "datalib_index##description"}{...}
+{viewerjumpto "Where it is saved" "datalib_index##saved"}{...}
+{viewerjumpto "Reading it back" "datalib_index##use"}{...}
 {viewerjumpto "The cost" "datalib_index##cost"}{...}
 {viewerjumpto "Options" "datalib_index##options"}{...}
 {viewerjumpto "Examples" "datalib_index##examples"}{...}
 {viewerjumpto "Variables created" "datalib_index##vars"}{...}
 {viewerjumpto "Stored results" "datalib_index##results"}{...}
-{cmd:help datalib_index}{right:Version 2.1.0}
+{cmd:help datalib_index}{right:Version 2.2.1}
 {hline}
 
 {marker syntax}{...}
@@ -23,6 +25,9 @@
 {cmd:datalib_index}
 {cmd:,}
 [{it:options}]
+
+{p 8 17 2}
+{cmd:datalib} {cmd:,} {opt index} {opt use} [{opt library(root)} {opt path(subtree)} {opt using(file.csv)}] {opt clear}
 
 {pstd}{cmd:datalib, index} is the spelling to learn; {cmd:datalib_index} is the command
 underneath and stays callable. Through {cmd:datalib}, {opt root()} is spelled
@@ -39,8 +44,10 @@ underneath and stays callable. Through {cmd:datalib}, {opt root()} is spelled
 {synopt:{opt sizes}}measure each file (slow: about 1.4 s per file over SMB){p_end}
 {synopt:{opt pat:tern(string)}}only files matching this; default {cmd:*}{p_end}
 {synopt:{opt clear}}permit replacing the data in memory{p_end}
-{synopt:{opt sav:ing(filename)}}also save the index{p_end}
+{synopt:{opt sav:ing(filename)}}also save the index there: a {cmd:.csv} with its sidecar, anything else as a {cmd:.dta}{p_end}
 {synopt:{opt replace}}overwrite {opt saving()}{p_end}
+{synopt:{opt use}}read the saved index of {opt path()} back instead of walking; see {help datalib_index##use:Reading it back}{p_end}
+{synopt:{opt using(filename)}}with {opt use}: read this saved index, from any machine{p_end}
 {synoptline}
 {p2colreset}{...}
 
@@ -63,6 +70,66 @@ back data.
 is preserved, and there is no library test, so it works on trees that were never named
 to the grammar. It does {bf:not} compute checksums; see
 {help datalib_index##cost:The cost} for where that belongs.
+
+{marker saved}{...}
+{title:Where it is saved}
+
+{pstd}
+A walk can take hours, so it is never kept only in memory (since 2.2.0). When the
+tree is a datalib library, the index is saved beside it, in
+{cmd:<root>/.datalib/index/}, where everyone who reads the library finds it; a
+per-user copy is saved as well, in an {cmd:index/} subfolder of the folder that holds
+the per-user catalogue copies. A tree that is not a library is never written into --
+an index does not make one -- and its walk is kept in the per-user copy only. The
+command says where each copy went, and why one did not.
+
+{pstd}
+Each copy is a CSV, so R and Python read it as readily as Stata, with a sidecar
+beside it ({cmd:index.yml}) recording the walk: when, on which machine, by which
+version, the path, {opt maxdepth()}, {opt maxnodes()}, {opt pattern()}, whether it
+covered the whole tree ({cmd:complete}: false for a walk stopped early or narrowed by
+{opt pattern()} or {opt maxdepth()}) and what stopped it, the counts and the seconds, and the file's rows, bytes
+and columns. Every row carries the walk's {cmd:walk_id}, and the walk is added to the
+{cmd:scans.csv} beside the index, newest first. Each file is written, read back, and
+only then put in place, so a copy cut short on a network drive is never left where a
+reader would take it as whole.
+
+{pstd}
+A walk of the whole tree is {cmd:index.csv}; a walk of {opt path()} is
+{cmd:index__}{it:slug}{cmd:.csv}, named by that path. A walk that did {bf:not} cover
+its tree -- stopped by {opt maxnodes()} or Break, or narrowed by {opt pattern()} or
+{opt maxdepth()} -- is saved as {cmd:index.partial.csv} (or
+{cmd:index__}{it:slug}{cmd:.partial.csv}) and never replaces a complete index of the
+same folder. The next complete walk removes the partial it supersedes, once its own
+copy is in place.
+
+{marker use}{...}
+{title:Reading it back}
+
+{pstd}
+{cmd:datalib, index use} puts the saved index of {opt path()} into memory without
+walking (since 2.2.0). Of the copies -- beside the library and per user, complete and
+partial -- it reads the newest complete one whose sidecar describes it, and a partial
+one only when no complete walk can be read, saying it is {bf:PARTIAL}, what stopped
+that walk, and the command that makes a complete one. A copy its sidecar does not
+describe -- its rows, bytes or walk id, or, where Stata has Python, its SHA-256 -- is
+passed over and named, also when another copy is read; when every copy is refused it
+stops with error r(459). With nothing saved it stops with error r(601) and names the
+walk; it never starts one. It says when the library's catalogue was scanned after the
+walk, since folders may have changed since.
+
+{pstd}
+{opt using()} reads an index saved anywhere, also on another machine, and finds the
+library here as {helpb datalib_api:datalib catalog} does (see {helpb _dtlb_catalog}):
+{opt library()} first, when it holds the same library, then the root the index
+records, by its id, its network address or the {cmd:libraries:} block of the
+configuration; when none places it, error r(601) names the machine, root and address
+the index records. {opt using()} names the file, so it cannot be combined with
+{opt path()} (error r(198)). The data in memory are the walk's columns plus
+{cmd:abspath}, the path on this machine. {cmd:char _dta[datalib_*]} records the walk,
+its path, whether it was complete, the machine, the library and the root used.
+{opt use} cannot be combined with {opt dirs}, {opt sizes}, {opt pattern()} or
+{opt saving()}, which describe a walk.
 
 {marker cost}{...}
 {title:The cost}
@@ -101,7 +168,17 @@ compute.{p_end}
 roughly an hour beyond the walk itself.{p_end}
 
 {pstd}
-Progress is printed every 25 folders, and {helpb break:Break} stops the walk.
+{bf:Progress is on a clock.} The walk opens with an estimate from the last walk of the
+same folder -- this computer's, else the one recorded beside the library -- or, when
+there is none, the 0.35 s per folder above; and every 60 seconds it prints the time
+so far, the folders, files and queue, the measured rate, and how long the rest may take.
+That is a range, not a promise: a breadth-first walk does not know how many folders it
+has not yet listed, so it says how long the folders already queued will take, and how
+long until the {opt maxnodes()} cap.
+
+{pstd}
+{helpb break:Break} stops the walk, and {bf:what was walked is still saved}, as a
+partial index. The command then ends with r(1), the folders walked in memory.
 
 {marker options}{...}
 {title:Options}
@@ -116,8 +193,8 @@ exactly as given. Omit it to walk from the root -- but read
 
 {phang} {opt maxnodes(#)} stops the walk after this many folders. Default 400, which is
 about two and a half minutes. When it bites, {cmd:r(truncated)} is 1 and the dataset is
-a {bf:prefix} of the subtree; the message says so and suggests a larger value with the
-time it implies.
+a {bf:prefix} of the subtree, saved as a partial index; the message says so and suggests
+a larger value with the time it implies.
 
 {phang} {opt maxdepth(#)} stops descending past this depth. The children of the starting
 node are depth 1. {cmd:0}, the default, means no limit. Useful for a cheap survey of
@@ -140,7 +217,13 @@ Folders are always traversed regardless, or the walk could not reach anything.
 command refuses rather than discarding your work.
 
 {phang}
-{opt saving(filename)} also writes the index to disk; add {opt replace} to overwrite.
+{opt saving(filename)} also writes the index to a file of your choosing. A name ending
+in {cmd:.csv} is written as the saved copies are, with its sidecar beside it; any other
+name is saved as a Stata dataset, as before 2.2.0. Add {opt replace} to overwrite: a
+{cmd:.csv}, or the {cmd:.yml} beside it, that already exists is error 602 without it,
+and a {cmd:.csv} that cannot be written is an error too, as for a dataset. The index
+stays in memory, and the copies beside the library and per user are written either
+way.
 
 {marker examples}{...}
 {title:Examples}
@@ -161,6 +244,9 @@ command refuses rather than discarding your work.
 {pstd}Which branches have already been renamed to the grammar?{p_end}
 {phang2}{cmd:. datalib, index path(Brazil) dirs clear}{p_end}
 {phang2}{cmd:. tabulate looks_grammar if is_dir}{p_end}
+
+{pstd}The walk of Brazil again, read back in a second instead of walked:{p_end}
+{phang2}{cmd:. datalib, index use path(Brazil) clear}{p_end}
 
 {marker vars}{...}
 {title:Variables created}
@@ -190,6 +276,9 @@ assumption they were written to avoid. Where a tree {it:does} follow it,
 {p2col 5 20 24 2: Macros}{p_end}
 {synopt:{cmd:r(root)}}the tree root, as given{p_end}
 {synopt:{cmd:r(path)}}the subtree walked, relative to the root{p_end}
+{synopt:{cmd:r(walk_id)}}the walk, as recorded in every saved row and in the history{p_end}
+{synopt:{cmd:r(libcsv)}}the copy beside the library, or empty when none was due{p_end}
+{synopt:{cmd:r(loccsv)}}the per-user copy{p_end}
 {p2colreset}{...}
 
 {synoptset 20 tabbed}{...}
@@ -200,7 +289,19 @@ assumption they were written to avoid. Where a tree {it:does} follow it,
 {synopt:{cmd:r(bytes)}}total measured size, or {cmd:-1} when {opt sizes} was not given{p_end}
 {synopt:{cmd:r(truncated)}}1 when {opt maxnodes()} stopped the walk early{p_end}
 {synopt:{cmd:r(seconds)}}wall-clock time of the walk{p_end}
+{synopt:{cmd:r(saved_lib)}}1 when the copy beside the library was put in place{p_end}
+{synopt:{cmd:r(saved_local)}}1 when the per-user copy was put in place{p_end}
+{synopt:{cmd:r(partial)}}1 when the walk was saved as a partial index{p_end}
+{synopt:{cmd:r(save_rc)}}0, or the error that stopped the save; the index is in memory either way{p_end}
 {p2colreset}{...}
+
+{pstd}With {opt use}: {cmd:r(found)}, {cmd:r(n)}, {cmd:r(partial)}, {cmd:r(source)},
+{cmd:r(csv)}, {cmd:r(yml)}, {cmd:r(root)} (the root used), {cmd:r(by)} (how it was
+found), {cmd:r(walk_id)}, {cmd:r(walk_path)}, {cmd:r(created)}, {cmd:r(host)},
+{cmd:r(age_days)}, {cmd:r(stopped_by)}, {cmd:r(nodes)}, {cmd:r(catalog_newer)},
+{cmd:r(reachable)}, {cmd:r(nmiss)}, and {cmd:r(nrefused)} with
+{cmd:r(refused_csv}{it:#}{cmd:)}, {cmd:r(refused_why}{it:#}{cmd:)}; see
+{helpb _dtlb_catalog}.{p_end}
 
 {pstd} {bf:Check} {cmd:r(truncated)} {bf:before trusting a total.} When it is 1 the walk
 stopped, so the dataset describes a prefix of the subtree. The message reports how many

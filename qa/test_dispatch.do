@@ -33,6 +33,10 @@ log using "qa/logs/test_dispatch.log", replace text
 
 *-- environment ----------------------------------------------------------------
 local repo "`c(pwd)'"
+* One scratch folder per run, and the per-user copies in it (2.2.0: DSP-6's
+* walk saves an index per user, which must not land in the operator's own
+* cache when this suite runs on its own). qa/_qa_scratch.do says why.
+include "`repo'/qa/_qa_scratch.do"
 adopath ++ "`repo'/stata/src/_"
 adopath ++ "`repo'/stata/src/d"
 adopath ++ "`repo'/stata/src/g"
@@ -176,6 +180,14 @@ else if (_N == 0) {
     local nfail = `nfail' + 1
 }
 else display as result "PASS: index ran with ${datalib} unset (`=_N' rows)"
+* The walk saved its index beside the library (2.2.0). The fixture is
+* COMMITTED, so what it wrote there is removed: the next -git status- must
+* not show it.
+local fxi "`repo'/qa/fixtures/library/.datalib/index"
+foreach f in index.csv index.yml index.partial.csv index.partial.yml scans.csv {
+    capture erase "`fxi'/`f'"
+}
+capture rmdir "`fxi'"
 
 * And against a tree that is NOT a library: qa/fixtures holds the library one
 * level down, so the parent parses as nothing at all under the grammar. A
