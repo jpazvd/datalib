@@ -36,8 +36,13 @@
 #       command_per_year: map of year -> command (when year-specific)
 #       year_range:     [start, end] for surveys covering a span
 #       valid_years:    [year, year, ...] for discrete-valued surveys
-#       api_endpoint:   HTTPS URL (when backend = ipums_api or similar)
+#       api_endpoint:   base URL of the API (when backend = ipums_api or
+#                       similar); paths such as /extracts are added per call
+#       api_version:    upstream API version, when the API takes it per call
+#                       (ipums_api: sent as &version=<n> on every call)
 #       auth:           api_key | none | bearer
+#                       (api_key = the raw key in a header, no "Bearer";
+#                       bearer = "Authorization: Bearer <token>")
 #       auth_env:       env var name holding the API key
 #       collection:     upstream-specific collection identifier
 #       helper:         datalib-side dispatcher ado that wraps the call
@@ -77,12 +82,19 @@ IPUMS:
   guidelines_url: https://developer.ipums.org/
   dispatch:
     backend: ipums_api
-    api_endpoint: https://api.ipums.org/extracts/v1
+    api_endpoint: https://api.ipums.org
+    api_version: 2
     auth: api_key
     auth_env: IPUMS_API_KEY
     collection: ipumsi
     helper: _dtlb_ipums_extract
     notes: |
+      IPUMS API v2: an extract is submitted to <api_endpoint>/extracts and
+      polled at <api_endpoint>/extracts/<number>; every call adds
+      ?collection=<collection>&version=2, and the key goes raw in the
+      Authorization header (not "Bearer <key>"). The shipped transport
+      __dtlb_ipums_api_read implements this contract, and its default base
+      is api_endpoint.
       Extracts are user-scoped on the IPUMS side; the helper caches submitted
       extract numbers in registry/ipums_extracts/cache/<user>.yaml to avoid
       duplicate submissions.

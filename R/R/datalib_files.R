@@ -14,12 +14,21 @@
 #' [datalib_resolve()]. `Data/dat` holds original data a producer supplied as
 #' fixed-width `.dat` files (IPUMS MICS extracts).
 #'
+#' `Doc` and `Programs` are listed with their sub-folders: the folder
+#' convention files documents in `Doc/Questionnaires`, `Doc/Reports` and
+#' `Doc/Technical`, which the default folder plan creates. Their files come back as
+#' paths relative to the section, such as `Reports/report.pdf`: the folder's
+#' own files first, then each sub-folder in turn. The data sections are flat
+#' and list their top level.
+#'
 #' @inheritParams datalib_resolve
 #' @param section `"data"` (default, `Data/Stata`), `"data-original"`,
 #'   `"data-r"`, `"data-other"`, `"data-dat"`, `"doc"` or `"programs"`.
-#' @param pattern File glob within the section (default `"*"`), as Stata's
-#'   `pattern()`.
-#' @return A data.frame with one row per file: `file`, `module` (the module
+#' @param pattern File glob (default `"*"`), as Stata's `pattern()`, matched on
+#'   each file's own name, so `"*.pdf"` finds the PDFs in `Doc`'s sub-folders
+#'   too.
+#' @return A data.frame with one row per file: `file` (its name; in `doc` and
+#'   `programs`, its path relative to the section), `module` (the module
 #'   suffix of a grammar-conforming `.dta` in the data section, else `NA`),
 #'   `path`, `section`. Attributes `dir` and `dir_exists` say which folder was
 #'   listed and whether it exists -- the only thing distinguishing "no R files
@@ -52,7 +61,13 @@ datalib_files <- function(country, year = NULL, survey = NULL,
     "programs"      = res$programs
   )
   exists <- fs::dir_exists(dir)
-  files <- dl_list_files(dir, glob = pattern)
+  # Doc and Programs with their sub-folders (#242), as Stata's
+  # datalib_files.ado (_dl_lstree) and Python's catalog.files list them.
+  files <- if (section %in% c("doc", "programs")) {
+    dl_list_tree(dir, glob = pattern)
+  } else {
+    dl_list_files(dir, glob = pattern)
+  }
   # Provenance sidecars (<file>.provenance.json) are machinery, not files of
   # the section: never listed, whatever `pattern` says (as Stata's
   # datalib_files.ado and Python's catalog.files).

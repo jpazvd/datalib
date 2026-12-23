@@ -40,6 +40,10 @@ log using "qa/logs/test_search.log", replace text
 
 *-- environment ----------------------------------------------------------------
 local repo "`c(pwd)'"
+
+* This run's scratch folder; the per-user catalogue copies go there too, so a
+* suite run on its own writes nothing into the operator's ~/.datalib (#229).
+include "`repo'/qa/_qa_scratch.do"
 adopath ++ "`repo'/stata/src/_"
 adopath ++ "`repo'/stata/src/d"
 adopath ++ "`repo'/stata/src/g"
@@ -283,6 +287,10 @@ else display as result "PASS: SRCH-13 doc + programs together is refused (rc 198
 * DONE
 *===============================================================================
 local nfail = ${dtlb_s_fail}
+* Undo qa/_qa_scratch.do if this suite made the folder, run on its own (#229).
+local qa_failed = (`nfail' > 0)
+include "`repo'/qa/_qa_scratch_end.do"
+
 display _newline as text _dup(80) "="
 if (`nfail' > 0) {
     display as error "`nfail' CHECK(S) FAILED"

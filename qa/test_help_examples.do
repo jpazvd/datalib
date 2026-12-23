@@ -37,6 +37,10 @@ local repo `"`1'"'
 if (`"`repo'"' == "") local repo `"`c(pwd)'"'
 local repo = subinstr(`"`repo'"', "\", "/", .)
 
+* This run's scratch folder; the per-user catalogue copies go there too, so a
+* suite run on its own writes nothing into the operator's ~/.datalib (#229).
+include "`repo'/qa/_qa_scratch.do"
+
 * .gitignore line 23 is a bare `*`, so qa/logs/ cannot be tracked into a clone.
 * Create it rather than depending on a .gitkeep that git will not carry.
 capture mkdir "`repo'/qa/logs"
@@ -317,6 +321,10 @@ chk, cond(`n_bad' <= `DOC03_BASELINE') ///
     msg("DOC-03 failing examples do not increase (`n_ran' run, `n_skip' skipped, `n_bad' failed vs baseline `DOC03_BASELINE')")
 
 *===============================================================================
+* Undo qa/_qa_scratch.do if this suite made the folder, run on its own (#229).
+local qa_failed = (${dtlb_doc_fail} > 0)
+include "`repo'/qa/_qa_scratch_end.do"
+
 display _newline as text _dup(78) "="
 display as result "DOC: ALL CHECKS PASSED (${dtlb_doc_n} checks)"
 display as text _dup(78) "="

@@ -295,19 +295,25 @@ record in [`../qa/test_history.txt`](../qa/test_history.txt) matches
 
 ## Version
 
-This leg is 2.2.0. The version is stamped in:
-
-- `d Version` in [`../datalib.pkg`](../datalib.pkg) and
-  [`../stata.toc`](../stata.toc);
-- the repository's `VERSION` file, which all three legs share.
+This leg's version is the repository's `VERSION` file, which all three legs
+share. It is repeated in `d Version` in [`../datalib.pkg`](../datalib.pkg) and
+[`../stata.toc`](../stata.toc).
 
 `python/tests/test_version.py` fails when either manifest disagrees with
 `VERSION`. Each command also carries its own version, in the `*!` line at the
 top of its `.ado` and in `{right:Version ...}` in its `.sthlp`. Commands may
 differ from the package version, but the same test requires each `.ado` and
 its `.sthlp` to agree, apart from a short listed set of exceptions.
-`datalib config, list` prints the version of the `datalib.ado` that is actually
-answering on your adopath.
+`datalib config, list` prints both, on two rows. `package` is the package
+version: for an installed copy, the `d Version` line that `net install` recorded
+in `stata.trk` (what `ado describe datalib` shows); for a checkout on the
+adopath, `VERSION`. `datalib.ado` is that file's own stamp and path, which is
+what `which datalib` prints. To ask which release is installed, read `package`
+or `ado describe datalib`, not `which`. Since 2.3.0 a file changed in a
+release is stamped once, with that release's number (a command that versions
+on its own, such as `ibge`, gets its own next number instead), and a file left
+alone keeps its older stamp. Releases before 2.3.0 could ship a stamp above the
+package (2.2.1 shipped `datalib.ado` v2.2.3).
 
 ## Divergences
 

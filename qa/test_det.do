@@ -59,6 +59,10 @@ local repo `"`1'"'
 if (`"`repo'"' == "") local repo `"`c(pwd)'"'
 local repo = subinstr(`"`repo'"', "\", "/", .)
 
+* This run's scratch folder; the per-user catalogue copies go there too, so a
+* suite run on its own writes nothing into the operator's ~/.datalib (#229).
+include "`repo'/qa/_qa_scratch.do"
+
 capture mkdir "`repo'/qa/logs"
 capture log close _all
 log using "`repo'/qa/logs/test_det.log", replace text
@@ -762,6 +766,10 @@ local ccx : char _dta[datalib_cross]
 chk, cond("`cid'"=="XAA_2021_XSA_v01_M" & "`ccx'"=="teacher student") ///
     msg("DET-11o a pairing carries its own provenance (`cid', cross=`ccx')")
 
+
+* Undo qa/_qa_scratch.do if this suite made the folder, run on its own (#229).
+local qa_failed = (${dtlb_det_fail} > 0)
+include "`repo'/qa/_qa_scratch_end.do"
 
 if (${dtlb_det_fail} > 0) {
 

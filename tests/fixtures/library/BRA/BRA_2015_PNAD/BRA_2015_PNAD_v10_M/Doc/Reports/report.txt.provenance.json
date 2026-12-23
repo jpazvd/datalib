@@ -1,0 +1,7 @@
+{
+  "schema": "datalib-provenance/1",
+  "path": "BRA/BRA_2015_PNAD/BRA_2015_PNAD_v10_M/Doc/Reports/report.txt",
+  "format": "txt",
+  "integrity": {"status": "verified"},
+  "note": "qa fixture (#242): a sidecar one folder down, which datalib must never list or count"
+}

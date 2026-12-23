@@ -6647,3 +6647,563 @@ Install:   digest 3c7ce5d762ecdc248c36890e1e6616e51325b9b9a0907d40223db8a4766c19
 Result:    GATE GREEN
 Logs:      qa/logs/<suite>.log
 ==============================================================================
+
+==============================================================================
+Test Run:  15 Dec 2026
+Started:   01:25:14
+Ended:     01:27:35
+Duration:  2m 21s
+Branch:    feat/stamps-vs-main
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    883
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 89 checks
+  - CATALOG passed 125 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest 006284af16380a3cbeeec1c701b7409f5a951b8835920b19ccfd481b5d009024
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  15 Dec 2026
+Started:   09:29:58
+Ended:     09:33:02
+Duration:  3m 4s
+Branch:    feat/stamps-vs-main
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 15 green, 1 red, 0 skipped, 0 separate
+Checks:    884
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG failed 90 checks
+  - CATALOG passed 125 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest fc5b8b19a89a12f6ed1eedaf9865802d16f1530c3d328cdfb2f8a8d49b8b7580
+Result:    GATE RED
+Failed:    CONFIG
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  15 Dec 2026
+Started:   09:33:59
+Ended:     09:37:02
+Duration:  3m 3s
+Branch:    feat/stamps-vs-main
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    887
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 93 checks
+  - CATALOG passed 125 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest fc5b8b19a89a12f6ed1eedaf9865802d16f1530c3d328cdfb2f8a8d49b8b7580
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  15 Dec 2026
+Started:   10:27:18
+Ended:     10:30:35
+Duration:  3m 17s
+Branch:    fix/ipums-v2-registry
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    887
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 93 checks
+  - CATALOG passed 125 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest 7db2d30525db9a06215f38a14a8b9fb3c51350e55bf56f669de39f43e3fe5ebd
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  15 Dec 2026
+Started:   12:20:01
+Ended:     12:23:14
+Duration:  3m 13s
+Branch:    docs/help-cleanup-2.3.0
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    887
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 93 checks
+  - CATALOG passed 125 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest f59123ab5a9ae549e38fc80949ae29cd69bf00a0ef31e54fe1cf98a1471ecf08
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  15 Dec 2026
+Started:   14:54:34
+Ended:     14:57:10
+Duration:  2m 36s
+Branch:    fix/volstate-fresh-reading
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    891
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 125 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest 478616c81a6bc0d8f05ce2c0cf2227cbee5b52ed23213853a25c1f8ced33b193
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  15 Dec 2026
+Started:   16:58:43
+Ended:     17:01:22
+Duration:  2m 39s
+Branch:    fix/catalog-labels-226
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    893
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 127 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest 3a81a391a9f0f4ab84d1c4f3fcf70ae82d78da31747ef96886e6ab7117c10753
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  15 Dec 2026
+Started:   17:47:15
+Ended:     17:49:56
+Duration:  2m 41s
+Branch:    fix/ipums-v2-registry
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    893
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 127 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest 5302f69f75ba89ee0be41a21e34ee99c358b67296b2c94fe992578140063528e
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  15 Dec 2026
+Started:   19:57:43
+Ended:     20:00:35
+Duration:  2m 52s
+Branch:    fix/qa-scratch-standalone-229
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    893
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 127 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest 5302f69f75ba89ee0be41a21e34ee99c358b67296b2c94fe992578140063528e
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  15 Dec 2026
+Started:   20:06:18
+Ended:     20:08:51
+Duration:  2m 33s
+Branch:    docs/list-help-captions
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    893
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 127 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 263 checks
+  - CLONE passed 63 checks
+Install:   digest 22137283d81d5d400b50f31fb935e581a3209a873e8b691615b3fa1023b70337
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  15 Dec 2026
+Started:   23:25:39
+Ended:     23:28:49
+Duration:  3m 10s
+Branch:    fix/empty-catalogue-save-rule-231-235
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    912
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 137 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 272 checks
+  - CLONE passed 63 checks
+Install:   digest 701d2fce9b36e2be9f8edfa58549baa4c340663d54557d46d08bc1b103c5749a
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  16 Dec 2026
+Started:   12:23:00
+Ended:     12:29:39
+Duration:  6m 39s
+Branch:    fix/list-scan-label-237
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    917
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 137 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 277 checks
+  - CLONE passed 63 checks
+Install:   digest 67bd3a00bd0eaffdeca333a7ff661197580dd88d82c864d5ec88ceecbed8d476
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  16 Dec 2026
+Started:   22:32:13
+Ended:     22:35:26
+Duration:  3m 13s
+Branch:    fix/study-load-links-241
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    920
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 137 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 280 checks
+  - CLONE passed 63 checks
+Install:   digest bb7bb2e8cc0e8a342ebe14196e60314f1720568cb2405a7f125f8e820788c7aa
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  16 Dec 2026
+Started:   22:42:35
+Ended:     22:45:29
+Duration:  2m 54s
+Branch:    fix/study-load-links-241
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    920
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 137 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 48 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 280 checks
+  - CLONE passed 63 checks
+Install:   digest 8ffc5125760f31b210a84d06808cc3ef23ad8879ba7b726989ad96f183e7ab40
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  17 Dec 2026
+Started:   12:14:18
+Ended:     12:17:31
+Duration:  3m 13s
+Branch:    fix/study-doc-counts-242
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 15 green, 1 red, 0 skipped, 0 separate
+Checks:    911
+  - SMOKE incomplete 30 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 137 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 52 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 290 checks
+  - CLONE passed 63 checks
+Install:   digest cde56d54ff923c3d3d670b5c2f7ce62a80367ac282b067af54b212f1c85f3238
+Result:    GATE RED
+Failed:    SMOKE(incomplete)
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  17 Dec 2026
+Started:   12:37:15
+Ended:     12:40:12
+Duration:  2m 57s
+Branch:    fix/study-doc-counts-242
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    935
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 137 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 12 checks
+  - CONFORM passed 52 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 291 checks
+  - CLONE passed 63 checks
+Install:   digest 24223d0d5e8df101c0087f3169852cac8004d059d0ade86804f63ca2e6f878a0
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  17 Dec 2026
+Started:   16:56:33
+Ended:     17:00:33
+Duration:  4m 0s
+Branch:    fix/loader-not-found-lists-files-245
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    942
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 97 checks
+  - CATALOG passed 137 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 19 checks
+  - CONFORM passed 52 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 291 checks
+  - CLONE passed 63 checks
+Install:   digest 1955c105c06bda1171ae1ba318be846f382ff98208b42baa959b8488481ac74d
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  17 Dec 2026
+Started:   19:14:08
+Ended:     19:15:49
+Duration:  1m 41s
+Branch:    fix/drive-check-ask-server-230
+Version:   2.3.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    949
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 104 checks
+  - CATALOG passed 137 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 19 checks
+  - CONFORM passed 52 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 291 checks
+  - CLONE passed 63 checks
+Install:   digest 5418bd3aed555074abdcd4d3784b97c517a905df957c290d4bf88660f06a3527
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================

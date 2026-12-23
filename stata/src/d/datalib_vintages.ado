@@ -1,7 +1,8 @@
 *******************************************************
 * datalib_vintages: contract v1 vintage enumerator for a survey (pure r())
 * Author: Joao Pedro Azevedo
-*! Version: 1.16.3       Date: <2026-12-10>
+*! Version: 2.3.0       Date: <2026-12-17>  [doc] and [programs] count the files of their sub-folders too (#242)
+* Version: 1.16.3       Date: <2026-12-10>
 * Returns integer master vintages and collection:vm:va adaptation triples;
 * "latest" is the numeric maximum, never listing order. Since 1.16.3 it also
 * SHOWS them: one row per vintage, each a link to -datalib study-.
@@ -216,15 +217,25 @@ program define datalib_vintages, rclass
                     local sec = word("`t'",2)
                     local lab = word("`t'",3)
                     local _n 0
-                    mata: st_local("_ok", strofreal(direxists(st_local("vdir")+"/`sub'")))
-                    if ("`_ok'"=="1") {
-                        local _f : dir "`vdir'/`sub'" files "*"
-                        local _pj ""
-                        foreach _x of local _f {
-                            if (strlower(substr(`"`_x'"', -16, .))==".provenance.json") local _pj `"`_pj' "`_x'""'
+                    * Doc and Programs with their sub-folders (#242), as
+                    * study counts them and the link lists them: a vintage
+                    * whose documents are all in Doc/Reports used to get no
+                    * [doc] link. Data/Stata is flat by rule.
+                    if ("`sub'"!="Data/Stata") {
+                        _dl_lstree "`vdir'/`sub'"
+                        local _n = `r(n)'
+                    }
+                    else {
+                        mata: st_local("_ok", strofreal(direxists(st_local("vdir")+"/`sub'")))
+                        if ("`_ok'"=="1") {
+                            local _f : dir "`vdir'/`sub'" files "*"
+                            local _pj ""
+                            foreach _x of local _f {
+                                if (strlower(substr(`"`_x'"', -16, .))==".provenance.json") local _pj `"`_pj' "`_x'""'
+                            }
+                            local _f : list _f - _pj
+                            local _n : word count `_f'
                         }
-                        local _f : list _f - _pj
-                        local _n : word count `_f'
                     }
                     if (`_n' > 0) & (!`cut') {
                         * -datalib files- link exactly as study's Contents

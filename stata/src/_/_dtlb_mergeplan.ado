@@ -2,7 +2,8 @@
 * _dtlb_mergeplan: plan and execute a multi-module load
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
+*! v2.3.0 17Dec2026  a registry module with no file lists the .dta files there (#245)
+* v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.17.0 2026-12-10
 *******************************************************
 * Loads one or more modules of a vintage, joined along the hierarchy they
@@ -437,7 +438,13 @@ program define _dtlb_mergeplan_registry, rclass
         local f `"`dir'/Data/Stata/`stem'_`m'.dta"'
         capture confirm file `"`f'"'
         if (_rc) {
-            display as error `"{p}Module {bf:`m'} of collection {bf:`clct'} is missing its file: `f'{p_end}"'
+            * #245: the words of every "nothing to open" of the loader, in
+            * all three legs (R and Python read each module through one
+            * reader that says this), then what the folder does hold.
+            * -noisily-: the nomerge load calls this program -quietly-, and
+            * the reason for an error is not something to swallow.
+            noisily display as error `"{p}File `stem'_`m'.dta not found under `dir'/Data/Stata.{p_end}"'
+            noisily _dl_dtalist, dir(`"`dir'/Data/Stata"') stem(`"`stem'"')
             exit 601
         }
         use `"`f'"', clear

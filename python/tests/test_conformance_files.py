@@ -8,7 +8,10 @@ which no shared case caught because none compared file names.
 
 The contract pins the value set, not the container: Python returns paths, R a
 data frame, Stata a quoted list in ``r(files)``. Each leg normalises to the
-file names, sorted, separated by one space.
+file names, sorted, separated by one space. A file in a sub-folder of doc or
+programs (#242) is named by its path relative to the section, ``/`` between
+parts (``Reports/report.txt``), which is what R's ``file`` column and Stata's
+``r(files)`` hold; for a flat section that is the file name.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from __future__ import annotations
 import pytest
 
 import datalib as dl
+from datalib.catalog import SECTIONS
 
 from conftest import read_cases
 
@@ -38,7 +42,15 @@ def test_files_case(case, fixture_root) -> None:
         pattern=case["pattern"] or "*",
         root=fixture_root,
     )
-    names = " ".join(sorted(p.name for p in got))
+    base = dl.resolve(
+        case["country"],
+        case["year"],
+        case["survey"],
+        kind=_opt(case["kind"]),
+        collection=_opt(case["collection"]),
+        root=fixture_root,
+    ).vintage_dir.joinpath(*SECTIONS[case["section"]])
+    names = " ".join(sorted(p.relative_to(base).as_posix() for p in got))
     assert names == case["expect_values"], (
         f"{case['case_id']}: expected {case['expect_values']!r}, got {names!r}"
     )

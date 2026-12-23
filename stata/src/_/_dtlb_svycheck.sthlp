@@ -1,8 +1,8 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 2.2.0}
+{help datalib}{right:Version 2.3.0}
 {cmd:help _dtlb_svycheck}{right:Author: Joao Pedro Azevedo}
-{right:Date: 2024-08-18}
+{right:Date: 2026-12-15}
 {hline}
 
 {title:Title}
@@ -75,19 +75,21 @@
 {synoptset 20 tabbed}
 {synopthdr:Results}
 {synoptline}
-{synopt:{cmd:r(svylist)}}List of unique survey names{p_end}
-{synopt:{cmd:r(svynumb)}}Number of unique surveys found{p_end}
-{synopt:{cmd:r(svylist_M)}}List of unique master survey names (if {cmd:master} is specified){p_end}
-{synopt:{cmd:r(svynumb_M)}}Number of unique master surveys found (if {cmd:master} is specified){p_end}
-{synopt:{cmd:r(svylist_A)}}List of unique adaptation survey names (if {cmd:adaptation} is specified){p_end}
-{synopt:{cmd:r(svynumb_A)}}Number of unique adaptation surveys found (if {cmd:adaptation} is specified){p_end}
-{synopt:{cmd:r(mastervintages)}}List of master vintages found{p_end}
-{synopt:{cmd:r(adaptationvintages)}}List of adaptation vintages found{p_end}
-{synopt:{cmd:r(latestyear)}}The latest survey year found{p_end}
-{synopt:{cmd:r(latestsurvey)}}The latest survey name found{p_end}
-{synopt:{cmd:r(multiplevintages)}}Flag indicating if multiple vintages are found{p_end}
-{synopt:{cmd:r(mastercheck)}}Flag indicating if master files are found{p_end}
-{synopt:{cmd:r(adaptationcheck)}}Flag indicating if adaptation files are found{p_end}
+{synopt:{cmd:r(svylist)}}unique survey names, upper case. With {cmd:survey()} it is that name alone; otherwise it is empty when {cmd:master} or {cmd:adaptation} is given{p_end}
+{synopt:{cmd:r(svynumb)}}the number of names in {cmd:r(svylist)}{p_end}
+{synopt:{cmd:r(adptlist)}}unique adaptation collections, upper case{p_end}
+{synopt:{cmd:r(adptnumb)}}the number of names in {cmd:r(adptlist)}{p_end}
+{synopt:{cmd:r(mastervintages)}}master vintages, one per master folder{p_end}
+{synopt:{cmd:r(masteradaptvintages)}}the master vintage of each adaptation folder{p_end}
+{synopt:{cmd:r(adaptationvintages)}}the adaptation vintage of each adaptation folder{p_end}
+{synopt:{cmd:r(mavintage)}}master and adaptation vintage of each adaptation folder, run together{p_end}
+{synopt:{cmd:r(masterfiles)}}the master folders; {cmd:r(masterlatestfile)} the last of them{p_end}
+{synopt:{cmd:r(masteradaptfiles)}}the adaptation folders; {cmd:r(masteradaptlatestfile)} the last of them{p_end}
+{synopt:{cmd:r(mastercheck)}}{cmd:1} if a master folder was found{p_end}
+{synopt:{cmd:r(masteradaptcheck)}}{cmd:1} if an adaptation folder was found (from its master part){p_end}
+{synopt:{cmd:r(adaptationcheck)}}{cmd:1} if an adaptation folder was found{p_end}
+{synopt:{cmd:r(multiplevintages)}}{cmd:1} if more than one master or adaptation vintage was found{p_end}
+{synopt:{cmd:r(latestyear)}}the latest year found; {cmd:r(latestsurvey)} that folder's survey{p_end}
 {synoptline}
 
 {title:Authors}

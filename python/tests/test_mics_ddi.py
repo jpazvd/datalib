@@ -2,9 +2,12 @@
 
 Each test pins a behaviour that the PR #174 review found missing or wrong."""
 import argparse
+import calendar
 import hashlib
 import importlib.util
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -143,13 +146,24 @@ def _manifest_rows(w):
     return [r for f in sorted(w.glob("manifest_rows_*.tsv")) for r in m.read_tsv(f)]
 
 
+def _utc(p):
+    """A file's modification time as dl_integrity.py writes and checks it (#238)."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(os.stat(p).st_mtime))
+
+
 def test_copy_writes_file_sidecar_and_skeleton(work):
     w, lib, _, inv = work
     assert _deposit(lib) == 0
     dest = lib / REL
     assert hashlib.sha256(dest.read_bytes()).hexdigest() == inv["sha256"]
-    side = json.loads(Path(str(dest) + ".provenance.json").read_text(encoding="utf-8"))
+    raw = Path(str(dest) + ".provenance.json").read_bytes()
+    side = json.loads(raw.decode("utf-8"))
     assert side["path"] == f"datalib/{REL}" and side["sha256"] == inv["sha256"]
+    assert b"\r" not in raw                     # LF, like the sidecars dl_integrity.py writes
+    # The placed file's time, which the library's verify compares to the second,
+    # not the download time (#238); the download time stays in source.origin.
+    assert side["mtime"] == _utc(dest)
+    assert f"(fetched {inv['fetched_utc']})" in side["source"]["origin"]
     assert all((lib / SDIR / s).is_dir() for s in m.SKELETON)
     assert not list(lib.rglob("*.part"))
     assert [r["path"] for r in _manifest_rows(w)] == [f"datalib/{REL}"]
@@ -158,11 +172,19 @@ def test_copy_writes_file_sidecar_and_skeleton(work):
 def test_resume_adds_a_missing_sidecar(work):
     w, lib, plan, inv = work
     _deposit(lib)
-    side = Path(str(lib / REL) + ".provenance.json")
+    dest = lib / REL
+    side = Path(str(dest) + ".provenance.json")
     side.unlink()
+    # A file placed by an earlier run, at a time that is neither the download
+    # time nor now: the added sidecar must carry the file's own time (#238).
+    t = calendar.timegm((2026, 12, 11, 12, 0, 0))
+    os.utime(dest, (t, t))
     assert m.deposit_one(lib, "datalib", plan, inv, False, False, "h")[1].startswith("present, sidecar missing")
     assert _deposit(lib) == 0
     assert side.exists()
+    raw = side.read_bytes()
+    assert json.loads(raw.decode("utf-8"))["mtime"] == "2026-12-11T12:00:00Z" == _utc(dest)
+    assert b"\r" not in raw
 
 
 def test_rerun_on_another_day_adds_no_manifest_row(work):

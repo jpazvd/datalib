@@ -46,6 +46,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import _reach
 from ._console import say
 from .config import resolve_root
 from .errors import (
@@ -220,8 +221,16 @@ def _parse_dir(name: str) -> ParsedName | None:
 
 
 def _library_root(root) -> Path:
-    """The resolved root, which must exist (Stata: rc 601 with this message)."""
+    """The resolved root, which must exist (Stata: rc 601 with this message).
+
+    The file server behind it is asked first (#230, _reach.py): one that does
+    not answer stops here in seconds, with the sentence of the Stata and R
+    legs, instead of is_dir() waiting out the operating system's timeout.
+    """
     rootp = Path(resolve_root(root))
+    reach = _reach.check(rootp)
+    if reach["state"] == "unreachable":
+        raise NotFoundError(_reach.message(rootp, reach))
     if not rootp.is_dir():
         raise NotFoundError(f"datalib library root not found: {rootp}.")
     return rootp
@@ -628,9 +637,14 @@ def files(
     of data (Data/Stata, the default), data-original, data-r, data-other,
     data-dat (Data/dat: original data supplied as fixed-width .dat files, such
     as IPUMS MICS extracts; it sits on the master, so pass kind="master"), doc,
-    programs. The folder is listed non-recursively, ``pattern`` matched
-    case-insensitively. A missing or empty section is an empty list, not an
-    error (contract: "zero rows when the section is empty or missing").
+    programs. doc and programs are listed with their sub-folders: the folder
+    convention files documents in Doc/Questionnaires, Doc/Reports and
+    Doc/Technical, which the default folder plan creates. Their files come in
+    tree order, the folder's own files first, then each sub-folder in turn
+    (#242). The data sections are flat and list their top level. ``pattern``
+    is matched case-insensitively on each file's own name, so "*.pdf" finds
+    the PDFs at any depth. A missing or empty section is an empty list, not
+    an error (contract: "zero rows when the section is empty or missing").
     """
     if section not in SECTIONS:
         raise InvalidArgumentError(
@@ -647,18 +661,62 @@ def files(
         root=root,
     )
     base = rp.vintage_dir.joinpath(*SECTIONS[section])
+    pat = (pattern or "*").lower()
+    # Doc and Programs with their sub-folders (#242), as Stata's
+    # datalib_files.ado (_dl_lstree) and R's datalib_files() list them.
+    found = _tree_names(base) if section in ("doc", "programs") else _flat_names(base)
+    if found is None:
+        return []
+    # Provenance sidecars (<file>.provenance.json) are machinery, not files of
+    # the section: never listed, whatever ``pattern`` says (as Stata's
+    # datalib_files.ado and R's datalib_files()).
+    return [
+        p
+        for p in found
+        if fnmatch.fnmatch(p.name.lower(), pat)
+        and not p.name.lower().endswith(".provenance.json")
+    ]
+
+
+def _flat_names(base: Path) -> list[Path] | None:
+    """The files directly in ``base``, sorted; None when it is not a folder."""
     try:
         with os.scandir(base) as it:
             names = [e.name for e in it if e.is_file()]
     except (FileNotFoundError, NotADirectoryError):
-        return []
-    pat = (pattern or "*").lower()
-    # Provenance sidecars (<file>.provenance.json) are machinery, not files of
-    # the section: never listed, whatever ``pattern`` says (as Stata's
-    # datalib_files.ado and R's datalib_files()).
-    return sorted(
-        base / n
-        for n in names
-        if fnmatch.fnmatch(n.lower(), pat)
-        and not n.lower().endswith(".provenance.json")
+        return None
+    return sorted(base / n for n in names)
+
+
+def _tree_names(base: Path, depth: int = 0) -> list[Path] | None:
+    """The files of ``base`` and of its sub-folders; None when it is not a folder.
+
+    Tree order: the folder's own files, sorted as ``_flat_names`` sorts them
+    (so a flat folder lists exactly as before), then each sub-folder in
+    sorted order, walked the same way. A folder whose name starts with "." is
+    machinery, like a library's .datalib/, and is not walked; the walk stops
+    20 levels down. Stata's _dl_lstree and R's dl_list_tree() walk the same
+    way (#242).
+
+    A link to a folder -- a symbolic link, or a junction on Windows -- is
+    walked like the folder it points to. Stata's ``: dir ... dirs`` lists one
+    as a folder and cannot tell the difference, so following it is the rule
+    all three languages can keep; the depth limit stops a link that points
+    back up its own branch.
+    """
+    try:
+        with os.scandir(base) as it:
+            entries = list(it)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    out = sorted(base / e.name for e in entries if e.is_file())
+    if depth >= 20:
+        return out
+    subs = sorted(
+        base / e.name
+        for e in entries
+        if not e.name.startswith(".") and e.is_dir()
     )
+    for sub in subs:
+        out.extend(_tree_names(sub, depth + 1) or [])
+    return out

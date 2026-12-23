@@ -1,7 +1,9 @@
 *******************************************************
 * datalib_study: what one vintage is, and what can be done with it
 * Author: Joao Pedro Azevedo
-*! Version: 2.1.0       Date: <2026-12-12>
+*! Version: 2.3.0       Date: <2026-12-17>  Doc and Programs are counted with their sub-folders (#242)
+* Version: 2.3.0       Date: <2026-12-16>  a module is a file named <idno>_<module>.dta, as the loader reads it; any other .dta is listed by name, with a Load link that opens it (#241)
+* Version: 2.1.0       Date: <2026-12-12>
 * The local mirror of -nada study-: same screen, different source. Reads the
 * folder grammar, datalib.yaml and the module declarations. Touches no data.
 *******************************************************
@@ -204,43 +206,62 @@ program define datalib_study, rclass
                 local d_`s' : word count `_f'
             }
         }
+        * DOC AND PROGRAMS WITH THEIR SUB-FOLDERS (#242). -datalib create-
+        * files documents in Doc/Questionnaires, Doc/Reports and Doc/Technical,
+        * and the folder convention allows sub-folders in Programs, so a count
+        * of the top level said "Doc 0 file(s)" for a vintage laid out the
+        * standard way. _dl_lstree counts the whole tree, sidecars left out --
+        * the same walk -datalib files, section(doc)- and -datalib, doc- list,
+        * so the count and what its link opens agree.
         foreach s in Doc Programs {
-            local n_`s' -1
-            mata: st_local("_ok", strofreal(direxists(st_local("vdir")+"/`s'")))
-            if ("`_ok'"=="1") {
-                local _f : dir "`vdir'/`s'" files "*"
-                local _pj ""
-                foreach _x of local _f {
-                    if (strlower(substr(`"`_x'"', -16, .))==".provenance.json") local _pj `"`_pj' "`_x'""'
-                }
-                local _f : list _f - _pj
-                local n_`s' : word count `_f'
-            }
+            _dl_lstree "`vdir'/`s'"
+            local n_`s' = cond("`r(dir_exists)'"=="1", `r(n)', -1)
         }
 
         * Modules: what the yaml declares, else what the Stata folder holds.
+        *
+        * THE LOADER'S RULE, NOT A LOOSER ONE (#241). Every .dta used to be a
+        * module: the stem was removed wherever it occurred, and a name
+        * without it became a module whole. But -datalib, module(m)- opens
+        * <idno>_<m>.dta and nothing else, and with no module() and no such
+        * file it opens <idno>.dta (#201). So a master filed as received --
+        * producer_file.dta, AFHR70FL.DTA -- and a vintage deposited as one
+        * <idno>.dta were offered Load links that stopped with r(601). Now a
+        * module is what the loader takes for one: a name that STARTS with
+        * <idno>_ (_dtlb_load.ado, the -_ondisk- list). Every other .dta is
+        * listed under its own name, with a link that opens it by that name.
+        *
+        * ONLY WHEN THE FOLDER EXISTS (1.16.3). `: dir' on a missing
+        * directory is Stata's own rc 601, so a vintage with no Data/Stata
+        * and no declared modules stopped the whole screen (found on #164).
+        * Such a vintage has nothing to infer from: it shows no modules, and
+        * Contents says there is no Data/Stata.
+        local _dta ""
+        if (`d_Stata' >= 0) local _dta : dir "`vdir'/Data/Stata" files "*.dta"
+        * `: dir' answers in the filesystem's case -- lowercase on Windows,
+        * measured -- while `vfld' is upper, so both sides are lowered.
+        local _stem = lower("`vfld'") + "_"
+        local _ls = strlen("`_stem'")
+        local _inf ""
+        * whole: <idno>.dta. othf: every other .dta not named as a module,
+        * as listed, each in double quotes so a name with spaces stays one.
+        local whole ""
+        local othf ""
+        foreach f of local _dta {
+            local fl = lower(`"`f'"')
+            if (substr(`"`fl'"', 1, `_ls')=="`_stem'") {
+                local b = substr(`"`fl'"', `_ls'+1, strlen(`"`fl'"')-`_ls'-4)
+                if (`"`b'"'!="") local _inf `"`_inf' `b'"'
+            }
+            else if (`"`fl'"'==lower("`vfld'")+".dta") local whole `"`f'"'
+            else local othf `"`othf' "`f'""'
+        }
+        local _inf = trim(`"`_inf'"')
         local mods `"`y_modules'"'
         local modsrc "declared"
         if (`"`mods'"'=="") {
             local modsrc "inferred from Data/Stata"
-            * ONLY WHEN THE FOLDER EXISTS (1.16.3). `: dir' on a missing
-            * directory is Stata's own rc 601, so a vintage with no
-            * Data/Stata and no declared modules stopped the whole screen
-            * (found on #164). Such a vintage has nothing to infer from: it
-            * shows no modules, and Contents says there is no Data/Stata.
-            local _dta ""
-            if (`d_Stata' >= 0) local _dta : dir "`vdir'/Data/Stata" files "*.dta"
-            * `: dir' answers in the filesystem's case -- lowercase on
-            * Windows, measured -- while `vfld' is upper. Stripping an
-            * uppercase stem off a lowercase name matched nothing and every
-            * module came out as its own full filename.
-            local _stem = lower("`vfld'") + "_"
-            foreach f of local _dta {
-                local b = lower(subinstr("`f'", ".dta", "", .))
-                local b = subinstr("`b'", "`_stem'", "", 1)
-                local mods `"`mods' `b'"'
-            }
-            local mods = trim(`"`mods'"')
+            local mods `"`_inf'"'
         }
 
         * ------------------------------------------------------------------
@@ -370,8 +391,10 @@ program define datalib_study, rclass
         noi di ""
         noi di as text "  Modules" as text " (`modsrc')"
         if (`nmod'==0) {
-            if (`d_Stata' < 0) noi di as text "      none declared, and there is no Data/Stata folder"
-            else               noi di as text "      none declared, and Data/Stata holds no .dta"
+            if (`d_Stata' < 0)          noi di as text "      none declared, and there is no Data/Stata folder"
+            else if (`"`_dta'"'=="")    noi di as text "      none declared, and Data/Stata holds no .dta"
+            else noi di as text "      none: no .dta in Data/Stata is named " ///
+                as result "`vfld'_" as text "<module>" as result ".dta"
         }
         local _i 0
         foreach m of local mods {
@@ -440,6 +463,23 @@ program define datalib_study, rclass
             noi di as text _col(50) "keys " as result "`mky_`_i''" _continue
             if ("`mpa_`_i''"!="") noi di as text _col(76) "parent " as result "`mpa_`_i''"
             else                  noi di ""
+        }
+
+        * ---- the other .dta files (#241) -----------------------------------
+        * Not modules, so -module()- cannot open them; each opens by its own
+        * name. <idno>.dta is the vintage's data when no module file sits
+        * beside it: the call with no module() opens it, as the loader does.
+        if (`"`whole'`othf'"'!="") {
+            noi di ""
+            noi di as text "  Other data files" as text " (in Data/Stata, not named as modules)"
+            if (`"`whole'"'!="") {
+                if (`"`_inf'"'=="") noi di as text "      " as result `"`whole'"' ///
+                    as text "   the vintage's data: opened when no module() is given"
+                else                noi di as text "      " as result `"`whole'"'
+            }
+            foreach f of local othf {
+                noi di as text "      " as result `"`f'"'
+            }
         }
 
         * ---- links -------------------------------------------------------
@@ -562,6 +602,24 @@ program define datalib_study, rclass
             local ld`ld_n' `"`s(link)'"'
             local ldv`ld_n' "[`m']"
         }
+        * A FILE THAT IS NOT A MODULE OPENS BY ITS NAME (#241): filename()
+        * with data, which the loader reads from Data/Stata as named. Its
+        * label is the file name, so it does not pass for a module. The one
+        * exception is <idno>.dta with no module file beside it: the call with
+        * no module() opens it, so that is the link.
+        if (`"`whole'"'!="") {
+            local ++ld_n
+            if (`"`_inf'"'=="") _dl_slink, cmd(`"datalib, `coord' clear"') label([`whole'])
+            else _dl_slink, cmd(`"datalib, `coord' filename(`whole') data clear"') label([`whole'])
+            local ld`ld_n' `"`s(link)'"'
+            local ldv`ld_n' "[`whole']"
+        }
+        foreach f of local othf {
+            local ++ld_n
+            _dl_slink, cmd(`"datalib, `coord' filename(`f') data clear"') label([`f'])
+            local ld`ld_n' `"`s(link)'"'
+            local ldv`ld_n' "[`f']"
+        }
         foreach grp in ex ld {
             if (``grp'_n'==0) continue
             local line = cond("`grp'"=="ex", "  Explore:  ", "  Load:     ")
@@ -609,6 +667,13 @@ program define datalib_study, rclass
         return local license    `"`y_license'"'
         return local modules    `"`mods'"'
         return local n_modules  "`nmod'"
+        * The .dta files that are not modules (#241): <idno>.dta first.
+        local _oth `"`othf'"'
+        if (`"`whole'"'!="") local _oth `""`whole'" `othf'"'
+        local _oth = trim(`"`_oth'"')
+        local _noth : word count `_oth'
+        return local other_files   `"`_oth'"'
+        return local n_other_files "`_noth'"
         return local has_yaml   "`has_yaml'"
         return local n_data     "`d_Stata'"
         return local n_original "`d_Original'"

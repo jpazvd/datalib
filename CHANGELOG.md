@@ -6,6 +6,269 @@ Commit hashes in the 2026-07-04 entry reference the mirror repo (jpazvd/datalib,
 
 Entries are version-headed from v1.1.0 onwards; the date-headed entries below it are kept as they were written.
 
+## v2.3.0 — 2026-12-21
+
+### Changed
+
+- **A file's version stamp now says which release changed it (#219).** A file
+  changed in a pull request must carry a stamp above the released copy on
+  `main` and at least `VERSION`; it may equal the copy on `dev`. The rule used
+  to be "above the base branch's copy", so every PR in a cycle raised the
+  stamp again, and by release day it ran ahead of the package: 2.2.1 shipped
+  `datalib.ado` stamped v2.2.3, and `which datalib` read as the wrong release
+  installed. `dev`'s `VERSION` now moves to the next release at the start of
+  a cycle, and each file changed in that cycle is stamped with it once; a
+  stamp may equal the copy on `dev` but not fall below it.
+  `scripts/check_versions.py` takes `--released origin/main`, and CI passes
+  it. `scripts/bump_version.py --touched origin/dev` follows the same rule
+  without changing `VERSION`, leaves a file that already passes alone, and
+  stamps a command that versions ahead of the package with the next patch of
+  its released stamp. It reads a file's stamp with the checker's own reader,
+  so it can raise every stamp form the checker judges, and it fails (exit 1)
+  on a touched file that has lost its stamp. Both scripts reject a malformed
+  `VERSION` with their own message.
+- **`scripts/bump_version.py` also updates the README's component table**,
+  which `test_version.py` already required to equal `VERSION`.
+- **`datalib config, list` shows the package version (Stata; #219).** The
+  `package` row now gives the package version and where it came from: for an
+  installed copy, the last `datalib.pkg` entry in the `stata.trk` of the ado
+  folder it was installed into, PLUS or one chosen with `net set ado` (what
+  `ado describe datalib` shows), flagging several entries because
+  `ado uninstall datalib` then refuses; for a checkout, `VERSION`. The file
+  is read so that no other package's line in it can stop the report. The
+  `datalib.ado` stamp, which is what `which datalib` prints, has a row of its
+  own. `r(version)` is now the package version; the stamp moved to the new
+  `r(ado_stamp)`, with `r(pkg_origin)`, `r(pkg_from)` and `r(n_pkg_entries)`.
+- **A library on the network is checked by asking its file server, in Stata,
+  R and Python (#230).** Before a library root is read, datalib finds the
+  server behind it and tries to open a connection to its file-sharing port
+  (445, or 2049 for NFS), limited to 2 seconds:
+  - the server is found with `net use` for a Windows drive letter, in the path
+    for `//server/share`, and in the mount table on macOS and Linux;
+  - one that does not answer is skipped at once, with `<root> was not read:
+    its server <server> did not answer on port 445 within 2 s.`, the same
+    sentence in all three;
+  - one that answers is read, even when Windows lists the drive as
+    `Disconnected`.
+
+  Stata used to go by Windows' list of mapped drives, and R and Python had no
+  check at all. That list is wrong both ways. On 17 Dec 2026 it listed L: as
+  `OK` while the NAS behind it answered nothing, so each library on L: waited
+  out the operating system's timeout and a reinstall took 31 minutes; and it
+  listed Z: as `Disconnected` while Azure Files answered in 0.16 s.
+  - **Where it runs:** Stata's `_dl_islib`, so `datalib root, find`,
+    `datalib`, `datalib config, list` (which shows such a library as
+    `NO ANSWER`), `datalib list` and `datalib browse`; R's `dl_require_root()`;
+    Python's `_library_root()`.
+  - **Cost:** an answer is reused for 10 seconds. The local disk and unmapped
+    letters are never asked. Without Stata's Python, or with the limit set to
+    0, Stata goes by Windows' list as before.
+  - **The limit:** `global datalib_probe_timeout`, R's
+    `options(datalib.probe_timeout =)`, or the environment variable
+    `DATALIB_PROBE_TIMEOUT` for all three. It is whole seconds (R's sockets
+    take nothing finer), with a fraction rounded up.
+  - **One file, two languages:** Stata and Python run the same file,
+    `python/datalib/_reach.py`, shipped to Stata as
+    `stata/src/_/__dtlb_reach.py` and checked byte for byte; R's `reach.R`
+    follows the same rules. The package now ships 94 files.
+
+### Fixed
+
+- **The IPUMS registry entry describes API v2 (#223).** `harmonizations.yaml`
+  gave the IPUMS endpoint as `https://api.ipums.org/extracts/v1`, and the
+  comments in the unshipped `_dtlb_ipums_extract` skeleton sent the key as
+  `Authorization: Bearer <key>`. The shipped transport `__dtlb_ipums_api_read`
+  uses API v2 with the raw key, as IPUMS documents. The entry now gives the
+  API's base, `https://api.ipums.org` (the transport's default), with a new
+  `api_version: 2` field, and its notes give the v2 paths and contract. The
+  registry's schema comment defines `api_endpoint` as the base and
+  `api_version`, and says that `auth: api_key` means the raw key, unlike
+  `auth: bearer`. The skeleton's comments now match. No code reads these
+  fields yet, so nothing changes when datalib runs.
+- **A drive read as disconnected no longer stays skipped for the whole Stata
+  session** (#226). datalib asks Windows whether a mapped drive is connected
+  before touching it, so that a dead share costs 0.1 s rather than minutes.
+  It kept that answer for the session, so a drive that came back stayed
+  skipped. `net use` said OK and the folder listed in under a second, but
+  `datalib` still refused the library until `datalib config, retryvolumes` or
+  a restart. Now an answer that would skip the drive is asked again on every
+  call, and no longer marks the drive dead. The refusal message says the
+  reading was just taken, and no longer sends you to `retryvolumes`. For an
+  idle share that Windows itself still calls disconnected, it says to open
+  the drive once. `datalib config, list` shows such a library as
+  `DISCONNECTED L:` rather than "not found".
+- **The catalogue records which datalib release scanned it** (Stata; #226).
+  The `datalib:` field of `catalog.yml`, `index.yml` and the per-user
+  sidecars, and the `datalib` column of each `scans.csv`, carried the version
+  stamp of one internal file, `_dtlb_catalog.ado`. File stamps move with each
+  change to that file, so a library scanned with 2.2.1 installed recorded
+  `2.2.6`. These fields now record the package version, read the way
+  `datalib config, list` reads it (#219): from `stata.trk` for an install,
+  from `VERSION` for a checkout, `unknown` when neither says. The reader moved
+  out of `datalib_config.ado` into a new helper, `__dtlb_pkgversion`, which
+  both call. Rows written before 2.3.0 keep the stamp they recorded. The
+  help now also says that `catalog.csv`'s `library` column is the library's
+  folder name, while the sidecar's `library: name:` is the name the scanning
+  user's configuration gives it.
+- **"No vintages found" no longer sticks for the session** (Stata; #231).
+  `datalib list` kept the catalogue it last read for the rest of the session,
+  and a result with no rows was kept like any other. Once one call found
+  nothing, every later call reused the empty answer: on 15 Dec one session
+  said "No vintages found under L:/datalib" while a fresh one loaded 1,080
+  vintages from the saved catalogue. An empty answer is no longer kept. And
+  the frame now records which library it holds, because other commands
+  (`datalib catalog`, the search below) fill the same frame: `datalib list`
+  could show another library's catalogue as this one's. The message for an
+  empty library now offers `datalib list, rescan`, and that link, like the
+  one under the table, names the library it was shown for.
+- **A scan that finds no vintages is not saved over a catalogue that lists
+  some** (Stata; #231). A network share that reads as empty while it
+  reconnects, or a folder moved out for a moment, looks exactly like an
+  empty library, and saving that scan emptied the shared catalogue that
+  every reader of the library uses, and the user's own copy, until someone
+  scanned again. Both copies are now left as they were, a warning names
+  them, and `r(save_refused)` and `r(kept_n)` say so. A library that really
+  is empty, with nothing saved for it, is saved as before.
+- **`datalib` with part of a specification reads the saved catalogue**
+  (Stata; #231). `datalib, year(2015)` and the like walked the whole library
+  on every call, and each walk rewrote the shared catalogue: on a
+  1,080-vintage network library, about five minutes a call. It now answers
+  from the saved catalogue, as `datalib list` does, says how old that is,
+  and walks the library only when no catalogue is saved.
+- **`datalib list, survey` with filters that match nothing** said "Nothing
+  matches" instead of stopping with r(111) (Stata; #231). The other three
+  views already did.
+- **Saving the catalogue: a warning for each copy that fails, an error only
+  when neither is saved** (Stata; #235). A scan saves the shared copy beside
+  the library and the user's own copy. A copy that can't be written is now a
+  warning naming that copy and its file, whichever copy it is; the shared
+  copy's failure used to be a note. The command goes on, since the other
+  copy is in place. The catalogue is kept in frame `dtlb_catalog_unsaved`,
+  with the line that exports it, only when no copy was saved, and the
+  command then stops with r(603). Before, it finished with rc 0, so a
+  do-file carried on as if the scan had been saved. A copy not written on
+  purpose (a folder that is not a library, a marker left as a file, the
+  refused empty scan above) is not a failure. Callers that run the scan
+  under `capture` pass the new `deferfail` option, which returns
+  `r(save_failed)` instead of the error, so `datalib list` no longer reads
+  the whole library a second time to show it.
+- **`datalib list` says "just scanned" only on the call that scanned**
+  (Stata; #237). After one scan, by `datalib list` or `datalib browse`,
+  every later listing in the session printed `Inventory: just scanned`,
+  even when it reused the catalogue held in memory. The label never aged:
+  a session left open for days still said "just scanned", and the rescan
+  link was never shown. Later calls now give the catalogue's age, as they
+  already did for a catalogue loaded from disk: `scanned today`, `1 day
+  old`, and so on, each with the rescan link.
+- **Every Load link `datalib study` offers opens its data** (Stata; #241).
+  With no modules declared, `study` made a module of every `.dta` in
+  `Data/Stata`, removing the `<idno>_` stem wherever it occurred and keeping
+  a name without it whole. But `datalib, module(m)` opens `<idno>_<m>.dta`
+  only. So the Load links of a master filed with its producer's file names
+  (`producer_file.dta`, `AFHR70FL.DTA`), and of a vintage deposited as one
+  `<idno>.dta` (#201), stopped with r(601). Now the modules are the files
+  whose names start with `<idno>_`, as the loader reads them. Every other
+  `.dta` is listed under `Other data files`, and its link opens it by name
+  with `filename()` and `data`. `<idno>.dta` with no module file beside it is
+  the vintage's data, and its link is the call with no `module()`.
+  `r(modules)` holds the modules only; the new `r(other_files)` and
+  `r(n_other_files)` give the rest. The loader is unchanged.
+- **`Doc` and `Programs` are listed with their sub-folders** (Stata, R,
+  Python; #242). The folder convention files documents in
+  `Doc/Questionnaires`, `Doc/Reports` and `Doc/Technical`, and
+  `datalib create` makes those three folders. But every listing of the two
+  sections read the top level only. So in a vintage laid out the standard
+  way, `datalib study` reported `Doc 0 file(s)` and `r(n_doc)` 0, `datalib, doc`
+  said Doc held no files, `datalib files, section(doc)` listed none, and
+  `datalib vintages` offered no `[doc]` link, however many documents there
+  were. Now `datalib files` (Stata), `datalib_files()` (R) and `files()`
+  (Python), for `doc` and `programs`, list the files of the sub-folders too,
+  as paths relative to the section (`Reports/report.pdf`). Each folder's own
+  files come first, in the order they had before, then each sub-folder in
+  turn. `pattern()` is matched on the file's own name, so `*.pdf` finds the
+  PDFs at any depth. So do `datalib, doc` and `datalib, programs`, the older
+  `_foldernav` DOC and PROGRAMS views, `study`'s counts and `vintages`'
+  links. Provenance sidecars are still not listed or counted. Folders named
+  with a leading `.` are not walked. A link to a folder (a symbolic link, or
+  a junction on Windows) is walked like the folder, in all three languages,
+  since Stata cannot tell the two apart. The walk stops 20 levels down. A
+  flat folder lists exactly as before, and the data sections stay flat.
+  Stata's walk is a new helper, `_dl_lstree`; the package now ships 91
+  files.
+- **A load that finds nothing to open says what the vintage holds** (Stata,
+  R, Python; #245). A vintage's `Data/Stata` can hold files the loader does
+  not open by module, such as a master filed under its producer's names
+  (`AFHR70FL.DTA`). When a load found nothing, the error named what it had
+  looked for but not what was there, worded differently in each language,
+  and never mentioned `filename()`, the call that opens such a file. Now,
+  with no module asked for, or with a module whose `<idno>_<module>.dta` is
+  missing, the three say the same thing: what was looked for, then the
+  `.dta` files the folder holds (sorted, ten named, then "and N more"), and,
+  when one of them is neither `<idno>.dta` nor `<idno>_<module>.dta`, the
+  call that opens it: `filename(AFHR70FL.DTA) data` in Stata,
+  `filename = "AFHR70FL.DTA"` in R, `filename="AFHR70FL.DTA"` in Python. A
+  folder with none says "It holds no .dta files." The error is still 601 and
+  its class unchanged. The same applies to an HLT or IPUMS adaptation, where
+  Stata now gives the registry's line first, as R and Python already did,
+  instead of "holds neither". In Stata, every module asked for is checked
+  before any is read, so a missing second module no longer leaves the first
+  in memory in place of the caller's data. The helper is `_dl_dtalist`; the
+  package now ships 92 files.
+
+### Documentation
+
+- **`help datalib` no longer copies its helpers' internals.** Its Subroutines
+  and Return Macros sections had drifted from the code: one helper was said to
+  prompt for a new collection, another to serve commands that do not call it,
+  and the return lists missed most of what the helpers return. One Internals
+  table now links to each helper's own help page, and Saved Results says what
+  `datalib` passes on. `_dtlb_adaptcheck` and `_dtlb_svycheck` list the results
+  they actually return.
+- **The per-user catalogue copy is named where it lives**, in `help datalib list`
+  and the internal `__dtlb_userhome` page: `~/.datalib/catalog_cache` since
+  2.2.0, not `~/.config/datalib_cache`.
+- **The examples in `help datalib list` show what their captions say.** Three
+  captions promised vintages while their commands drew the survey view, which
+  gives one row per survey, and a fourth promised the adaptations of one
+  survey while listing MICS surveys of every country. "Every vintage" and the
+  two MICS examples now use the `vintages` view, "One country's vintages"
+  reads "One country's surveys", and `datalib list, survey` keeps an example
+  of its own, captioned with what it shows.
+
+### Tests
+
+- **A test suite run on its own no longer writes into your own catalogue
+  cache (#229).** `qa/run_tests.do` points the per-user catalogue copies, and
+  the configuration file the tests read, at the run's scratch folder. A suite
+  run on its own did that only if it included `qa/_qa_scratch.do` itself, and
+  13 of the 16 did not. `do qa/test_config_seam.do` left copies of the test
+  fixture in `~/.datalib/catalog_cache`, and `datalib config, list` then
+  showed it as a library. Every suite now includes `qa/_qa_scratch.do` before
+  its first datalib command. At its end it includes the new
+  `qa/_qa_scratch_end.do`, which, for a suite that made the scratch folder
+  itself, restores your `$datalib_catalog_cache` and clears the other
+  settings. It removes the folder when the suite passed and keeps it when one
+  failed. Under `run_tests.do` it does nothing: the runner cleans up once,
+  after the last suite. `verify_install.do` keeps its own cleanup. A new
+  check, `python/tests/test_qa_scratch.py`, fails when a suite that
+  `run_tests.do` runs lacks either include.
+
+### Not in the package
+
+- **Each MICS DDI sidecar records its codebook's own file time (#238).**
+  `pipelines/mics/py/mics_ddi.py` filled a sidecar's `mtime` with the time
+  the codebook was downloaded from the NADA catalogue, not the time of the
+  file placed in the library. The library's integrity check compares that
+  field with the file's modification time, to the second, so from the day
+  after the 10 Dec 2026 deposit it reported all 350 codebooks as `changed`,
+  although their bytes matched. The sidecar now takes `mtime` from the placed
+  file, in the form the check writes, both for a new deposit and when a run
+  adds a missing sidecar. The download time stays in `source.origin`. The
+  sidecar is also written with LF line endings, like the library's other
+  sidecars; on Windows it was written with CRLF.
+  `python/tests/test_mics_ddi.py` checks both. The 350 sidecars of the
+  10 Dec deposit were corrected in the library on 16 Dec 2026.
+
 ## v2.2.1 — 2026-12-14
 
 A fix to 2.2.0: on a machine that has never used `~/.datalib`, your own copy of the catalogue and of the index is now saved.

@@ -8,7 +8,13 @@
 #' The first non-empty candidate wins and is returned as given. It is never
 #' probed for existence and never overridden by a later stage: a configured
 #' archive that is momentarily unreachable fails at the file operation instead
-#' of resolving to some other library.
+#' of resolving to some other library. That operation asks the file server
+#' behind the root first (`dl_require_root()`, R/R/reach.R; #230): a server that
+#' does not answer fails in seconds with "<root> was not read: its server
+#' <server> did not answer on port 445 within 2 s." instead of after the
+#' operating system's own timeout. `DATALIB_PROBE_TIMEOUT` (or
+#' `options(datalib.probe_timeout =)`) sets the limit in whole seconds; 0 turns
+#' the check off.
 #'
 #' The two configuration files are read block-by-block, never merged. The root
 #' comes from the FIRST file whose block for this user carries a non-empty

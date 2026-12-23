@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 1.16.3}
+{help datalib}{right:Version 2.3.0}
 {cmd:help _foldernav}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-12-11}
 {hline}
@@ -65,7 +65,7 @@ nothing.{p_end}
 
 {pstd}DATA, DOC and PROGRAMS are handled specially: they list the contents of the
 corresponding subfolder of a vintage ({cmd:Data/Stata}'s {cmd:.dta} files, {cmd:Doc},
-{cmd:Programs}) as {helpb datalib_api##files:datalib files} lists a section: the count,
+{cmd:Programs}; the last two with the files of their sub-folders, since 2.3.0) as {helpb datalib_api##files:datalib files} lists a section: the count,
 then each file as a link that opens it. A {cmd:.dta} is described on click
 ({cmd:describe using}), not loaded; text opens in the Viewer; a PDF and the rest go to
 the operating system. Provenance sidecars ({it:file}{cmd:.provenance.json}) are not

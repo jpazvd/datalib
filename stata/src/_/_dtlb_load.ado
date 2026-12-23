@@ -2,7 +2,9 @@
 * _dtlb_load: Data Loading and Processing Utility (formerly _dlw)
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version: 2.2.1       Date: 2026-12-14  a vintage deposited without a module loads (#201)
+*! Version: 2.3.0       Date: 2026-12-17  a load that finds nothing to open lists the .dta files there (#245)
+* Version: 2.3.0       Date: 2026-12-17  doc and programs list the files of their sub-folders too (#242)
+* Version: 2.2.1       Date: 2026-12-14  a vintage deposited without a module loads (#201)
 * Version: 2.2.0       Date: 2026-12-13  the _dlw alias is removed
 * Version: 2.1.0       Date: 2026-12-12
 * Description: 
@@ -789,12 +791,17 @@ program define _dtlb_load, rclass
             * module asked for and no <stem>_<module>.dta beside it, <stem>.dta
             * IS the vintage's data, as in load.py and load_engine.R; and a
             * vintage with neither is an error, never an empty success.
+            *
+            * #245: the error is raised further down, once the registry has
+            * had its say, as in load_engine.R and load.py. An HLT or IPUMS
+            * adaptation holding no module file was told "holds neither" here
+            * and, in R and Python, which of the registry's modules it lacks.
+            local _single 0
             if (`"`_usermod'"'=="") & (`"`_ondisk'"'=="") {
                 capture confirm file "`vdir'/Data/Stata/`file'.dta"
-                if (_rc) {
-                    noisily di as err `"{p}No data for `file' available: `vdir'/Data/Stata holds neither `file'.dta nor any `file'_<module>.dta.{p_end}"'
-                    exit 601
-                }
+                local _single = (_rc==0)
+            }
+            if (`_single') {
                 * -clear- unconditionally, as the module path does
                 * (_dtlb_mergeplan): see the nomerge note below.
                 use "`vdir'/Data/Stata/`file'.dta", clear
@@ -840,6 +847,7 @@ program define _dtlb_load, rclass
                     local _nhave : word count `_have'
                     if (`_nhave'==0) {
                         noisily di as err `"{p}No module the `clct' registry loads by default ({bf:`_regmods'}) is in this vintage: no `file'_<module>.dta for any of them in `vdir'/Data/Stata.{p_end}"'
+                        noisily _dl_dtalist, dir("`vdir'/Data/Stata") stem("`file'")
                         exit 601
                     }
                     if ("`_miss'"!="") {
@@ -857,6 +865,17 @@ program define _dtlb_load, rclass
             }
 
             if (`"`wantmod'"'=="") local wantmod `"`_ondisk'"'
+
+            * NOTHING TO OPEN (#201, #245): no module() asked for, no
+            * <stem>.dta and no <stem>_<module>.dta. The message names what
+            * was looked for, then what the folder does hold and, for a file
+            * no module() opens, the filename() call that does. Same words in
+            * load_engine.R and load.py (_dl_dtalist).
+            if (`"`wantmod'"'=="") {
+                noisily di as err `"{p}No data for `file' available: `vdir'/Data/Stata holds neither `file'.dta nor any `file'_<module>.dta.{p_end}"'
+                noisily _dl_dtalist, dir("`vdir'/Data/Stata") stem("`file'")
+                exit 601
+            }
 
             * Use the planner only when EVERY requested module declares a
             * structure. A half-declared vintage falls through to the legacy
@@ -1346,7 +1365,22 @@ program define _dtlb_load, rclass
             * =============== end self-describing module path ===============
 
             di "`year'"
-            
+
+            * A MODULE ASKED FOR THAT IS NOT THERE (#245). -use- stopped with
+            * Stata's own "file ... not found", which names what was looked
+            * for and not what the folder holds. Every module is checked
+            * before any is read, so a missing second module no longer
+            * replaces the data in memory with the first. Same words in
+            * load_engine.R and load.py (_dl_dtalist).
+            foreach type in `module' {
+                capture confirm file "`vdir'/Data/Stata/`file'_`type'.dta"
+                if (_rc) {
+                    noisily di as err `"{p}File `file'_`type'.dta not found under `vdir'/Data/Stata.{p_end}"'
+                    noisily _dl_dtalist, dir("`vdir'/Data/Stata") stem("`file'")
+                    exit 601
+                }
+            }
+
             local i = 0
             foreach type in `module' {
 
@@ -1547,28 +1581,25 @@ program define _dtlb_load_section, rclass
     * -confirm file "dir/."- is not a directory test in Stata and answered no
     * for a folder that exists. direxists() through mata is the idiom this
     * package already uses (datalib_countries.ado:27).
+    *
+    * THE SUB-FOLDERS TOO (#242). Doc and Programs are trees: -datalib create-
+    * makes Doc/Questionnaires, Doc/Reports and Doc/Technical, and this
+    * listing read the top level only, so a vintage laid out that way said
+    * "Doc is present but holds no files". _dl_lstree walks the folder, gives
+    * each file as a path relative to it (Reports/x.pdf), names as stored
+    * (#159), and keeps the provenance sidecars apart. Sidecars are machinery,
+    * not documents: listed, each would show as a clickable "document" and
+    * double the count below. That helper now does what four copies of the
+    * same sidecar filter did here, in _foldernav (DOC, PROGRAMS),
+    * datalib_study and datalib_files.
     mata: st_local("_direxists", strofreal(direxists(st_local("dir"))))
     local list ""
-    * -respectcase-: the names as stored, not lowercased by Windows (#159).
-    * Safe with "*", which matches everything in any case.
-    if ("`_direxists'"=="1") local list : dir "`dir'" files "*", respectcase
-
-    * PROVENANCE SIDECARS ARE MACHINERY, NOT DOCUMENTS. The library keeps a
-    * <file>.provenance.json beside every file; listed, each one would show as
-    * a clickable "document" and double the count below. Dropped by suffix,
-    * case-insensitively, from the listing itself -- not by a second
-    * `: dir ... "*.provenance.json"', which costs another round trip to the
-    * share and matches case-sensitively off Windows. Names with spaces come
-    * back quoted from `: dir'; the compound quotes keep each one whole, and
-    * -list -- matches them as single tokens (verified with "a b.pdf").
-    * The same four lines guard _foldernav (DOC, PROGRAMS), datalib_study and
-    * datalib_files: a shared helper would need its own .ado, and datalib.pkg
-    * is at net install's 100-file ceiling.
     local _pj ""
-    foreach _f of local list {
-        if (strlower(substr(`"`_f'"', -16, .))==".provenance.json") local _pj `"`_pj' "`_f'""'
+    if ("`_direxists'"=="1") {
+        _dl_lstree `"`dir'"'
+        local list `"`r(files)'"'
+        local _pj `"`r(sidecars)'"'
     }
-    local list : list list - _pj
 
     if ("`_direxists'"!="1") {
         di as text "  No " as result "`section'" as text " folder in this vintage."

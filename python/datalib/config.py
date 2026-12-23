@@ -11,6 +11,13 @@ unreachable -- a VPN down, a drive unmapped, a typo in the config -- comes back
 as the operator's own path and fails at the file operation, rather than
 silently resolving to a different library whose numbers will not reconcile.
 
+That first file operation asks the file server behind the root before it
+touches the root (catalog._library_root, _reach.py; #230): a server that does
+not answer fails in seconds -- "<root> was not read: its server <server> did
+not answer on port 445 within 2 s." -- rather than after the operating
+system's own timeout. DATALIB_PROBE_TIMEOUT sets the limit in whole seconds;
+0 turns the check off.
+
 The two configuration files are read block-by-block, never merged: the root
 comes from the FIRST file whose block for this user carries a non-empty
 ``datalib`` key.

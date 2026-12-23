@@ -2,7 +2,9 @@
 * datalib_root: library-root resolver
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.2.1 14Dec2026  _dl_demo looks in <repo>/examples/demo_library, as its help says; no demo ships
+*! v2.3.0 17Dec2026  a root whose server did not answer says so, from _dl_islib's own answer for it (#230)
+* v2.3.0 15Dec2026  a drive read as disconnected: the message says the reading is fresh and no longer sends you to retryvolumes; reconnecting gets its own line (#226)
+* v2.2.1 14Dec2026  _dl_demo looks in <repo>/examples/demo_library, as its help says; no demo ships
 * v2.2.0 13Dec2026  fold: _dl_demo and _dl_require_stage are subprograms here
 *! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.12.0  2026-09-07
@@ -180,6 +182,9 @@ program define datalib_root, rclass
         local descended 0
         local badcand   ""
         local badexists 0
+        local badprobe  ""
+        local badvst    ""
+        local badsay    ""
         if ("`find'"!="") {
             forvalues i = 1/5 {
                 if (`"`c`i''"'=="") continue
@@ -205,6 +210,13 @@ program define datalib_root, rclass
                 * candidate. The root the operator named is never silently replaced.
                 local badcand   `"`cand'"'
                 local badexists = r(exists)
+                * What _dl_islib found for THIS root, read now rather than from
+                * the session's cache of Windows' answers (#230): a server that
+                * answered overrides that cache, so the cache can say
+                * "disconnected" about a drive that was read.
+                local badprobe  "`r(probe)'"
+                local badvst    "`r(volstate)'"
+                if ("`badprobe'"=="unreachable") local badsay `"`badcand' was not read: its server `r(server)' did not answer on port `r(port)' within `r(timeout)' s."'
                 continue, break
             }
 
@@ -221,23 +233,39 @@ program define datalib_root, rclass
                 * once per candidate.
                 local badvol = ""
                 if (regexm(`"`badcand'"', "^([A-Za-z]):")) local badvol = upper(regexs(1))
-                if ("`badvol'"!="" & "${dtlb_volstate_`badvol'}"=="disconnected") {
-                    * NAME THE WAY OUT, and make it clickable. The first
-                    * version stated the diagnosis and stopped there, which
-                    * left a reader whose drive was fine with nothing to do:
-                    * "disconnected" is what Windows reports for an IDLE share
-                    * as much as for a dead one -- an Azure Files mapping drops
-                    * out of the local table after a while and reconnects the
-                    * moment anything touches it. The state is read from that
-                    * local table, so a drive that would work right now still
-                    * reads as disconnected until the record is dropped.
+                * A server that did not answer (#230): the same sentence as
+                * _dl_islib's note and the R and Python legs' error.
+                if ("`badprobe'"=="unreachable") {
+                    noi di as err `"{p}`badsay'{p_end}"'
+                    noi di as err `"{p}datalib asks the server afresh on every call, so run this again once it is back. Otherwise point datalib somewhere else: {bf:datalib, library(}{it:path}{bf:)}.{p_end}"'
+                    exit 198
+                }
+                local _bst ""
+                if ("`badvol'"!="" & "`badprobe'"!="reachable") local _bst "`badvst'"
+                if (inlist("`_bst'", "disconnected", "reconnecting")) {
+                    * NAME THE WAY OUT. "disconnected" is what Windows reports
+                    * for an IDLE share as much as for a dead one -- an Azure
+                    * Files mapping drops out of the local table after a while
+                    * and reconnects the moment anything touches it.
                     *
-                    * That is exactly what retryvolumes is for, and it was
-                    * already here and unmentioned. Reported from a live
-                    * machine where Z: answered "mapped but disconnected"
-                    * while -net use- said OK.
-                    noi di as err `"{p}Drive {bf:`badvol':} is mapped but {bf:disconnected}, so it was never read. The operating system reported that from local state, without contacting the share.{p_end}"'
-                    noi di as err `"{p}If the drive is in fact reachable -- an idle network share reads as disconnected until something touches it -- forget that record and try again: {stata "datalib config, retryvolumes":{bf:datalib config, retryvolumes}}.{p_end}"'
+                    * Until 2.3.0 the way out named here was -datalib config,
+                    * retryvolumes-, because the answer was kept for the whole
+                    * session: a drive that had come back stayed skipped until
+                    * the record was dropped. Reported twice from live
+                    * machines -- Z:, then L: on 15 Dec 2026 -- with -net use-
+                    * saying OK while this message said disconnected (#226).
+                    * _dl_islib now asks Windows again on every call while a
+                    * drive reads this way, so the reading below was taken
+                    * just now and there is nothing to clear. What remains is
+                    * the idle share Windows itself still calls disconnected:
+                    * touching it once is what brings it back.
+                    noi di as err `"{p}Drive {bf:`badvol':} is mapped but {bf:`_bst'}, so it was never read. The operating system reported that just now, from local state, without contacting the share.{p_end}"'
+                    if ("`_bst'"=="reconnecting") {
+                        noi di as err `"{p}Windows is reconnecting it: run this again in a moment.{p_end}"'
+                    }
+                    else {
+                        noi di as err `"{p}If the drive is in fact reachable -- Windows lists an idle network share as disconnected until something touches it -- open it once (in File Explorer, say) and run this again. datalib asks Windows afresh on every call, so there is nothing to reset.{p_end}"'
+                    }
                     noi di as err `"{p}Otherwise connect the drive, or point datalib somewhere else: {bf:datalib, library(}{it:path}{bf:)}.{p_end}"'
                     exit 198
                 }

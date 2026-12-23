@@ -390,6 +390,10 @@ else display as result "PASS: datalib check = _dtlb_check (rc `rc_a', every r():
 *===============================================================================
 * DONE
 *===============================================================================
+* Undo qa/_qa_scratch.do if this suite made the folder, run on its own (#229).
+local qa_failed = (`nfail' > 0)
+include "`repo'/qa/_qa_scratch_end.do"
+
 display _newline as text _dup(80) "="
 if (`nfail' > 0) {
     display as error "`nfail' CHECK(S) FAILED"

@@ -4,3 +4,7 @@ f02,ZWE,2019,MICS,,HLT,data,*_ADULT.DTA,ZWE_2019_MICS_v02_M_v01_A_HLT_adult.dta
 f03,ZWE,2019,MICS,master,,data,zwe_2019_mics_v02_m_*,ZWE_2019_MICS_v02_M_household.dta
 f04,ZWE,2019,MICS,,HLT,data,*.json,
 f05,ZWE,2019,MICS,,IPUMS,data,*_?m.dta,ZWE_2019_MICS_v02_M_v01_A_IPUMS_wm.dta
+f06,BRA,2015,PNAD,master,,doc,*.txt,Reports/report.txt
+f07,BRA,2015,PNAD,master,,programs,*.do,clean/make.do
+f08,BRA,2015,PNAD,master,,doc,REPORT*,Reports/report.txt
+f09,BRA,2015,PNAD,master,,doc,Reports*,

@@ -21,7 +21,17 @@
 * WHO MAKES IT. run_tests.do includes this once, so every suite of one gate
 * shares one folder, and removes it at the end. A suite run on its own makes
 * its own. -include-, not -do-, so the caller gets the local.
+*
+* EVERY SUITE INCLUDES IT, AND qa/_qa_scratch_end.do AT ITS END (#229). Only
+* 3 of 16 suites did, so the other 13, run on their own, wrote their
+* per-user catalogue copies into the operator's real ~/.datalib/catalog_cache,
+* where -datalib config, list- then showed the test fixture as a library.
+* python/tests/test_qa_scratch.py now checks every suite in run_tests.do.
 *-------------------------------------------------------------------------------
+* WHO OWNS IT. 1 when this include makes the folder -- the suite runs on its
+* own, and qa/_qa_scratch_end.do undoes everything below at its end -- and 0
+* when run_tests.do made it, which cleans up once, after the last suite.
+local _qa_owned = (`"${DTLB_QA_TMP}"'=="")
 if (`"${DTLB_QA_TMP}"'=="") {
     tempfile _qa_t
     local _qa_n = subinstr(`"`_qa_t'"', "\", "/", .)

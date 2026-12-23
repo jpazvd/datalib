@@ -1,8 +1,8 @@
 {smcl}
 {hline}
-{cmd:help datalib}{right:Version 2.2.3}
+{cmd:help datalib}{right:Version 2.3.0}
 {right:Author: Joao Pedro Azevedo}
-{right:Date: 2026-12-14}
+{right:Date: 2026-12-15}
 {hline}
 
 {title:Title}
@@ -180,6 +180,13 @@ load, since an incomplete specification has nothing to load: {cmd:datalib,}
 {pstd}The search reads a frame and never the data in memory. Asking what is
 available does not cost you your dataset.{p_end}
 
+{pstd}It answers from the catalogue a previous scan saved, as
+{helpb datalib_list:datalib list} does, and says how old that catalogue is;
+{cmd:datalib list, rescan} reads the library again. The library is walked only
+when no catalogue is saved for it (since 2.3.0; before, every search walked
+it, and rewrote the shared catalogue, which on a large network library takes
+minutes).{p_end}
+
 {pstd}{opt nav} asks for interactive navigation instead, which is what a
 scoped call did before this became a search:{p_end}
 
@@ -240,15 +247,8 @@ returning a table whose every row loads on click.{p_end}
 {pstd}Interactive folder navigation is still available and is now asked for by
 name: {cmd:datalib, nav} from the top, or {cmd:datalib, nav country(CCC)} scoped
 to one country.{p_end}
-{pstd}The program leverages several subroutines to handle different
-tasks:{p_end}
-{pstd}- {cmd:_foldernav} handles interactive folder navigation.{p_end}
-{pstd}- {cmd:_dtlb_load} loads, processes, and merges survey data modules
-based on
-the selected parameters.{p_end}
-{pstd}- {cmd:_dtlb_mkdir} creates directory structures and manages data
-folders
-based on specified parameters.{p_end}
+{pstd}The work is done by internal programs, each with its own help page; see
+{help datalib##internals:Internals} below.{p_end}
 
 {marker root}{...}
 {title:Library root}
@@ -409,7 +409,10 @@ which loads {cmd:hh} and {cmd:hl} and names its other modules in a note: name
 {help _dtlb_load##join:How modules are joined}.{p_end}
 {synopt:{opt filename(string)}}Specifies the filename of the data to be
 loaded. Useful when targeting specific files within the data
-repository.{p_end}
+repository. With {opt data}, opens a file of the vintage's {cmd:Data/Stata}
+by its name, such as one filed under its producer's name, which no
+{opt module()} opens. A load that finds nothing to open lists the
+{cmd:.dta} files there and names this call.{p_end}
 {synopt:{opt library(string)}}Name the archive for this call. Resolved through
 {helpb datalib_root:datalib root} in {opt find} mode and published to {cmd:${datalib}}, so
 navigation links keep working. Outranks {cmd:${datalib}}, {cmd:DATALIB_ROOT}
@@ -442,10 +445,11 @@ vintage exists.{p_end}
 {synopt:{opt debug}}Enables detailed, noisier output for debugging
 purposes.{p_end}
 {synopt:{opt data}}Loads the data files based on the specified options.{p_end}
-{synopt:{opt doc}}Opens documentation files associated with the selected
-survey.{p_end}
-{synopt:{opt programs}}Opens program files associated with the selected
-survey.{p_end}
+{synopt:{opt doc}}Lists the documentation files of the selected vintage,
+those in the sub-folders of {cmd:Doc} included ({cmd:Reports/report.pdf}),
+each a link that opens it.{p_end}
+{synopt:{opt programs}}As {opt doc}, for the {cmd:Programs} folder and its
+sub-folders.{p_end}
 {synopt:{opt cross(modA modB)}}Pairs two {it:sibling} modules on the key of
 their shared
 parent, deliberately. This is the one combination the default merge refuses
@@ -526,128 +530,29 @@ they nest, so the default merge already joins them without duplicating a row
 and
 {cmd:datalib} says so instead of refusing blankly.{p_end}
 
-{title:Subroutines}
+{marker internals}{...}
+{title:Internals}
 
-{pstd}{cmd:datalib} relies on the following subroutines for its
-operation:{p_end}
+{pstd}{cmd:datalib} is the front end. The work is done by internal programs,
+each with its own help page, and that page is where its saved results are
+listed. They may change without notice: call {cmd:datalib} and its
+subcommands rather than these.{p_end}
 
-{pstd}{cmd:_foldernav}: This utility assists with navigating through the
-folder structure of the data repository. It allows users to interactively
-browse available countries, years, surveys, and other subdirectories.{p_end}
-
-{pstd}{help _dtlb_load}: This program handles the loading, processing, and
-merging of survey data modules. It processes the selected survey data based on
-the options provided by the user, ensuring appropriate sorting, variable
-management, and file handling.{p_end}
-
-{pstd}{help _dtlb_mkdir}: This utility is used to create directory structures
-and manage data folders based on specified parameters such as country, year,
-survey, and more. It ensures the appropriate organization of data files within
-the repository.{p_end}
-
-
-{title:Subroutines used by {cmd:_dtlb_mkdir}}
-
-{pstd}{help _dtlb_ctrycheck}: This subroutine verifies whether the specified
-country exists in the datalib directory. If the country folder is not found,
-it prompts the user to create a new collection or select an existing one,
-depending on the options specified.{p_end}
-
-{pstd}{help _dtlb_svycheck}: This subroutine checks for the availability of
-surveys in the specified directory. It extracts unique survey names based on
-the folder structure and filename patterns. It can filter results based on
-master and adaptation file types and returns flags indicating the presence of
-multiple vintages, master and adaptation files, and the latest survey year
-available.{p_end}
-
-{pstd}{help _dtlb_vcheck}: This subroutine verifies the vintage numbers for
-both master and adaptation files. It checks if the specified vintage numbers
-exist and if the new vintage numbers are eligible for creation. It ensures
-that vintage numbers increase incrementally and correctly reflect the most
-recent versions available.{p_end}
-
-{pstd}{help _dtlb_adaptcheck}: This subroutine checks for the availability of
-adaptation files in the specified directory. It verifies the presence of
-adaptation vintages and ensures that the selected adaptation matches the
-existing files or allows for the creation of a new adaptation version.{p_end}
-
-{title:Return Macros}
-{pstd}{cmd:datalib} and its subroutines return the following macros in
-{cmd:r()}:{p_end}
-
-{pstd}{cmd:_dtlb_load}:{p_end}
-{pstd}{cmd:r(data#)}: Full path to the loaded data files based on the
-specified options (e.g., {cmd:r(data1)}, {cmd:r(data2)}).{p_end}
-{pstd}{cmd:r(doc#)}: Full path to the documentation files associated with the
-selected survey (e.g., {cmd:r(doc1)}, {cmd:r(doc2)}).{p_end}
-{pstd}{cmd:r(programs#)}: Full path to the program files associated with the
-selected survey (e.g., {cmd:r(programs1)}, {cmd:r(programs2)}).{p_end}
-{pstd}{cmd:r(harmonization)}: The harmonization file name if
-applicable.{p_end}
-
-{pstd}{cmd:_dtlb_mkdir}:{p_end}
-{pstd}{cmd:r(path)}: The root path where the country, survey, and year folders
-are created.{p_end}
-{pstd}{cmd:r(root)}: The root folder name for the country, year, and survey
-data.{p_end}
-{pstd}{cmd:r(mast)}: The folder name for the master collection data.{p_end}
-{pstd}{cmd:r(data_M)}: Path to the data files for the master
-collection.{p_end}
-{pstd}{cmd:r(doc_M)}: Path to the documentation files for the master
-collection.{p_end}
-{pstd}{cmd:r(data_M_original)}: Path to the original data files for the master
-collection.{p_end}
-{pstd}{cmd:r(data_M_stata)}: Path to the Stata-formatted data files for the
-master collection.{p_end}
-{pstd}{cmd:r(adapt)}: The folder name for the adaptation collection
-data.{p_end}
-{pstd}{cmd:r(data_A)}: Path to the data files for the adaptation
-collection.{p_end}
-{pstd}{cmd:r(data_A_original)}: Path to the original data files for the
-adaptation collection.{p_end}
-{pstd}{cmd:r(data_A_stata)}: Path to the Stata-formatted data files for the
-adaptation collection.{p_end}
-
-{pstd}{cmd:_dtlb_ctrycheck}:{p_end}
-{pstd}{cmd:r(ctrylist)}: List of countries found in the directory.{p_end}
-{pstd}{cmd:r(ctrynumb)}: Number of countries found.{p_end}
-
-{pstd}{cmd:_dtlb_svycheck}:{p_end}
-{pstd}{cmd:r(svylist)}: List of unique survey names found in the
-directory.{p_end}
-{pstd}{cmd:r(svynumb)}: Number of unique surveys found.{p_end}
-{pstd}{cmd:r(adptlist)}: List of unique adaptation collection names found in
-the directory.{p_end}
-{pstd}{cmd:r(adptnumb)}: Number of unique adaptation collections found.{p_end}
-{pstd}{cmd:r(mastervintages)}: List of master vintages found.{p_end}
-{pstd}{cmd:r(masteradaptvintages)}: List of vintages carrying both a master
-and an adaptation.{p_end}
-{pstd}{cmd:r(masteradaptcheck)}: Flag indicating if master-with-adaptation
-files are found.{p_end}
-{pstd}{cmd:r(adaptationvintages)}: List of adaptation vintages found.{p_end}
-{pstd}{cmd:r(latestyear)}: The latest survey year found.{p_end}
-{pstd}{cmd:r(latestsurvey)}: The latest survey name found.{p_end}
-{pstd}{cmd:r(multiplevintages)}: Flag indicating if multiple vintages are
-found.{p_end}
-{pstd}{cmd:r(mastercheck)}: Flag indicating if master files are found.{p_end}
-{pstd}{cmd:r(adaptationcheck)}: Flag indicating if adaptation files are
-found.{p_end}
-
-{pstd}{cmd:_dtlb_vcheck}:{p_end}
-{pstd}{cmd:r(Mcheck)}: Flag indicating if the master files exist for the
-specified vintage.{p_end}
-{pstd}{cmd:r(Acheck)}: Flag indicating if the adaptation files exist for the
-specified vintage.{p_end}
-{pstd}{cmd:r(Mlatestvintage)}: The latest master vintage number found.{p_end}
-{pstd}{cmd:r(Alatestvintage)}: The latest adaptation vintage number
-found.{p_end}
-{pstd}{cmd:r(Mvintagelist)}: List of master vintages found.{p_end}
-{pstd}{cmd:r(Avintagelist)}: List of adaptation vintages found.{p_end}
-
-{pstd}{cmd:_dtlb_adaptcheck}:{p_end}
-{pstd}{cmd:r(adaptations)}: List of available adaptation collections in the
-directory.{p_end}
-{pstd}{cmd:r(adaptcount)}: Number of adaptation collections found.{p_end}
+{p2colset 9 30 32 2}{...}
+{p2col :{helpb _dtlb_load}}loads a vintage's modules and joins them, and opens
+the files in its Doc and Programs folders ({opt doc}, {opt programs}){p_end}
+{p2col :{helpb _foldernav}}the folder navigator behind {cmd:datalib, nav}{p_end}
+{p2col :{helpb _dtlb_mkdir}}makes the IHSN folder tree for a vintage;
+{helpb ibge} uses it to file what it imports{p_end}
+{p2col :{helpb _dtlb_ctrycheck}}lists the country codes found under a folder;
+folders whose names start with a dot are skipped{p_end}
+{p2col :{helpb _dtlb_svycheck}}lists the surveys, vintages and vintage folders
+found under a country or survey folder{p_end}
+{p2col :{helpb _dtlb_vcheck}}lists a survey's master and adaptation vintages,
+and the latest of each{p_end}
+{p2col :{helpb _dtlb_adaptcheck}}lists the adaptation folders under a survey
+folder{p_end}
+{p2colreset}{...}
 
 {title:Examples}
 
@@ -698,10 +603,15 @@ the multiplication it performed in both directions.{p_end}
 {p 8 12}{stata "datalib , country(XAA) year(2021) survey(XSA) cross(teacher student) clear data" :. datalib , country(XAA) year(2021) survey(XSA) cross(teacher student) clear data}{p_end}
 
 {title:Saved Results}
-{pstd}{cmd:datalib} does not save any specific results in {cmd:r()} by
-default. However, subroutines like {cmd:_dtlb_load} may save results related
-to the loaded and processed data, and {cmd:datalib} relays them
-unchanged.{p_end}
+{pstd}{cmd:datalib} passes on the results of the program that did the work,
+unchanged. After a load these are {helpb _dtlb_load}'s, among them
+{cmd:r(filename}{it:i}{cmd:)} and {cmd:r(data}{it:i}{cmd:)} (the name and path
+of each module loaded), {cmd:r(modules)}, {cmd:r(mergeplan)} and
+{cmd:r(kind)}; with {opt doc} or {opt programs}, {cmd:r(doc}{it:i}{cmd:)} or
+{cmd:r(programs}{it:i}{cmd:)}, the paths of the files opened. See
+{helpb _dtlb_load} for the full list. When it lists, navigates or searches
+instead, {cmd:r(verb)} says which: {cmd:list}, {cmd:navigate} or
+{cmd:search}.{p_end}
 
 {pstd}A {opt cross()} load returns its own set, because the object it builds
 is not the object a merge builds:{p_end}

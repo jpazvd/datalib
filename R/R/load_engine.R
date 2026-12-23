@@ -368,9 +368,10 @@ dl_load_engine <- function(country, year = NULL, survey = NULL, module = NULL,
     have <- regmods[regmods %in% on_disk]
     miss <- setdiff(regmods, have)
     if (!length(have)) {
-      err_not_found(sprintf("No module the %s registry loads by default (%s) is in this vintage: no %s_<module>.dta for any of them in %s.",
-                            clct, paste(regmods, collapse = " "), file,
-                            file.path(vdir, "Data", "Stata")), call = call, stata_rc = 601L)
+      err_not_found(dl_lines(
+        sprintf("No module the %s registry loads by default (%s) is in this vintage: no %s_<module>.dta for any of them in %s.",
+                clct, paste(regmods, collapse = " "), file, file.path(vdir, "Data", "Stata")),
+        dl_dta_listing(file.path(vdir, "Data", "Stata"), file)), call = call, stata_rc = 601L)
     }
     if (length(miss)) {
       say(dl_registry_note(clct, regmods, have, miss))
@@ -385,9 +386,14 @@ dl_load_engine <- function(country, year = NULL, survey = NULL, module = NULL,
 
   # ---- which modules ----
   if (!length(modules)) modules <- on_disk
+  # Nothing to open (#201, #245): what was looked for, then what the folder
+  # does hold -- the words of _dtlb_load.ado and load.py.
   if (!length(modules)) {
-    err_not_found(sprintf("No data for %s available: %s holds no module files.",
-                          file, file.path(vdir, "Data", "Stata")), call = call, stata_rc = 601L)
+    sdir <- file.path(vdir, "Data", "Stata")
+    err_not_found(dl_lines(
+      sprintf("No data for %s available: %s holds neither %s.dta nor any %s_<module>.dta.",
+              file, sdir, file, file),
+      dl_dta_listing(sdir, file)), call = call, stata_rc = 601L)
   }
   modules <- tolower(modules)
   specs <- lapply(modules, function(m) dl_modspec(vdir, m, file))
@@ -405,7 +411,8 @@ dl_load_engine <- function(country, year = NULL, survey = NULL, module = NULL,
   read_mod <- function(m) {
     f <- dl_module_file(vdir, file, m)
     if (!file.exists(f)) {
-      err_not_found(sprintf("File %s not found under %s.", basename(f), dirname(f)),
+      err_not_found(dl_lines(sprintf("File %s not found under %s.", basename(f), dirname(f)),
+                             dl_dta_listing(dirname(f), file)),
                     call = call, stata_rc = 601L)
     }
     dl_read_dta(f, verbose)
@@ -494,6 +501,29 @@ dl_load_engine <- function(country, year = NULL, survey = NULL, module = NULL,
             paste(undecl, collapse = " ")),
     "Without declared keys the only join available is by row order, which this package does not do. Load one module with module = \"NAME\", or declare the structure in the vintage's datalib.yaml."),
     call = call)
+}
+
+# What a vintage's Data/Stata holds, said after a load that found nothing to
+# open (#245): the lines after the one naming what was looked for. One wording
+# in all three legs (_dl_dtalist.ado, load.py _dta_listing); only the call in
+# the hint is R's own. Every file ending in .dta in any case (AFHR70FL.DTA is
+# one), none whose name starts with "."; byte order, as Stata's -: list sort-
+# and Python's sorted(); ten named at most. The hint names the first file that
+# no module opens: neither <stem>.dta nor <stem>_<anything>.dta.
+dl_dta_listing <- function(sdir, stem) {
+  f <- if (dir.exists(sdir)) list.files(sdir) else character()
+  f <- f[file_test("-f", file.path(sdir, f))]
+  f <- sort(f[grepl("[.]dta$", f, ignore.case = TRUE)], method = "radix")
+  n <- length(f)
+  listing <- if (!n) "It holds no .dta files." else
+    sprintf("It holds %d .dta %s: %s%s.", n, if (n == 1L) "file" else "files",
+            paste(utils::head(f, 10L), collapse = ", "),
+            if (n > 10L) sprintf(", and %d more", n - 10L) else "")
+  lf <- tolower(f)
+  lstem <- tolower(stem)
+  odd <- f[lf != paste0(lstem, ".dta") & !startsWith(lf, paste0(lstem, "_"))]
+  c(listing, if (length(odd))
+    sprintf("To open a file not named %s_<module>.dta, give its name: filename = \"%s\"", stem, odd[1]))
 }
 
 # The note printed when module is omitted and the vintage lacks some of the

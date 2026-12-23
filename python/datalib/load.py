@@ -724,6 +724,45 @@ def _module_list(modules) -> list[str] | None:
     return out
 
 
+def _dta_listing(data_stata: Path, stem: str) -> list[str]:
+    """What a vintage's Data/Stata holds, said after a load that found nothing
+    to open (#245): the lines after the one naming what was looked for.
+
+    One wording in all three legs (_dl_dtalist.ado, R/R/load_engine.R
+    dl_dta_listing); only the call in the hint is Python's own. Every file
+    ending in .dta in any case (AFHR70FL.DTA is one), none whose name starts
+    with "."; sorted in code-point order, which is Stata's -: list sort- and
+    R's sort(method = "radix"); ten named at most. The hint names the first
+    file that no module opens: neither <stem>.dta nor <stem>_<anything>.dta.
+    """
+    try:
+        names = [e.name for e in os.scandir(data_stata) if e.is_file()]
+    except (FileNotFoundError, NotADirectoryError):
+        names = []
+    dtas = sorted(n for n in names
+                  if not n.startswith(".") and n.lower().endswith(".dta"))
+    n = len(dtas)
+    if not n:
+        lines = ["It holds no .dta files."]
+    else:
+        more = f", and {n - 10} more" if n > 10 else ""
+        lines = [f"It holds {n} .dta {'file' if n == 1 else 'files'}: "
+                 f"{', '.join(dtas[:10])}{more}."]
+    low = stem.lower()
+    odd = [d for d in dtas
+           if d.lower() != f"{low}.dta" and not d.lower().startswith(f"{low}_")]
+    if odd:
+        lines.append(f"To open a file not named {stem}_<module>.dta, give its "
+                     f'name: filename="{odd[0]}"')
+    return lines
+
+
+def _nothing_to_open(first: str, data_stata: Path, stem: str) -> str:
+    """The message of every load that finds nothing to open (#245): what was
+    looked for, then _dta_listing -- one line each, as R's dl_lines()."""
+    return "\n  ".join([first, *_dta_listing(data_stata, stem)])
+
+
 def _on_disk(data_stata: Path, stem: str) -> list[str]:
     """Module names of <stem>_<module>.dta files, case-insensitively."""
     prefix = stem.lower() + "_"
@@ -795,11 +834,17 @@ def _load(
         "adaptationvintages": " ".join(rv.adaptationvintages),
         "harmonization": rv.stem,
     }
-    def read(module: str, path: Path):
+    def read(module: str, path: Path, named: bool = False):
         if not path.is_file():
-            raise FileNotFoundInLibrary(
-                f"Module file not found: {path.name} (in {path.parent})."
-            )
+            if named:  # filename=: a file named directly, worded as before
+                raise FileNotFoundInLibrary(
+                    f"Module file not found: {path.name} (in {path.parent})."
+                )
+            # A module asked for that is not there (#245): what the folder
+            # holds, in the words of _dtlb_load.ado and load_engine.R.
+            raise FileNotFoundInLibrary(_nothing_to_open(
+                f"File {path.name} not found under {path.parent}.",
+                path.parent, rv.stem))
         df, _meta = read_dta(path, columns=columns,
                              convert_categoricals=convert_categoricals, engine=engine)
         provenance["files"].append(path.name)
@@ -820,7 +865,7 @@ def _load(
                 "filename names a file directly and skips module resolution; "
                 "give filename or modules, not both."
             )
-        df = read(str(filename), rv.data_stata / str(filename))
+        df = read(str(filename), rv.data_stata / str(filename), named=True)
         return finish(df, {"modules": "", "data1": str(rv.data_stata / str(filename))})
 
     wanted = _module_list(modules)
@@ -853,11 +898,11 @@ def _load(
             have = [m for m in regmods if m in on_disk]
             miss = [m for m in regmods if m not in have]
             if not have:
-                raise FileNotFoundInLibrary(
+                raise FileNotFoundInLibrary(_nothing_to_open(
                     f"No module the {registry.name} registry loads by default "
                     f"({' '.join(regmods)}) is in this vintage: no "
-                    f"{rv.stem}_<module>.dta for any of them in {rv.data_stata}."
-                )
+                    f"{rv.stem}_<module>.dta for any of them in {rv.data_stata}.",
+                    rv.data_stata, rv.stem))
             if miss:
                 _say(registry_note(registry.name, regmods, have, miss))
             extra = [m for m in registry.module_names
@@ -866,9 +911,12 @@ def _load(
                 _say(registry_extra_note(registry.name, regmods, extra))
             wanted = have
         if not wanted:
-            raise FileNotFoundInLibrary(
-                f"No module files in {rv.data_stata} (expected {rv.stem}_<module>.dta)."
-            )
+            # Nothing to open (#201, #245), worded as _dtlb_load.ado and
+            # load_engine.R.
+            raise FileNotFoundInLibrary(_nothing_to_open(
+                f"No data for {rv.stem} available: {rv.data_stata} holds neither "
+                f"{rv.stem}.dta nor any {rv.stem}_<module>.dta.",
+                rv.data_stata, rv.stem))
 
     declared = {m: _declared(rv.vintage_dir, rv.stem, m, schema) for m in wanted}
     use_registry = registry is not None and not any(declared.values())
@@ -1026,6 +1074,12 @@ def load(
     or ``{module: DataFrame}`` with ``merge=False``. Every frame carries
     ``ctrycode``/``year`` columns (added only when absent) and its provenance
     in ``df.attrs["datalib"]``.
+
+    ``filename="F.dta"`` reads one file of the vintage's ``Data/Stata`` as it
+    is, by its name: the way to open a file that no module opens, such as one
+    filed under its producer's name. A load that finds nothing to open raises
+    ``FileNotFoundInLibrary`` naming what it looked for, the ``.dta`` files
+    the folder holds and, for such a file, this call (#245).
 
     ``verbose=False`` silences every announcement, note and join report --
     Stata's ``quietly datalib_load`` -- without changing what is returned.

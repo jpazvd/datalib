@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.1.0 17Jul2026}{...}
+{* *! version 2.3.0 15Dec2026}{...}
 {hline}
 help for {hi:__dtlb_userhome}{right:datalib internals}
 {hline}
@@ -18,7 +18,7 @@ help for {hi:__dtlb_userhome}{right:datalib internals}
 {title:Description}
 
 {pstd}
-"Returns datalib's per-user state directory in {cmd:r(datalib_home)}: {cmd:${USERPROFILE}\.datalib} on Windows, {cmd:${HOME}/.datalib} on macOS and Linux. It holds the catalog-registry user override ({cmd:catalogs.yaml}), the registry cache ({cmd:cache/}), the consent audit log ({cmd:audit.log}), the persisted unreachable-volume memo ({cmd:offline_volumes.txt}), and the conventional home of a generated demo library ({cmd:demo/}). It is {bf:not} where configuration lives: {cmd:user_config.yml}, {cmd:datalib_config.yml} and the per-user catalogue mirror {cmd:datalib_cache/} sit under {cmd:~/.config} (or {cmd:${DATALIB_CONFIG_DIR}}) -- see {helpb getuserconfig} and {helpb datalib_config:datalib config}. The command only computes the path; it does not create the directory." The command only computes the path; it does not create the directory.
+Returns datalib's per-user state directory in {cmd:r(datalib_home)}: {cmd:${USERPROFILE}\.datalib} on Windows, {cmd:${HOME}/.datalib} on macOS and Linux. It holds the per-user copies of each library's catalogue and index ({cmd:catalog_cache/}, unless {cmd:$datalib_catalog_cache} or a {cmd:catalog_cache:} line in {cmd:datalib_config.yml} names another folder), the catalog-registry user override ({cmd:catalogs.yaml}), the registry cache ({cmd:cache/}), the consent audit log ({cmd:audit.log}), the persisted unreachable-volume memo ({cmd:offline_volumes.txt}), and the conventional home of a generated demo library ({cmd:demo/}). It is {bf:not} where configuration lives: {cmd:user_config.yml} and {cmd:datalib_config.yml} sit under {cmd:~/.config} (or {cmd:${DATALIB_CONFIG_DIR}}) -- see {helpb getuserconfig} and {helpb datalib_config:datalib config}. The command only computes the path; it does not create the directory.
 
 {pstd}
 The dispatch matches the {it:literal} {cmd:c(os)} strings {cmd:Windows},
