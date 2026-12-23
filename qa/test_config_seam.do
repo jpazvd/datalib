@@ -69,6 +69,10 @@ local repo `"`1'"'
 if (`"`repo'"' == "") local repo `"`c(pwd)'"'
 local repo = subinstr(`"`repo'"', "\", "/", .)
 
+* This run's scratch folder; the per-user catalogue copies go there too, so a
+* suite run on its own writes nothing into the operator's ~/.datalib (#229).
+include "`repo'/qa/_qa_scratch.do"
+
 capture log close _all
 capture mkdir "`repo'/qa/logs"
 log using "`repo'/qa/logs/test_config_seam.log", replace text
@@ -583,17 +587,37 @@ global datalib_checked ""
 
 *===============================================================================
 display _newline as text _dup(80) "="
-display as text "V1-V6 -- the volume guard: which OS states make _dl_islib skip"
+display as text "V1-V10 -- the volume guard: which OS states make _dl_islib skip"
 display as text _dup(80) "="
 
 * This guard is what keeps -datalib- from waiting out the operating system's
 * own timeout on a dead network share (measured: 366.90 seconds for one call).
-* Every case below is hermetic: the volume state is PRE-SET, so guard (1b)
-* never shells out, and no case reaches -direxists- -- which is the point, since
-* a test that probed a real drive letter would be exactly the wait we removed.
+* Every case below is hermetic. What Windows answers is CANNED: $DTLB_NETUSE
+* names a file that __dtlb_volstate reads in place of running -net use- (#226),
+* so no case depends on a real mapping, and none that skips reaches -direxists-
+* -- a test that probed a real drive letter would be exactly the wait we removed.
 *
-* Q: is used because it is conventionally unmapped; nothing here depends on
-* that, as no case gets far enough to touch it.
+* Q: is used because it is conventionally unmapped. The cases that fall
+* through do reach -direxists-, which answers at once on a letter with no
+* mapping.
+*
+* Until #226 these cases PRE-SET the remembered state and never let the guard
+* ask. That could not catch the defect #226 is about: a skipping answer reused
+* for the whole session, while Windows had long since said OK.
+tempfile nu_disc nu_reco nu_ok
+tempname nh
+file open `nh' using "`nu_disc'", write text replace
+file write `nh' "Status       Local     Remote                    Network" _n
+file write `nh' "Disconnected Q:        \\srv\share               Microsoft Windows Network" _n
+file close `nh'
+file open `nh' using "`nu_reco'", write text replace
+file write `nh' "Status       Local     Remote                    Network" _n
+file write `nh' "Reconnecting Q:        \\srv\share               Microsoft Windows Network" _n
+file close `nh'
+file open `nh' using "`nu_ok'", write text replace
+file write `nh' "Status       Local     Remote                    Network" _n
+file write `nh' "OK           Q:        \\srv\share               Microsoft Windows Network" _n
+file close `nh'
 
 reset_env
 
@@ -607,30 +631,49 @@ tempfile memo
 global dtlb_deadmemo_file  = subinstr("`memo'", "\", "/", .)
 global dtlb_deadmemo_loaded 1
 
-* V1 -- disconnected: skip, and remember it for the rest of the session so the
-* remaining candidates on that volume are not probed either.
-global dtlb_volstate_Q "disconnected"
+* THE SERVER CHECK IS OFF FOR V1-V10 (#230). Since 2.3.0 _dl_islib first asks
+* the file server behind a root (__dtlb_reach), and its answer decides; what
+* Windows' table says is read only when the server cannot be asked. V1-V10 are
+* about that table, so they run with the check off (a limit of 0), which is
+* exactly the case they now cover. Left on, they would ask the canned \\srv
+* over the network. V11-V17 test the server check.
+global datalib_probe_timeout 0
+
+* V1 -- disconnected: skip, and do NOT mark the volume dead. Until #226 it was
+* marked dead "for the rest of the session", which is how a drive that came
+* back stayed invisible. The dead flag means a PROBE failed; Windows' answer is
+* not a probe, and it is asked again on the next call instead (V7-V9).
+global DTLB_NETUSE "`nu_disc'"
+global dtlb_volstate_Q ""
 global dtlb_dead_Q     ""
 quietly _dl_islib "Q:/no_such_library"
-chk, cond("`r(skipped_unreachable)'"=="1" & "${dtlb_dead_Q}"=="1") ///
-    msg("V1 a disconnected volume is skipped and marked dead")
+chk, cond("`r(skipped_unreachable)'"=="1" & "${dtlb_volstate_Q}"=="disconnected" & "${dtlb_dead_Q}"=="") ///
+    msg("V1 a volume Windows calls disconnected is skipped, and not marked dead")
 
 * V2 -- reconnecting: the state the guard did not know. Windows reports it
 * while a share is coming back, and a drive in that state still blocks on
 * touch, so it must be dropped on the same terms as a disconnected one.
 * Before the fix __dtlb_volstate answered "unknown" here and the fail-safe
 * path let the probe through.
-global dtlb_volstate_Q "reconnecting"
+global DTLB_NETUSE "`nu_reco'"
+global dtlb_volstate_Q ""
 global dtlb_dead_Q     ""
 quietly _dl_islib "Q:/no_such_library"
-chk, cond("`r(skipped_unreachable)'"=="1" & "${dtlb_dead_Q}"=="1") ///
-    msg("V2 a reconnecting volume is skipped and marked dead, not waited on")
+chk, cond("`r(skipped_unreachable)'"=="1" & "${dtlb_dead_Q}"=="") ///
+    msg("V2 a reconnecting volume is skipped, not waited on, and not marked dead")
 
-global dtlb_volstate_Q "reconnecting"
+global DTLB_NETUSE "`nu_reco'"
+global dtlb_volstate_Q ""
 global dtlb_dead_Q     ""
 quietly _dl_islib "Q:/no_such_library"
 chk, cond("`r(volstate)'"=="reconnecting") ///
     msg("V3 the caller is told WHICH state it was, not just that it skipped")
+
+* V4-V6 keep the remembered state they set: "connected" and "unknown" let the
+* caller through, so they are kept for the session and NOT asked again. The
+* canned answer is set to "disconnected" to prove it: a guard that asked again
+* here would skip, and V4 and V6 would fail.
+global DTLB_NETUSE "`nu_disc'"
 
 * V4 -- the fail-safe, and the one state that is allowed to CANCEL a memo.
 *
@@ -685,12 +728,242 @@ quietly _dl_islib "Q:/no_such_library"
 chk, cond("`r(skipped_dead)'"=="1" & "`r(skipped_unreachable)'"=="") ///
     msg("V6 an unclassifiable volume neither skips nor clears (fail-safe)")
 
+* V7 -- #226 itself. An earlier call in the session read "disconnected"; Windows
+* now says OK. The skipping answer must not be reused: the guard asks again,
+* hears "connected", and lets the root through. Before the fix the remembered
+* word was reused without asking -- the trace showed __dtlb_volstate never
+* called -- and a library on a mounted, healthy L: was refused while -net use-
+* said OK.
+global DTLB_NETUSE "`nu_ok'"
+global dtlb_volstate_Q "disconnected"
+global dtlb_dead_Q     ""
+quietly _dl_islib "Q:/no_such_library"
+chk, cond("`r(skipped_unreachable)'"=="" & "${dtlb_volstate_Q}"=="connected") ///
+    msg("V7 a drive read as disconnected earlier is asked again, and read once Windows says OK")
+
+* V8 -- the state the live session was actually in: both the word AND the dead
+* flag left by the guard as it was before 2.3.0 (a session that loaded the old
+* code, or a probe that failed). Windows now says OK: the word is refreshed,
+* the flag cleared by the existing self-heal, and guard (2) does not skip.
+global DTLB_NETUSE "`nu_ok'"
+global dtlb_volstate_Q "disconnected"
+global dtlb_dead_Q     "1"
+quietly _dl_islib "Q:/no_such_library"
+chk, cond("`r(skipped_unreachable)'"=="" & "`r(skipped_dead)'"=="" & "${dtlb_dead_Q}"=="") ///
+    msg("V8 the remembered word and the dead flag both give way to a fresh OK")
+
+* V9 -- and a drive that is STILL disconnected is skipped on the fresh answer,
+* not on the remembered one: asking again must not turn into probing.
+global DTLB_NETUSE "`nu_disc'"
+global dtlb_volstate_Q "disconnected"
+global dtlb_dead_Q     ""
+quietly _dl_islib "Q:/no_such_library"
+chk, cond("`r(skipped_unreachable)'"=="1" & "`r(volstate)'"=="disconnected") ///
+    msg("V9 a drive still disconnected is skipped again, on what Windows says now")
+
+* V10 -- what the reader is told. The reading is fresh, so the message says so,
+* and it no longer sends the reader to -retryvolumes-: there is no record to
+* forget. Before #226 it named retryvolumes as the way out.
+global DTLB_NETUSE "`nu_disc'"
+global dtlb_volstate_Q ""
+global dtlb_dead_Q     ""
+local v10log "`base'_v10.log"
+* {p} wraps at the line size, which could split a phrase across two log lines
+* and fail the search for a reason that is not the message's.
+local v10ls = c(linesize)
+set linesize 255
+quietly log using "`v10log'", replace text name(v10)
+capture noisily datalib_root, root("Q:/no_such_library") find
+local v10rc = _rc
+quietly log close v10
+set linesize `v10ls'
+local v10fresh 0
+local v10retry 0
+file open `nh' using "`v10log'", read text
+file read `nh' vline
+while (r(eof)==0) {
+    if strpos(`"`macval(vline)'"', "reported that just now") local v10fresh 1
+    if strpos(`"`macval(vline)'"', "retryvolumes")           local v10retry 1
+    file read `nh' vline
+}
+file close `nh'
+chk, cond(`v10rc'==198 & `v10fresh'==1 & `v10retry'==0) ///
+    msg("V10 the refusal says the reading is fresh and does not send the reader to retryvolumes (rc `v10rc')")
+
 * Forgetting all of this is -datalib_config, retryvolumes-, which clears both
 * dtlb_volstate_<L> and dtlb_dead_<L> for A-Z (datalib_config.ado:85-88). It is
 * not exercised here: it erases the operator's real ~/.datalib/offline_volumes.txt,
 * and __dtlb_userhome reads USERPROFILE, which a do-file cannot redirect.
+global DTLB_NETUSE     ""
 global dtlb_volstate_Q ""
 global dtlb_dead_Q     ""
+
+*===============================================================================
+display _newline as text _dup(80) "="
+display as text "V11-V17 -- the server check: the file server's answer decides (#230)"
+display as text _dup(80) "="
+* The same cases as python/tests/test_reach.py and R's test-reach.R. Nothing
+* touches a real share: Windows' table is canned ($DTLB_NETUSE, Q: mapped to
+* \\127.0.0.1\datalib), an answering server is a socket listening on 127.0.0.1,
+* opened through Stata's Python, and a silent one is a port there that nothing
+* listens on ($DTLB_PROBE_PORT). The limit is 1 s: Windows takes about 2 s even
+* to refuse a closed local port.
+global datalib_probe_timeout 1
+local _py 0
+capture python: import socket as _vs, sfi as _vf; _VL = _vs.socket(); _VL.bind(("127.0.0.1", 0)); _VL.listen(8); _VC = _vs.socket(); _VC.bind(("127.0.0.1", 0)); _vf.Macro.setLocal("openport", str(_VL.getsockname()[1])); _vf.Macro.setLocal("shutport", str(_VC.getsockname()[1])); _VC.close(); _vf.Macro.setLocal("_py", "1")
+if (`_py'!=1) {
+    global dtlb_cfg_n = ${dtlb_cfg_n} + 1
+    display as result "PASS: V11-V17 skipped, Stata's Python is not available here"
+}
+else {
+    tempfile nu_ok230 nu_disc230 mt230
+    file open `nh' using "`nu_ok230'", write text replace
+    file write `nh' "Status       Local     Remote                    Network" _n
+    file write `nh' "OK           Q:        \\127.0.0.1\datalib       Microsoft Windows Network" _n
+    file close `nh'
+    file open `nh' using "`nu_disc230'", write text replace
+    file write `nh' "Status       Local     Remote                    Network" _n
+    file write `nh' "Disconnected Q:        \\127.0.0.1\datalib       Microsoft Windows Network" _n
+    file close `nh'
+    file open `nh' using "`mt230'", write text replace
+    file write `nh' "/dev/disk3s1s1 on / (apfs, local, journaled)" _n
+    file write `nh' "//jp@127.0.0.1/datalib on /Volumes/dlv16 (smbfs, nodev, nosuid)" _n
+    file close `nh'
+    local S230 "Q:/no_such_library was not read: its server 127.0.0.1 did not answer on port `shutport' within 1 s."
+
+    * V11 -- Windows says OK, the server says nothing: skipped in about the
+    * limit, as "no answer", and not marked dead (it is cheap to ask again).
+    * Before #230 this was the 17 Dec 2026 case: L: listed OK while the NAS
+    * behind it answered nothing, and each library waited out the OS timeout.
+    global DTLB_NETUSE     "`nu_ok230'"
+    global DTLB_PROBE_PORT "`shutport'"
+    global dtlb_volstate_Q ""
+    global dtlb_dead_Q     ""
+    capture quietly __dtlb_reach, path("C:/") forget
+    timer clear 23
+    timer on 23
+    quietly _dl_islib "Q:/no_such_library"
+    timer off 23
+    local v11skip "`r(skipped_unreachable)'"
+    local v11vst  "`r(volstate)'"
+    local v11prb  "`r(probe)'"
+    local v11srv  "`r(server)'"
+    quietly timer list 23
+    local v11t = r(t23)
+    chk, cond("`v11skip'"=="1" & "`v11vst'"=="no answer" & "`v11prb'"=="unreachable" & "`v11srv'"=="127.0.0.1" & "${dtlb_dead_Q}"=="" & `v11t' < 2) ///
+        msg("V11 Windows says OK, the server does not answer: skipped in `v11t' s, as no answer, not marked dead")
+
+    * V12 -- the note says so, in the sentence the R and Python legs raise.
+    local v12log "`base'_v12.log"
+    local v12ls = c(linesize)
+    set linesize 255
+    quietly log using "`v12log'", replace text name(v12)
+    noisily _dl_islib "Q:/no_such_library"
+    quietly log close v12
+    set linesize `v12ls'
+    local v12saw 0
+    file open `nh' using "`v12log'", read text
+    file read `nh' vline
+    while (r(eof)==0) {
+        if (`"`macval(vline)'"'==`"note: `S230'"') local v12saw 1
+        file read `nh' vline
+    }
+    file close `nh'
+    chk, cond(`v12saw'==1) msg("V12 the note: `S230'")
+
+    * V13 -- Windows says Disconnected, the server answers: the root is read
+    * (Q: being unmapped, found missing at once), and an earlier record that
+    * the volume was dead is cleared, from the session and from the file.
+    global DTLB_NETUSE     "`nu_disc230'"
+    global DTLB_PROBE_PORT "`openport'"
+    global dtlb_volstate_Q ""
+    global dtlb_dead_Q     "1"
+    file open `nh' using "${dtlb_deadmemo_file}", write text replace
+    file write `nh' "Q" _n
+    file close `nh'
+    quietly _dl_islib "Q:/no_such_library"
+    local v13skip "`r(skipped_unreachable)'"
+    local v13prb  "`r(probe)'"
+    local v13ex   = r(exists)
+    local v13memo ""
+    file open `nh' using "${dtlb_deadmemo_file}", read text
+    file read `nh' vline
+    while (r(eof)==0) {
+        local v13memo `"`v13memo'`=strtrim(`"`macval(vline)'"')'"'
+        file read `nh' vline
+    }
+    file close `nh'
+    chk, cond("`v13skip'"=="" & "`v13prb'"=="reachable" & `v13ex'==0 & "${dtlb_dead_Q}"=="" & "`v13memo'"=="") ///
+        msg("V13 Windows says Disconnected, the server answers: read, and the dead record cleared (memo:`v13memo')")
+
+    * V14 -- -datalib root, find- names the server's silence, not "disconnected".
+    global DTLB_NETUSE     "`nu_ok230'"
+    global DTLB_PROBE_PORT "`shutport'"
+    local v14log "`base'_v14.log"
+    local v14ls = c(linesize)
+    set linesize 255
+    quietly log using "`v14log'", replace text name(v14)
+    capture noisily datalib_root, root("Q:/no_such_library") find
+    local v14rc = _rc
+    quietly log close v14
+    set linesize `v14ls'
+    local v14saw 0
+    local v14afresh 0
+    local v14disc 0
+    file open `nh' using "`v14log'", read text
+    file read `nh' vline
+    while (r(eof)==0) {
+        if (`"`macval(vline)'"'==`"`S230'"')              local v14saw 1
+        if strpos(`"`macval(vline)'"', "asks the server afresh") local v14afresh 1
+        if strpos(`"`macval(vline)'"', "is mapped but")          local v14disc 1
+        file read `nh' vline
+    }
+    file close `nh'
+    chk, cond(`v14rc'==198 & `v14saw'==1 & `v14afresh'==1 & `v14disc'==0) ///
+        msg("V14 datalib root, find: rc `v14rc', the server's silence named, the way out given")
+
+    * V15 -- a //server/share root, which Windows' table never covered.
+    global DTLB_NETUSE ""
+    quietly _dl_islib "//127.0.0.1/share/no_such_library"
+    chk, cond("`r(skipped_unreachable)'"=="1" & "`r(probe)'"=="unreachable") ///
+        msg("V15 a //server/share root whose server does not answer is skipped")
+
+    * V16 -- a macOS or Linux mount, which had no guard at all: the server is
+    * found in the mount table ($DTLB_MOUNTS, read on any platform).
+    global DTLB_MOUNTS "`mt230'"
+    quietly _dl_islib "/Volumes/dlv16/no_such_library"
+    chk, cond("`r(skipped_unreachable)'"=="1" & "`r(probe)'"=="unreachable" & "`r(server)'"=="127.0.0.1") ///
+        msg("V16 a mount whose server does not answer is skipped")
+    global DTLB_MOUNTS ""
+
+    * V17 -- an answer is reused for 10 seconds, then asked afresh; and with
+    * the check off the table decides, as before #230 (the fail-safe).
+    global DTLB_NETUSE     "`nu_ok230'"
+    global DTLB_PROBE_PORT "`openport'"
+    * -capture-: without the helper this is a failure of V17, not the end of
+    * the suite.
+    capture quietly __dtlb_reach, path("Q:/no_such_library") forget
+    local v17a "`r(state)'"
+    capture python: _VL.close()
+    capture quietly __dtlb_reach, path("Q:/no_such_library")
+    local v17b "`r(state)'"
+    capture quietly __dtlb_reach, path("Q:/no_such_library") forget
+    local v17c "`r(state)'"
+    global datalib_probe_timeout 0
+    global dtlb_volstate_Q ""
+    quietly _dl_islib "Q:/no_such_library"
+    local v17prb "`r(probe)'"
+    local v17skp "`r(skipped_unreachable)'"
+    chk, cond("`v17a'"=="reachable" & "`v17b'"=="reachable" & "`v17c'"=="unreachable" & "`v17prb'"=="" & "`v17skp'"=="" & "${dtlb_volstate_Q}"=="connected") ///
+        msg("V17 reused (`v17a', `v17b'), asked afresh once forgotten (`v17c'); off, the table decides")
+}
+global datalib_probe_timeout ""
+global DTLB_PROBE_PORT ""
+global DTLB_MOUNTS     ""
+global DTLB_NETUSE     ""
+global dtlb_volstate_Q ""
+global dtlb_dead_Q     ""
+capture quietly __dtlb_reach, path("C:/") forget
 
 *===============================================================================
 
@@ -746,6 +1019,9 @@ quietly datalib config, list
 local n_libs    = r(n_libs)
 local n_scratch = r(n_scratch)
 local cfgver   `"`r(version)'"'
+local cfgstamp `"`r(ado_stamp)'"'
+local cfgorig  `"`r(pkg_origin)'"'
+local cfgfrom  `"`r(pkg_from)'"'
 local cachedir `"`r(cachedir)'"'
 
 chk, cond(`n_libs' >= 1) msg("CFG-90a the report finds at least one library (`n_libs')")
@@ -753,9 +1029,11 @@ chk, cond(`"`cfgver'"' != "" & `"`cfgver'"' != "unknown") ///
     msg("CFG-90b it reports the datalib version in force (`cfgver')")
 chk, cond(`"`cachedir'"' != "") msg("CFG-90c it reports where the cache lives")
 
-* THE VERSION IS THE ONE ON THE ADOPATH, not a constant compiled in. Read the
+* THE STAMP IS THE ONE ON THE ADOPATH, not a constant compiled in. Read the
 * same header the report reads and require agreement: a report that names a
 * version other than the file answering the call is worse than naming none.
+* Since 2.3.0 (#219) that stamp is r(ado_stamp); r(version) is the package's,
+* checked against its own source in CFG-90l.
 capture findfile datalib.ado
 local truever ""
 if (_rc==0) {
@@ -773,8 +1051,24 @@ if (_rc==0) {
     }
     file close `vh'
 }
-chk, cond("`cfgver'" == "`truever'") ///
-    msg("CFG-90d the version matches the resolved datalib.ado (`cfgver' vs `truever')")
+chk, cond("`cfgstamp'" == "`truever'") ///
+    msg("CFG-90d the stamp matches the resolved datalib.ado (`cfgstamp' vs `truever')")
+
+* THE PACKAGE VERSION COMES FROM WHERE THE PACKAGE RECORDS IT (#219). This
+* suite puts the checkout's own stata/src on the front of the adopath, so the
+* answer must be THIS repo: its folder and its VERSION, read here and not from
+* r(pkg_from) -- which is the report's own choice and would make the check
+* agree with itself (#222). The installed case is CFG-90q below.
+tempname vf
+file open `vf' using `"`repo'/VERSION"', read text
+file read `vf' vline
+file close `vf'
+local repover = strtrim(`"`vline'"')
+local nfrom = lower(subinstr(`"`cfgfrom'"', "\", "/", .))
+chk, cond("`cfgorig'"=="checkout" & `"`nfrom'"'==lower(`"`repo'"')) ///
+    msg("CFG-90o it names this checkout as the package's source (`cfgorig' `cfgfrom')")
+chk, cond("`cfgver'" == "`repover'") ///
+    msg("CFG-90l the package version is this repo's VERSION (`cfgver' vs `repover')")
 
 * SCRATCH LIBRARIES ARE EXCLUDED. Every gate run builds fixtures under the
 * Stata temp directory and each leaves a mirror; without this filter the report
@@ -794,6 +1088,104 @@ chk, cond(`r(hit)') msg("CFG-90i ...and the cache section")
 * #214: datalib's own folder (~/.datalib) is named, so a missing one is seen.
 vhascfg own folder on this machine
 chk, cond(`r(hit)') msg("CFG-90k ...naming datalib's home folder (#214)")
+* #219: the package version and the file stamp are two labelled rows.
+if ("`cfgorig'"=="installed") vhascfg installed from
+else vhascfg checkout
+chk, cond(`r(hit)') msg("CFG-90m ...saying where the package came from (#219)")
+vhascfg datalib.ado  v`cfgstamp'
+chk, cond(`r(hit)') msg("CFG-90n ...with the datalib.ado stamp on its own row (#219)")
+
+* AN INSTALLED COPY, outside PLUS (#222): -net set ado- elsewhere, as a shared
+* or institutional ado folder would be. The report must read that folder's
+* stata.trk, not PLUS's. The programs in memory stay the checkout's; what
+* changes is the file findfile answers with, which is what the report reads.
+local tmp = subinstr(`"`c(tmpdir)'"', "\", "/", .)
+if (substr(`"`tmp'"', -1, 1)!="/") local tmp `"`tmp'/"'
+* A FOLDER THAT DID NOT EXIST BEFORE THIS RUN. Every Stata session starts
+* from the same seed, so a "random" name repeats across runs, and a reused
+* folder piles up one stata.trk entry per run (#222's first gate went red
+* on 5 entries). mkdir fails on a folder that exists, so try until one is new.
+local idir ""
+local k 0
+while (`"`idir'"'=="" & `k' < 100) {
+    local ++k
+    local cand `"`tmp'dtlb_cfg_inst_`=runiformint(1, 1e9)'_`k'"'
+    capture mkdir `"`cand'"'
+    if (_rc==0) local idir `"`cand'"'
+}
+capture noisily {
+    if (`"`idir'"'=="") error 693
+    quietly net set ado `"`idir'"'
+    quietly net install datalib, from(`"`repo'"') replace
+}
+local instrc = _rc
+quietly net set ado PLUS
+local iver ""
+local iorig ""
+local ifrom ""
+local inn 0
+local trkrc -1
+local tver ""
+local tsrc ""
+local tn -1
+local twarn 0
+if (`instrc'==0) {
+    adopath ++ `"`idir'"'
+    capture quietly datalib config, list
+    if (_rc==0) {
+        local iver  `"`r(version)'"'
+        local iorig `"`r(pkg_origin)'"'
+        local ifrom = lower(subinstr(`"`r(pkg_from)'"', "\", "/", .))
+        if (substr(`"`ifrom'"', -1, 1)=="/") local ifrom = substr(`"`ifrom'"', 1, length(`"`ifrom'"') - 1)
+        local inn = r(n_pkg_entries)
+    }
+    * STATA.TRK IS EVERY PACKAGE'S RECORD, NOT DATALIB'S (#222). Another
+    * package's description line carrying an unbalanced compound quote stopped
+    * the report with r(132) when the parser read lines into macros. Append
+    * such a block, then a second datalib entry: the last entry is the install
+    * in place, and the count drives the uninstall warning. (The parser is
+    * private to datalib_config.ado, so it is reached through the report.)
+    tempname tw
+    file open `tw' using `"`idir'/stata.trk"', write text append
+    file write `tw' "S C:/somewhere/xfoo" _n "N xfoo.pkg" _n "D 1 Jan 2026" _n "U 90" _n
+    file write `tw' "d xfoo: closes " _char(96) _char(34) _char(39) " early" _n
+    file write `tw' "d also " _char(96) "notamacro" _char(39) " and a lone " _char(34) _n
+    file write `tw' "f x/xfoo.ado" _n "e" _n
+    file write `tw' "S C:/new/datalib" _n "N datalib.pkg" _n "D 2 Jan 2026" _n "U 91" _n
+    file write `tw' "d Version 9.8.7" _n "f d/datalib.ado" _n "e" _n
+    file close `tw'
+    capture quietly datalib config, list
+    local trkrc = _rc
+    local tver `"`r(version)'"'
+    local tsrc `"`r(pkg_from)'"'
+    local tn = cond(`trkrc'==0, r(n_pkg_entries), -1)
+    vcapcfg datalib config, list
+    vhascfg 2 datalib entries in stata.trk
+    local twarn = r(hit)
+    adopath - `"`idir'"'
+}
+chk, cond(`instrc'==0 & "`iorig'"=="installed" & "`iver'"=="`repover'" ///
+    & `"`ifrom'"'==lower(`"`repo'"')  & `inn'==1) ///
+    msg("CFG-90q a net install outside PLUS reports its version and source (`instrc' `iorig' `iver' `inn')")
+chk, cond(`instrc'==0 & `trkrc'==0 & "`tver'"=="9.8.7" & `"`tsrc'"'=="C:/new/datalib" & `tn'==2) ///
+    msg("CFG-90p a foreign quote line in stata.trk is harmless; the last entry wins (rc `trkrc', `tver', `tn')")
+chk, cond(`instrc'==0 & `twarn') ///
+    msg("CFG-90s ...and two entries are flagged")
+
+* A RELATIVE ADOPATH ENTRY (#222): findfile then answers with a relative path,
+* and the walk up to VERSION gave up at "stata" before looking at the current
+* folder.
+local here `"`c(pwd)'"'
+quietly cd `"`repo'"'
+adopath ++ "stata/src/d"
+capture quietly datalib config, list
+local rrc = _rc
+local rorig `"`r(pkg_origin)'"'
+local rver  `"`r(version)'"'
+adopath - "stata/src/d"
+quietly cd `"`here'"'
+chk, cond(`rrc'==0 & "`rorig'"=="checkout" & "`rver'"=="`repover'") ///
+    msg("CFG-90r a relative adopath entry still finds the checkout (`rorig' `rver')")
 
 * NO CREDENTIAL IS EVER PRINTED. The ipums row says whether a key is set, never
 * what it is. A configuration report that echoes a secret turns every pasted
@@ -1045,6 +1437,10 @@ chk, cond(r(n)==0) msg("CFG-94e another user's block is not read (`=r(n)')")
 
 capture erase "`tdir'/datalib_config.yml"
 capture rmdir "`tdir'"
+
+* Undo qa/_qa_scratch.do if this suite made the folder, run on its own (#229).
+local qa_failed = (${dtlb_cfg_fail} > 0)
+include "`repo'/qa/_qa_scratch_end.do"
 
 display _newline as text _dup(80) "="
 if (${dtlb_cfg_fail} > 0) {

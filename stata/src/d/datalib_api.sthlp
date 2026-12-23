@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{cmd:help datalib_api}{right:Version 2.2.2}
+{cmd:help datalib_api}{right:Version 2.3.0}
 {right:Authors: Joao Pedro Azevedo and Minh Cong Nguyen}
 {right:Date: 2026-12-10}
 {hline}
@@ -86,7 +86,7 @@ adaptation version. The name is a link to {helpb datalib_study:datalib study}
 on that vintage; after it, {cmd:[files]}, {cmd:[doc]} and {cmd:[programs]} are
 links to {cmd:datalib files} on {cmd:Data/Stata}, {cmd:Doc} and {cmd:Programs},
 each shown only when that section holds files (provenance sidecars not
-counted). {cmd:latest} marks the latest master -- the highest {cmd:vM} -- and,
+counted; {cmd:Doc} and {cmd:Programs} with their sub-folders, since 2.3.0). {cmd:latest} marks the latest master -- the highest {cmd:vM} -- and,
 for each collection, the latest adaptation: the one on the highest master
 version, then the highest adaptation version on it, so {cmd:v02_M_v01_A}
 is later than {cmd:v01_M_v03_A}. (A load that names no {opt vm()} looks for the
@@ -109,7 +109,14 @@ would pass 253 characters is printed as plain text. Rows also fit
 {opt kind(master)}), optionally
 filtered with {opt pattern()} (e.g. {cmd:pattern(*.dta)}), matched without
 regard to case; names come back as stored, also on Windows (since 1.16.1); a
-missing section directory is an empty listing, not an error. {cmd:r(files)},
+missing section directory is an empty listing, not an error. Since 2.3.0
+{cmd:doc} and {cmd:programs} include their sub-folders, as the folder
+convention files documents in {cmd:Doc/Questionnaires}, {cmd:Doc/Reports} and
+{cmd:Doc/Technical}: a file there comes back as a path relative to the
+section, such as {cmd:Reports/report.pdf}, the folder's own files first, then
+each sub-folder in turn; {opt pattern()} is matched on the file's own name, so
+{cmd:pattern(*.pdf)} finds the PDFs at any depth. The data sections are flat
+and list their top level. {cmd:r(files)},
 {cmd:r(dir)}, {cmd:r(n)}. Since 1.16.2 it also {it:shows} the files: the count,
 then up to 50 names, one per line, each a link that opens the file --
 {cmd:describe using} for a {cmd:.dta}; the Viewer for {cmd:.do}, {cmd:.log},

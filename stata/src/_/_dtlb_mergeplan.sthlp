@@ -1,6 +1,6 @@
 {smcl}
-{* *! version 2.1.0  12Dec2026
-{cmd:help _dtlb_mergeplan}{right:Version 2.1.0}
+{* *! version 2.3.0  17Dec2026
+{cmd:help _dtlb_mergeplan}{right:Version 2.3.0}
 {hline}
 
 {title:Title}
@@ -61,7 +61,9 @@ modules declare nothing, {helpb datalib} passes {opt collection()} and the join
 is the collection registry's ({helpb _dtlb_modspec}{cmd:, collection()}), the
 contract join the R and Python legs perform:{p_end}
 
-{phang2}- every module must be one the collection ships;{p_end}
+{phang2}- every module must be one the collection ships, and its file must be
+there: a missing one is error 601, and the message lists the {cmd:.dta}
+files {cmd:Data/Stata} does hold (since 2.3.0);{p_end}
 {phang2}- a person or birth module whose person-line variable is not
 {cmd:line_number} has it renamed to {cmd:line_number} (HLT {cmd:hhmembers}:
 {cmd:hh_line_number}; IPUMS {cmd:hl}: {cmd:lineno}, {cmd:wm} and {cmd:bh}:

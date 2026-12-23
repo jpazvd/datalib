@@ -27,6 +27,12 @@
 *            link to it; names, counts and r() unchanged; orphans unlisted
 *   VIEW-67  datalib study and datalib list on long roots: a link whose
 *            command passes 253 characters becomes its bare label
+*   VIEW-68  an empty answer is not kept; a frame says which library it
+*            holds; a partial specification reads the saved catalogue (#231)
+*   VIEW-69  "just scanned" only on the call that scanned (#237)
+*   VIEW-70  every Load link datalib study offers opens its data, producer
+*            files and a lone <idno>.dta included (#241)
+*   VIEW-71  Doc and Programs are listed with their sub-folders (#242)
 *
 * WHY A SUITE OF ITS OWN
 *
@@ -50,6 +56,10 @@ log using "qa/logs/test_views.log", replace text
 
 *-- environment ----------------------------------------------------------------
 local repo "`c(pwd)'"
+
+* This run's scratch folder; the per-user catalogue copies go there too, so a
+* suite run on its own writes nothing into the operator's ~/.datalib (#229).
+include "`repo'/qa/_qa_scratch.do"
 adopath ++ "`repo'/stata/src/_"
 adopath ++ "`repo'/stata/src/d"
 adopath ++ "`repo'/stata/src/g"
@@ -2777,7 +2787,456 @@ global datalib "`_dl_saved'"
 global dtlb_navfoldr "`_nf_saved'"
 global dtlb_navroot "`_nr_saved'"
 
+*===============================================================================
+* VIEW-68 -- an empty answer is not kept, a frame says which library it holds,
+*            and a partial specification reads the saved catalogue (#231)
+*===============================================================================
+* REGRESSIONS, each reproduced on dev 54e156c before it was fixed:
+*   a  the survey view stopped with r(111), "_tagp not found", whenever the
+*      filters matched nothing; the other three views said "Nothing matches"
+*   b  once a call found no vintages, every later call in the session reused
+*      the empty frame: "No vintages found under L:/datalib" in one session,
+*      1,080 vintages loaded by a fresh one (15 Dec 2026)
+*   c  a frame another command had filled with ANOTHER library was taken for
+*      this one, because only the global $dtlb_list_root named the library:
+*      datalib list showed the other library's 1 vintage for this one's 8
+*   d  -datalib, country(XAA)- walked the library on every call, and each walk
+*      rewrote the shared catalogue and added a row to its scan log
+* On a scratch copy of the fixture, so the committed one is never written.
+*===============================================================================
+local v68 "`QATMP'/dlv68"
+capture python: import shutil; shutil.rmtree(r"`v68'", ignore_errors=True)
+capture mkdir "`v68'"
+local v68a "`v68'/datalib"
+local v68b "`v68'/other"
+python: import shutil; shutil.copytree(r"`repo'/qa/fixtures/library", r"`v68a'")
+foreach d in "" "/XZZ" "/XZZ/XZZ_2015_XHS" "/XZZ/XZZ_2015_XHS/XZZ_2015_XHS_v01_M" {
+    capture mkdir "`v68b'`d'"
+}
+local _dl68 `"${datalib}"'
+
+* a -- every view, filters that match nothing
+foreach v in country survey products vintages {
+    vcap datalib list, `v' countrycode(QQQ) library("`v68a'")
+    local rc68 = ${v_rc}
+    vhas Nothing matches
+    chk, cond(`rc68'==0 & `r(hit)'==1) msg("VIEW-68a the `v' view with no match says Nothing matches (rc `rc68')")
+}
+
+* b -- the session's frame went empty; the saved catalogue is sound
+capture frame drop dtlb_catalog
+global dtlb_list_root ""
+quietly datalib list, library("`v68a'")
+local n68 = r(n)
+chk, cond(`n68'>0) msg("VIEW-68b0 the first read lists the library (`n68' rows)")
+frame dtlb_catalog: drop _all
+capture noisily datalib list, library("`v68a'")
+local rc68 = _rc
+local m68 = r(n)
+chk, cond(`rc68'==0 & `m68'==`n68') msg("VIEW-68b an emptied frame is read again, not shown as no vintages (`m68' of `n68')")
+
+* b' -- an empty result is not kept for the next call
+capture mkdir "`v68'/empty"
+capture noisily datalib list, library("`v68'/empty")
+chk, cond(`"${dtlb_list_root}"'=="") msg("VIEW-68b' a result with no vintages leaves no session key (`=_rc')")
+
+* c -- another command filled the frame with another library
+quietly datalib list, library("`v68a'")
+quietly _dtlb_catalog, scan path("`v68b'")
+frame dtlb_catalog: quietly count
+local o68 = r(N)
+capture noisily datalib list, library("`v68a'")
+local m68 = r(n)
+chk, cond(`o68'==1 & `m68'==`n68') msg("VIEW-68c a frame holding another library is not taken for this one (`m68', want `n68')")
+
+* d -- the partial specification reads the saved catalogue
+global datalib "`v68a'"
+capture frame drop _v68s
+frame create _v68s
+frame _v68s: quietly import delimited using "`v68a'/.datalib/scans.csv", clear varnames(1) stringcols(_all)
+frame _v68s: local s68 = _N
+vcap datalib, country(XAA)
+local rc68 = ${v_rc}
+vhas Inventory:
+local inv68 = r(hit)
+vcap datalib, country(XAA)
+frame _v68s: quietly import delimited using "`v68a'/.datalib/scans.csv", clear varnames(1) stringcols(_all)
+frame _v68s: local t68 = _N
+frame drop _v68s
+chk, cond(`rc68'==0 & `t68'==`s68' & `inv68'==1) ///
+    msg("VIEW-68d datalib, country(XAA) reads the saved catalogue, says its age, writes no scan (log `s68' -> `t68')")
+global datalib `"`_dl68'"'
+
+capture frame drop dtlb_catalog
+global dtlb_list_root ""
+capture python: import shutil; shutil.rmtree(r"`v68'", ignore_errors=True)
+
+*===============================================================================
+* VIEW-69 -- "just scanned" only on the call that scanned (#237)
+*===============================================================================
+* REGRESSION, reproduced on dev 261d27f before it was fixed: once a call had
+* scanned, every later listing in the session printed "Inventory: just
+* scanned", because the label was read from the session's $dtlb_list_src. It
+* never aged, and the rescan link was never shown. -datalib browse- sets the
+* same global when it scans.
+*   a  the call that scans says "just scanned"
+*   b  the next call reuses the frame, and gives its age with the rescan link
+*   c  a catalogue three days old says so
+*   d  -rescan- says "just scanned" again, and the clock goes back to today
+*   e  after -datalib browse- has scanned, -datalib list- gives the age
+* The scan log's row count shows which calls read the library.
+* On a scratch copy of the fixture, so the committed one is never written.
+*===============================================================================
+capture program drop _v69n
+program define _v69n, rclass
+    args f
+    local n 0
+    capture confirm file `"`f'"'
+    if (_rc==0) {
+        capture frame drop _v69s
+        frame create _v69s
+        frame _v69s: quietly import delimited using `"`f'"', clear varnames(1) stringcols(_all)
+        frame _v69s: local n = _N
+        frame drop _v69s
+    }
+    return scalar n = `n'
+end
+
+local v69 "`QATMP'/dlv69"
+capture python: import shutil; shutil.rmtree(r"`v69'", ignore_errors=True)
+python: import shutil; shutil.copytree(r"`repo'/qa/fixtures/library", r"`v69'")
+local s69 "`v69'/.datalib/scans.csv"
+local _dl69 `"${datalib}"'
+capture frame drop dtlb_catalog
+global dtlb_list_root ""
+
+* a -- the call that scans
+_v69n "`s69'"
+local k0 = r(n)
+vcap datalib list, library("`v69'") rescan
+local rc69 = ${v_rc}
+vhas Inventory: just scanned
+local js69 = r(hit)
+_v69n "`s69'"
+local k1 = r(n)
+chk, cond(`rc69'==0 & `js69'==1 & `k1'>`k0') ///
+    msg("VIEW-69a the call that scans says just scanned (rc `rc69', scan log `k0' -> `k1')")
+
+* b -- the next call reuses the frame
+vcap datalib list, library("`v69'")
+local rc69 = ${v_rc}
+vhas just scanned
+local js69 = r(hit)
+vhas Inventory: scanned today
+local td69 = r(hit)
+vhas to rebuild the catalogue
+local rb69 = r(hit)
+_v69n "`s69'"
+local k2 = r(n)
+chk, cond(`rc69'==0 & `js69'==0 & `td69'==1 & `rb69'==1 & `k2'==`k1') ///
+    msg("VIEW-69b a reused frame gives its age and the rescan link (just scanned `js69', today `td69', link `rb69', scan log `k1' -> `k2')")
+
+* c -- a session left open: the catalogue is three days old
+local _old = string(date("`c(current_date)'", "DMY") - 3, "%tdCCYY-NN-DD")
+global dtlb_list_stamp "`_old'T09:00:00"
+vcap datalib list, library("`v69'")
+vhas just scanned
+local js69 = r(hit)
+vhas Inventory: 3 days old
+local d369 = r(hit)
+chk, cond(`js69'==0 & `d369'==1) ///
+    msg("VIEW-69c a catalogue three days old says so (just scanned `js69', 3 days `d369')")
+
+* d -- rescan
+vcap datalib list, library("`v69'") rescan
+vhas Inventory: just scanned
+local js69 = r(hit)
+local sd69 = date(substr("${dtlb_list_stamp}", 1, 10), "YMD")
+local td = date("`c(current_date)'", "DMY")
+chk, cond(`js69'==1 & `sd69'==`td') ///
+    msg("VIEW-69d rescan says just scanned again, and the clock is today's (`sd69' vs `td')")
+
+* e -- browse scanned, list reuses
+capture noisily quietly datalib browse, library("`v69'")
+local rc69 = _rc
+_v69n "`s69'"
+local k3 = r(n)
+vcap datalib list, library("`v69'")
+vhas just scanned
+local js69 = r(hit)
+vhas Inventory: scanned today
+local td69 = r(hit)
+_v69n "`s69'"
+local k4 = r(n)
+chk, cond(`rc69'==0 & `js69'==0 & `td69'==1 & `k4'==`k3') ///
+    msg("VIEW-69e after datalib browse scanned, datalib list gives the age (rc `rc69', just scanned `js69', today `td69', scan log `k3' -> `k4')")
+
+global datalib `"`_dl69'"'
+capture frame drop dtlb_catalog
+global dtlb_list_root ""
+global dtlb_list_stamp ""
+global dtlb_list_src ""
+capture program drop _v69n
+capture python: import shutil; shutil.rmtree(r"`v69'", ignore_errors=True)
+
+*===============================================================================
+* VIEW-70 -- every Load link datalib study offers opens its data (#241)
+*===============================================================================
+* REGRESSION, reproduced on dev cd7de9e before it was fixed: study made a module
+* of every .dta in Data/Stata, but -datalib, module(m)- opens <idno>_<m>.dta
+* only, so these Load links stopped with r(601):
+*   a  a master filed as received, holding only producer_file.dta
+*   b  a vintage deposited as one <idno>.dta (#201), shown as a module named
+*      after its own idno
+*   c  producer_file.dta beside <idno>_hh.dta: [hh] worked, [producer_file] not
+* Each case runs every Load link the screen offers, read from the SMCL capture
+* rather than rebuilt here, and checks r(modules) and r(other_files).
+* On scratch libraries made by -datalib create-, so no fixture is written.
+*===============================================================================
+capture mata: mata drop _v70links()
+mata:
+// The command of every {stata "datalib, ... clear":label} link in a capture:
+// the Load links, which all end in clear. Explore links do not.
+string colvector _v70links(string scalar fn)
+{
+    real scalar fh, p, q
+    string scalar s, c
+    string matrix line
+    string colvector out
+    out = J(0, 1, "")
+    fh = fopen(fn, "r")
+    while ((line = fget(fh)) != J(0, 0, "")) {
+        s = line
+        while ((p = strpos(s, `"{stata ""')) > 0) {
+            s = substr(s, p + 8, .)
+            q = strpos(s, `"":"')
+            if (q == 0) break
+            c = substr(s, 1, q - 1)
+            if (substr(c, 1, 9) == "datalib, " & substr(c, -6, .) == " clear") out = out \ c
+            s = substr(s, q + 2, .)
+        }
+    }
+    fclose(fh)
+    return(out)
+}
+end
+
+local v70 "`QATMP'/dlv70"
+capture python: import shutil; shutil.rmtree(r"`v70'", ignore_errors=True)
+capture mkdir "`v70'"
+local _dl70 `"${datalib}"'
+local id70 "XAA_2015_XHS_v01_M"
+foreach case in a b c {
+    local root "`v70'/lib`case'"
+    capture mkdir "`root'"
+    quietly datalib create, country(XAA) year(2015) survey(XHS) vm(1) root("`root'") create
+    local dd "`root'/XAA/XAA_2015_XHS/`id70'/Data/Stata"
+    quietly sysuse auto, clear
+    if ("`case'"=="a") quietly save "`dd'/producer_file.dta", replace
+    if ("`case'"=="b") quietly save "`dd'/`id70'.dta", replace
+    if ("`case'"=="c") {
+        quietly save "`dd'/`id70'_hh.dta", replace
+        quietly save "`dd'/producer_file.dta", replace
+    }
+    capture log close v70
+    quietly log using "${v_file54}", replace smcl name(v70)
+    capture noisily datalib study, country(XAA) year(2015) survey(XHS) vm(v01) library("`root'")
+    local rcs = _rc
+    local mods70 `"`r(modules)'"'
+    local oth70 = lower(`"`r(other_files)'"')
+    quietly log close v70
+    mata: _L70 = _v70links(st_global("v_file54"))
+    mata: st_local("nl", strofreal(rows(_L70)))
+    local bad 0
+    local fn 0
+    forvalues i = 1/`nl' {
+        mata: st_local("c", _L70[`i'])
+        if (strpos(`"`c'"', "filename(")) local ++fn
+        clear
+        capture noisily `c'
+        if (_rc | _N==0) local ++bad
+    }
+    * r(other_files) quotes each name; compared lowered, as -: dir- lowers
+    * names on Windows and keeps them elsewhere.
+    local want70 `""producer_file.dta""'
+    if ("`case'"=="b") local want70 = lower(`""`id70'.dta""')
+    local okoth = (`"`oth70'"'==`"`want70'"')
+    if ("`case'"=="a") chk, cond(`rcs'==0 & "`mods70'"=="" & `okoth' & `nl'==1 & `fn'==1 & `bad'==0) ///
+        msg("VIEW-70a a producer file is no module, and its one Load link opens it by name (modules [`mods70'], other ok `okoth', links `nl', failed `bad')")
+    if ("`case'"=="b") chk, cond(`rcs'==0 & "`mods70'"=="" & `okoth' & `nl'==1 & `fn'==0 & `bad'==0) ///
+        msg("VIEW-70b a lone <idno>.dta is no module, and its Load link is the call with no module() (modules [`mods70'], other ok `okoth', links `nl', filename `fn', failed `bad')")
+    if ("`case'"=="c") chk, cond(`rcs'==0 & "`mods70'"=="hh" & `okoth' & `nl'==2 & `fn'==1 & `bad'==0) ///
+        msg("VIEW-70c beside a module, a producer file is listed by name, and both Load links open their data (modules [`mods70'], other ok `okoth', links `nl', failed `bad')")
+}
+capture mata: mata drop _v70links()
+capture mata: mata drop _L70
+capture erase "${v_file54}"
+global datalib `"`_dl70'"'
+capture frame drop dtlb_catalog
+global dtlb_list_root ""
+clear
+capture python: import shutil; shutil.rmtree(r"`v70'", ignore_errors=True)
+
+*===============================================================================
+* VIEW-71 -- Doc and Programs are listed with their sub-folders (#242)
+*===============================================================================
+* REGRESSION, reproduced on dev de1ce21 before it was fixed: -datalib create-
+* makes Doc/Questionnaires, Doc/Reports and Doc/Technical, as the folder
+* convention files documents, but every listing of Doc and Programs read the
+* top level only. With files in Doc/Reports and Programs/clean, study said
+* Doc 0 and Programs 0, -datalib, doc- and -datalib files, section(doc)-
+* listed nothing, and -datalib vintages- offered no [programs] link.
+* A throwaway library, XAA_2015_XHS_v01_M:
+*   Doc        top.txt; Reports/report.txt (+ sidecar); Technical/codes.csv;
+*              .hidden/secret.txt (a dot-folder: machinery, not walked)
+*   Programs   clean/make.do only, so the top level is empty
+*   Data/Stata <idno>_hh.dta; old/<idno>_x.dta (Data stays flat)
+* Then a link to a folder in Doc (71j), and a 22-level tree for the walk's
+* depth limit (71i).
+* On dev de1ce21, 71a, 71b, 71c, 71e, 71f, 71g, 71h, 71i and 71j fail (71i at
+* rc 199: there is no _dl_lstree); 71b2 and 71d pass there too.
+*===============================================================================
+local v71 "`QATMP'/dlv71"
+capture python: import shutil; shutil.rmtree(r"`v71'", ignore_errors=True)
+capture mkdir "`v71'"
+local _dl71 `"${datalib}"'
+local id71 "XAA_2015_XHS_v01_M"
+local r71 "`v71'/lib"
+capture mkdir "`r71'"
+quietly datalib create, country(XAA) year(2015) survey(XHS) vm(1) root("`r71'") create
+local vd71 "`r71'/XAA/XAA_2015_XHS/`id71'"
+capture mkdir "`vd71'/Doc/.hidden"
+capture mkdir "`vd71'/Programs/clean"
+capture mkdir "`vd71'/Data/Stata/old"
+foreach f in "Doc/top.txt" "Doc/Reports/report.txt" "Doc/Reports/report.txt.provenance.json" ///
+    "Doc/Technical/codes.csv" "Doc/.hidden/secret.txt" "Programs/clean/make.do" {
+    tempname fh71
+    file open `fh71' using "`vd71'/`f'", write text replace
+    file write `fh71' "x" _char(10)
+    file close `fh71'
+}
+sysuse auto, clear
+quietly save "`vd71'/Data/Stata/`id71'_hh.dta", replace
+quietly save "`vd71'/Data/Stata/old/`id71'_x.dta", replace
+clear
+local fc71 `"country(XAA) year(2015) survey(XHS) root("`r71'") master_version(v01) kind(master)"'
+
+capture quietly datalib files, `fc71' section(doc)
+local rc71 = _rc
+local f71 `"`r(files)'"'
+local n71 "`r(n)'"
+chk, cond(`rc71'==0 & `"`f71'"'==`""top.txt" "Reports/report.txt" "Technical/codes.csv""' & "`n71'"=="3") ///
+    msg(`"VIEW-71a datalib files, section(doc) lists the sub-folders, top level first, sidecar and dot-folder left out (rc `rc71', n `n71': `f71')"')
+
+capture quietly datalib files, `fc71' section(doc) pattern(*.CSV)
+local f71 `"`r(files)'"'
+chk, cond(_rc==0 & `"`f71'"'==`""Technical/codes.csv""') ///
+    msg(`"VIEW-71b pattern() finds a file one folder down, without regard to case (`f71')"')
+capture quietly datalib files, `fc71' section(doc) pattern(Reports*)
+chk, cond(_rc==0 & "`r(n)'"=="0") ///
+    msg("VIEW-71b2 pattern() is matched on the file's name, not its folder's (n `r(n)')")
+
+capture quietly datalib files, `fc71' section(programs)
+local f71 `"`r(files)'"'
+chk, cond(_rc==0 & `"`f71'"'==`""clean/make.do""') ///
+    msg(`"VIEW-71c datalib files, section(programs) lists Programs/clean (`f71')"')
+
+capture quietly datalib files, `fc71' section(data)
+local f71 `"`r(files)'"'
+chk, cond(_rc==0 & lower(`"`f71'"')==lower(`""`id71'_hh.dta""')) ///
+    msg(`"VIEW-71d Data/Stata stays flat: old/ is not listed (`f71')"')
+
+capture quietly datalib study, country(XAA) year(2015) survey(XHS) vm(v01) library("`r71'")
+chk, cond(_rc==0 & "`r(n_doc)'"=="3" & "`r(n_programs)'"=="1") ///
+    msg("VIEW-71e study counts Doc and Programs with their sub-folders (n_doc `r(n_doc)', n_programs `r(n_programs)')")
+
+vcap datalib, country(XAA) year(2015) survey(XHS) vm(v01) library("`r71'") doc
+local rc71 ${v_rc}
+vhas Reports/report.txt
+local h1 = r(hit)
+vhas Technical/codes.csv
+local h2 = r(hit)
+vhas [provenance]
+local h3 = r(hit)
+vhas secret.txt
+local h4 = r(hit)
+chk, cond(`rc71'==0 & `h1' & `h2' & `h3' & !`h4') ///
+    msg("VIEW-71f datalib, doc lists the files of Doc's sub-folders, the report with its [provenance] link (rc `rc71', `h1' `h2' `h3', dot-folder `h4')")
+
+global datalib "`r71'"
+global dtlb_navfoldr ""
+global dtlb_navroot ""
+capture quietly _foldernav, subfoldr(`id71')
+vcap _foldernav, subfoldr(PROGRAMS)
+local rc71 ${v_rc}
+vhas clean/make.do
+local h1 = r(hit)
+chk, cond(`rc71'==0 & `h1'==1) ///
+    msg("VIEW-71g the PROGRAMS click lists Programs/clean (rc `rc71', listed `h1')")
+global datalib `"`_dl71'"'
+
+vcap datalib vintages, country(XAA) year(2015) survey(XHS) root("`r71'")
+local rc71 ${v_rc}
+vhas [programs]
+local h1 = r(hit)
+vhas [doc]
+local h2 = r(hit)
+chk, cond(`rc71'==0 & `h1' & `h2') ///
+    msg("VIEW-71h datalib vintages offers [programs] for a Programs whose files are all in a sub-folder (rc `rc71', [programs] `h1', [doc] `h2')")
+
+* A LINK TO A FOLDER is walked like the folder: -: dir ... dirs- lists one as a
+* folder and cannot tell the two apart, and R and Python follow links too.
+* Made with Stata's Python: a junction on Windows (no privilege needed), a
+* symbolic link elsewhere. Where neither can be made the check is skipped,
+* and says so.
+local sh71 "`v71'/shared"
+capture mkdir "`sh71'"
+capture mkdir "`sh71'/sub"
+tempname fh71
+file open `fh71' using "`sh71'/sub/a.txt", write text replace
+file write `fh71' "x" _char(10)
+file close `fh71'
+capture python: import os; (os.symlink(r"`sh71'", r"`vd71'/Doc/jn", target_is_directory=True) if os.name != "nt" else __import__("_winapi").CreateJunction(r"`sh71'", r"`vd71'/Doc/jn"))
+mata: st_local("jn71", strofreal(direxists(st_local("vd71") + "/Doc/jn")))
+if ("`jn71'"=="1") {
+    capture quietly datalib files, `fc71' section(doc)
+    local rc71 = _rc
+    local f71 `"`r(files)'"'
+    local n71 "`r(n)'"
+    local p71 : list posof "jn/sub/a.txt" in f71
+    chk, cond(`rc71'==0 & `p71'>0 & "`n71'"=="4") ///
+        msg(`"VIEW-71j a link to a folder in Doc is walked like the folder (rc `rc71', n `n71': `f71')"')
+}
+else display as text "SKIP: VIEW-71j this machine cannot make a link to a folder"
+
+local deep "`v71'/deep"
+capture mkdir "`deep'"
+local d71 "`deep'"
+forvalues k = 0/22 {
+    tempname fh71
+    file open `fh71' using "`d71'/f`k'.txt", write text replace
+    file write `fh71' "x" _char(10)
+    file close `fh71'
+    local d71 "`d71'/l`k'"
+    capture mkdir "`d71'"
+}
+capture _dl_lstree "`deep'"
+chk, cond(_rc==0 & "`r(n)'"=="21" & "`r(capped)'"=="1") ///
+    msg("VIEW-71i the walk stops 20 levels down and says so (rc `=_rc', n `r(n)', capped `r(capped)')")
+
+global datalib `"`_dl71'"'
+global dtlb_navfoldr ""
+global dtlb_navroot ""
+capture frame drop dtlb_catalog
+global dtlb_list_root ""
+clear
+capture python: import shutil; shutil.rmtree(r"`v71'", ignore_errors=True)
+
 set linesize `_ls0'
+* Undo qa/_qa_scratch.do if this suite made the folder, run on its own (#229).
+local qa_failed = (${v_fail} > 0)
+include "`repo'/qa/_qa_scratch_end.do"
+
 display _newline as text _dup(80) "="
 if (${v_fail} > 0) {
     display as error "${v_fail} CHECK(S) FAILED"

@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 2.2.2}
+{help datalib}{right:Version 2.3.0}
 {cmd:help datalib_config}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-09-08}
 {hline}
@@ -21,7 +21,8 @@
 
 {title:Reporting and repair}
 {pstd}{opt list} reports what this installation is and every library it knows about:{p_end} {p2colset 8 26 28 2}{...}
-{p2col:{it:package}}the version answering here, read from the {cmd:datalib.ado} the adopath resolves — two installed packages can both provide {cmd:datalib} and whichever is first wins silently{p_end}
+{p2col:{it:package}}the PACKAGE version answering here, and where it came from. Which package answers is decided by the {cmd:datalib.ado} the adopath resolves — two installed packages can both provide {cmd:datalib} and whichever is first wins silently. If that file was put there by {cmd:net install} -- there is a {cmd:stata.trk} in the folder above its letter folder: PLUS, or any folder chosen with {cmd:net set ado} -- the version is the {cmd:d Version} line of the last {cmd:datalib.pkg} entry in that {cmd:stata.trk}, which is what {cmd:ado describe datalib} shows, with the {cmd:S} line as the source; several entries are flagged, because {cmd:ado uninstall datalib} then refuses. Otherwise, if a {cmd:VERSION} file with {cmd:datalib.pkg} beside it sits up to six folders above the file, it is a checkout, and that {cmd:VERSION} is the version. If neither holds -- the file was copied by hand, {cmd:stata.trk} has no datalib entry or cannot be read -- the row says {cmd:unknown} and why{p_end}
+{p2col:{it:datalib.ado}}the {cmd:*!} stamp of that file, and its path. This is what {cmd:which datalib} prints. A stamp is the version of one file, not of the package: since 2.3.0 a file changed in a release is stamped once, with that release's number (a command that versions on its own, such as {cmd:ibge}, gets its own next number instead), and a file left alone keeps an older one; releases before 2.3.0 could ship a stamp above the package (2.2.1 shipped {cmd:datalib.ado} v2.2.3). To ask which release is installed, read the {it:package} row or {cmd:ado describe datalib}, not {cmd:which}{p_end}
 {p2col:{it:session}}user and machine, both of which are configuration: a shared library behaves differently per user, and a cache is per machine{p_end}
 {p2col:{it:configuration}}both configuration files, present or not, with {cmd:*} on the one that supplied the root in force. A file that exists carries an {cmd:edit} link; one that does not is marked {cmd:not present} and carries a {cmd:create} link, because the file you are missing is usually the one you need -- {cmd:datalib_config.yml} is the only place a {cmd:libraries:} block is read from. Two
 files can supply it -- {cmd:user_config.yml} is read first,
@@ -33,7 +34,9 @@ machine has scanned. The one in force is marked {cmd:*}. Two links per row,
 because there are two questions: the {it:alias} runs {helpb datalib list} on
 that library, and the {it:path} opens its folder. A declared library is listed
 whether or not it has been scanned -- its counts read {cmd:never} until it
-has{p_end}
+has. A library whose file server did not answer reads {cmd:NO ANSWER} (with
+its drive letter when it has one): it was not read, and the next report asks
+again (since 2.3.0; see {it:Network drives} below){p_end}
 {p2col:{it:cache}}where the local catalogue copies live and how many there are{p_end}
 {p2col:{it:integrations}}{helpb nada}, {helpb ibge} and IPUMS, each reported
 {cmd:ready} only when the code is present {it:and} what it needs to run is set{p_end}
@@ -102,7 +105,35 @@ a mapped drive does not respond, datalib records it and skips it thereafter
 {it:without probing it again}, because probing a disconnected share costs the
 operating system's own timeout — measured at over six minutes. That record
 has to be forgettable, or a drive that comes back would stay invisible. Run
-this after reconnecting one.{p_end}
+this after reconnecting one. A drive that Windows itself reports as
+disconnected is not recorded: datalib asks Windows again on every call, and
+reads the drive as soon as Windows says it is connected. Since 2.3.0 a
+recorded drive whose file server answers is read, and its record dropped, without
+this option.{p_end}
+
+{pstd}{bf:Network drives} (since 2.3.0). Before it reads a library on a
+network drive, a {cmd://server/share} path or a macOS or Linux network mount,
+datalib asks the file server behind it: it tries to open a connection to the
+server's file-sharing port (445, or 2049 for NFS), limited to 2 seconds. The
+server is found with {cmd:net use} for a drive letter, in the path for
+{cmd://server/share}, and in the mount table on macOS and Linux. If the server
+does not answer, the library is not read, and datalib says so in one line:
+{it:root} {cmd:was not read: its server} {it:server} {cmd:did not answer on port 445 within 2 s.}
+If it answers, the library is read, even when Windows lists the drive as
+{cmd:Disconnected}, as it does for an idle share: reading it reconnects the
+drive. The server's answer is the one that counts because Windows' list of
+mapped drives can be wrong both ways: it has listed a drive as {cmd:OK} while
+the server behind it was down, and every read of it then waited out the
+operating system's own timeout. The answer is reused for 10 seconds. The same
+check runs in R and Python, with the same message.{p_end}
+
+{pstd}The local disk, {cmd:C:}, is never asked, nor is a drive letter Windows
+has not mapped. Without Stata's Python (Stata 15, or Python not set up), or with
+the limit set to 0, datalib goes by Windows' list of drives, as before 2.3.0.
+To change the limit, set {cmd:global datalib_probe_timeout} {it:seconds}, or
+the environment variable {cmd:DATALIB_PROBE_TIMEOUT}, which R and Python read
+too; it is a whole number of seconds, a fraction is rounded up, and 0 turns
+the check off.{p_end}
 
 {pstd}{opt libraryid} gives an existing library its id: a UUID written as an
 {cmd:id:} line in its marker, {cmd:<root>/.datalib/marker}. The root as typed
@@ -138,7 +169,7 @@ whoever set the machine up.{p_end}
 
 {title:Saved Results}
 {pstd}For the pass-through options, see {helpb getuserconfig}. The locally handled options return their own:{p_end}
-{synopt:{opt list}}{cmd:r(n_libs)} (= {cmd:r(n_sources)}), {cmd:r(n_declared)}, {cmd:r(n_missing)}, {cmd:r(n_scratch)}, {cmd:r(n_demo)}, {cmd:r(n_hidden)}, {cmd:r(winner)}, {cmd:r(cachedir)}, {cmd:r(version)}{p_end}
+{synopt:{opt list}}{cmd:r(n_libs)} (= {cmd:r(n_sources)}), {cmd:r(n_declared)}, {cmd:r(n_missing)}, {cmd:r(n_scratch)}, {cmd:r(n_demo)}, {cmd:r(n_hidden)}, {cmd:r(winner)}, {cmd:r(cachedir)}; {cmd:r(version)}, the package version ("unknown" when it cannot be read; before 2.3.0 this was the {cmd:datalib.ado} stamp), {cmd:r(ado_stamp)}, {cmd:r(pkg_origin)} ({cmd:installed}, {cmd:checkout} or {cmd:unknown}), {cmd:r(pkg_from)}, {cmd:r(n_pkg_entries)}{p_end}
 {synopt:{opt libraries}}{cmd:r(n)}, {cmd:r(file)}, and frame {cmd:dtlb_cfglibs}{p_end}
 {synopt:{opt clearcache}}{cmd:r(n_erased)}, {cmd:r(dir)}, {cmd:r(olddir)}{p_end}
 {synopt:{opt libraryid}}{cmd:r(root)}, {cmd:r(written)}, and {cmd:r(id)} or, when refused, {cmd:r(newid)}; {cmd:r(marker)}; with {opt new}, {cmd:r(oldid)}{p_end}

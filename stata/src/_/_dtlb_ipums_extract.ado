@@ -1,5 +1,6 @@
 *******************************************************************************
 * _dtlb_ipums_extract
+*! v2.3.0 15Dec2026  comments describe IPUMS API v2: the raw key, ?collection=<c>&version=2 on every call (#223)
 *! v1.11.0 12Aug2026                by Joao Pedro Azevedo (UNICEF)
 *!                                  and Minh Cong Nguyen (World Bank)
 * Submit and download an IPUMS-International extract via the IPUMS API.
@@ -88,8 +89,8 @@ program define _dtlb_ipums_extract, rclass
     }
 
     // -------- 3. Submit extract --------
-    // POST https://api.ipums.org/extracts/v1?collection=ipumsi
-    //   Authorization: Bearer `api_key'
+    // POST https://api.ipums.org/extracts?collection=ipumsi&version=2
+    //   Authorization: `api_key'    (the raw key, as IPUMS documents; no "Bearer")
     //   Body: <JSON request>
     // Response includes a numeric extract number and initial status.
 
@@ -97,8 +98,8 @@ program define _dtlb_ipums_extract, rclass
     display as text "  see https://developer.ipums.org/docs/v2/reference/extracts/"
 
     // -------- 4. Poll for completion --------
-    // GET https://api.ipums.org/extracts/v1/<extract_number>?collection=ipumsi
-    //   Authorization: Bearer `api_key'
+    // GET https://api.ipums.org/extracts/<extract_number>?collection=ipumsi&version=2
+    //   Authorization: `api_key'
     // Status field cycles through queued -> started -> produced -> completed,
     // or errors out as failed.
     // Poll every `poll_seconds' (default 30s) up to `max_wait_minutes' (default 120m).
@@ -151,13 +152,14 @@ end
 *******************************************************************************
 * IMPLEMENTATION NOTES (to do, in order):
 *
-* 1. Use Stata's `copy "https://api.ipums.org/..."` for HTTPS GET. The IPUMS
-*    REST API accepts `Authorization: Bearer <key>` headers, but Stata's
-*    built-in `copy` does not natively set headers. Two options:
-*    (a) Shell out to `curl` (cross-platform; requires curl on PATH)
-*    (b) Use `python:` block with the `ipumspy` library (cleaner; requires
-*        Python configured in Stata 17+)
-*    Recommend (b) for the v0.2 implementation; (a) as a no-Python fallback.
+* 1. Make every API call through __dtlb_ipums_api_read, the shipped transport
+*    (GET and POST). It implements the IPUMS API v2 contract: the raw key in
+*    the Authorization header (not "Bearer <key>"), ?collection=<c>&version=2
+*    on every call, and curl driven by a config file so the key never reaches
+*    argv. Stata's built-in `copy` cannot set request headers, so it cannot
+*    make these calls. (An earlier draft of this note proposed the `ipumspy`
+*    Python library; the transport, built since, is the route the redesign
+*    plan takes: internal/subcommand_redesign_plan.md, section 3.3.)
 *
 * 2. Saved-extract templates live at
 *    stata/src/registry/ipums_extracts/<id>.yaml. Schema:

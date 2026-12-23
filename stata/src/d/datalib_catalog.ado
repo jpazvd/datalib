@@ -1,7 +1,8 @@
 *******************************************************
 * datalib_catalog: the library's catalogue as the dataset in memory
 * Author: Joao Pedro Azevedo
-*! Version: 2.2.0      Date: <2026-12-14>
+*! Version: 2.3.0      Date: <2026-12-15>  refresh: no copy saved stops with r(603) after the note (#235)
+* Version: 2.2.0      Date: <2026-12-14>
 * 2.2.0: reads the catalogue saved beside the library, or this user's copy,
 *   instead of walking the tree on every call (plan section 6.2). -refresh-
 *   scans again and saves what it found; using() reads a catalogue file and
@@ -47,12 +48,15 @@ program define datalib_catalog, rclass
         * -quietly-: the scan's per-folder progress is a report about the
         * machine. Its note on where the catalogue went is an answer the user
         * can act on, so it is reprinted from r(), as -datalib- does (2.1.1).
-        capture quietly _dtlb_catalog, scan path(`"`root'"')
+        * -deferfail- (#235): a catalogue no copy could hold comes back as
+        * r(save_failed), so the rc below is only a walk that failed.
+        capture quietly _dtlb_catalog, scan path(`"`root'"') deferfail
         if (_rc) {
             local _src = _rc
             di as err `"{p}Could not read the library at {bf:`root'} (error r(`_src')).{p_end}"'
             exit 601
         }
+        local _sfail = (r(save_failed)==1)
         if (r(save_note)==1) {
             noi _dtlb_catalog, savenote path(`"`r(path)'"')           ///
                 savedlib(`r(saved_lib)') savedlocal(`r(saved_local)') ///
@@ -61,8 +65,12 @@ program define datalib_catalog, rclass
                 libcsv(`"`r(libcsv)'"') loccsv(`"`r(loccsv)'"')       ///
                 unsaved(`"`r(unsaved)'"')                             ///
                 sharedwith(`"`r(shared_with)'"')                      ///
-                libstep(`"`r(lib_step)'"') locstep(`"`r(loc_step)'"')
+                libstep(`"`r(lib_step)'"') locstep(`"`r(loc_step)'"') ///
+                refused(`r(save_refused)') keptn(`r(kept_n)')      ///
+                savefail(`r(save_failed)')
         }
+        * NO COPY SAVED (#235): said above; the data in memory is untouched.
+        if (`_sfail') exit 603
         _dtlb_catalog, read root(`"`root'"') country(`"`country'"') scanned
     }
     else if (`"`using'"'!="") {

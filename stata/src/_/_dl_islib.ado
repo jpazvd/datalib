@@ -1,7 +1,9 @@
 *******************************************************
 ** _dl_islib
 * Joao Pedro Azevedo
-*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
+*! v2.3.0 17Dec2026  ask the file server behind the root first, and let its answer decide (#230)
+* v2.3.0 15Dec2026  a skip rests on a reading taken now: a drive read as disconnected or reconnecting is asked again on every call, and is no longer marked dead (#226)
+* v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.15.1  2026-09-07
 *******************************************************
 * Normalise a path and decide whether it is a datalib LIBRARY (not merely an
@@ -14,10 +16,16 @@
 *             on a drive root such as Z:/)
 *   r(exists) 1 if the directory exists
 *   r(skipped_unreachable), r(volstate)
-*             set when the root was NOT read because the operating system
-*             reports its drive disconnected or reconnecting. r(volstate)
-*             carries which of the two it was. r(skipped_disconnected) is the
-*             older name for the same flag, kept for callers that read it.
+*             set when the root was NOT read: its file server did not answer
+*             (r(volstate) "no answer", since 2.3.0, #230), or the operating
+*             system reports its drive disconnected or reconnecting and the
+*             server could not be asked. r(volstate) carries which it was.
+*             r(skipped_disconnected) is the older name for the table's skip,
+*             kept for callers that read it.
+*   r(probe), r(server), r(port), r(timeout)
+*             what the file server behind the root answered (__dtlb_reach):
+*             r(probe) "unreachable" on a skip, "reachable" when it answered,
+*             absent when there was no server to ask
 *   r(skipped_offline), r(skipped_dead)
 *             set when the skip came from ${datalib_offline} or from the
 *             session/persisted memo instead
@@ -149,17 +157,81 @@ program define _dl_islib, rclass
             exit
         }
 
+        * (1a) ASK THE SERVER (#230). Find the file server behind the root
+        * and try to open a TCP connection to it, limited to 2 s by default
+        * (__dtlb_reach). Its answer decides, whatever the table of mappings
+        * below says:
+        *   unreachable  skip the root now -- on any platform, for a drive
+        *                letter, a //server/share path or a macOS or Linux
+        *                mount alike. The table only ever knew about letters.
+        *   reachable    read it, even when Windows lists the drive as
+        *                Disconnected, as it does for an idle share; touching
+        *                it reconnects the drive. A record of an earlier
+        *                failure is cleared.
+        *   unknown      no server to ask, or the check could not run: the
+        *                guards below decide, as before.
+        * Measured 17 Dec 2026: Windows listed L: as OK while the NAS behind
+        * it answered nothing, so every library on L: waited out the
+        * operating system's timeout, and a reinstall took 31 minutes; and it
+        * listed Z: as Disconnected while Azure Files answered in 0.16 s.
+        * Not marked dead: the answer is cheap to ask for again, and is
+        * reused for 10 seconds.
+        local _probe ""
+        if ("`vol'"!="C") {
+            capture __dtlb_reach, path(`"`p'"')
+            if (_rc==0) {
+                local _probe  "`r(state)'"
+                local _server `"`r(server)'"'
+                local _port   "`r(port)'"
+                local _tmo    "`r(timeout)'"
+            }
+        }
+        if ("`_probe'"=="unreachable") {
+            noi di as text `"{p}note: `p' was not read: its server `_server' did not answer on port `_port' within `_tmo' s.{p_end}"'
+            return scalar exists = 0
+            return scalar islib  = 0
+            return scalar skipped_unreachable = 1
+            return local  volstate "no answer"
+            return local  probe    "unreachable"
+            return local  server   `"`_server'"'
+            return local  port     "`_port'"
+            return local  timeout  "`_tmo'"
+            exit
+        }
+        local _reached = ("`_probe'"=="reachable")
+        if (`_reached') {
+            return local probe  "reachable"
+            return local server `"`_server'"'
+        }
+
         * (1b) ASK THE OS FIRST. Windows already knows a mapped drive is
         * disconnected and will say so in ~0.1s from local state, without
         * touching the network -- while probing the same drive costs its full
         * timeout (measured: t=366.90 for one -datalib-). One cheap question
         * replaces a very expensive one.
         *
-        * Asked once per volume per session, and only ever used to SKIP: a
-        * state this cannot classify returns "unknown" and we fall through to
-        * the probe exactly as before. Being wrong here must never make a
-        * reachable library invisible.
-        if (`isletter' & "`vol'"!="C" & "${dtlb_volstate_`vol'}"=="") {
+        * Only ever used to SKIP: a state this cannot classify returns
+        * "unknown" and we fall through to the probe exactly as before. Being
+        * wrong here must never make a reachable library invisible.
+        *
+        * WHEN TO ASK (#226). An answer that lets the caller through --
+        * "connected", or "unknown" -- is kept for the session: it costs
+        * nothing to be wrong about, because the probe that follows is the
+        * real test. An answer that SKIPS is never reused. "disconnected" and
+        * "reconnecting" are asked again on every call, so a skip always rests
+        * on what Windows says now.
+        *
+        * Until 2.3.0 every answer was kept, the skipping ones included. A
+        * drive read as disconnected once stayed skipped for the rest of the
+        * session -- while -net use- said OK and the folder listed in under a
+        * second -- and the message then said the operating system had just
+        * reported it. Found twice on live machines (Z:, then L: on 15 Dec
+        * 2026); the first time the remedy was only to point at
+        * -datalib config, retryvolumes-. Asking again costs ~0.1s, and only
+        * while a drive reads as disconnected.
+        * Not asked when the server answered at (1a): its answer is the one
+        * that counts.
+        if (!`_reached' & `isletter' & "`vol'"!="C" & inlist("${dtlb_volstate_`vol'}", "", "disconnected", "reconnecting")) {
             capture __dtlb_volstate, volume("`vol'")
             if (_rc==0) global dtlb_volstate_`vol' `"`r(state)'"'
             else        global dtlb_volstate_`vol' "unknown"
@@ -168,7 +240,10 @@ program define _dl_islib, rclass
         * Checked on every call rather than only when the state was just
         * fetched: the invalidation should react to what the state SAYS, not to
         * where it came from, and a string comparison costs nothing.
-        if (`isletter' & "`vol'"!="C") {
+        * #230: a server that answered at (1a) clears the record too, for a
+        * //server/share root as well as a drive letter.
+        local _back = (`isletter' & "`vol'"!="C" & "${dtlb_volstate_`vol'}"=="connected") | (`_reached' & "`vol'"!="")
+        if (`_back') {
             * A volume the OS reports CONNECTED is not dead, whatever an
             * earlier session recorded. Without this the memo is a one-way
             * door: guard (0) loads it, this guard asks the OS and is told
@@ -185,7 +260,7 @@ program define _dl_islib, rclass
             * Only "connected" clears it. "unknown" must not: that is the
             * answer for a shell we could not run or a status word we did
             * not recognise, and it is no evidence at all.
-            if ("${dtlb_volstate_`vol'}"=="connected" & "${dtlb_dead_`vol'}"=="1") {
+            if ("${dtlb_dead_`vol'}"=="1") {
                 global dtlb_dead_`vol' ""
 
                 * Drop it from the file too, or the next session reloads it.
@@ -215,7 +290,8 @@ program define _dl_islib, rclass
                     }
                 }
 
-                noi di as text `"{p}note: drive {bf:`vol':} is connected again; the offline record for it has been cleared.{p_end}"'
+                if (`isletter') noi di as text `"{p}note: drive {bf:`vol':} is connected again; the offline record for it has been cleared.{p_end}"'
+                else            noi di as text `"{p}note: the server behind {bf:`p'} answers again; the offline record for it has been cleared.{p_end}"'
             }
         }
         * A drive that is DISCONNECTED or RECONNECTING is dropped now, not
@@ -225,13 +301,16 @@ program define _dl_islib, rclass
         * Waiting on a maybe is worse than failing on a certainty, because the
         * caller can retry cheaply and cannot un-wait six minutes.
         *
-        * "Until there is a second attempt": the volume is marked dead below,
-        * so it stays dropped for the session. datalib_config, retryvolumes
-        * clears that when the operator knows the drive is back.
+        * NOT MARKED DEAD (#226). Until 2.3.0 this also set dtlb_dead_<V>,
+        * so the drive "stayed dropped for the session": guard (2) went on
+        * skipping it even after Windows said it was back, and only
+        * -datalib config, retryvolumes- or a restart brought it back. That
+        * flag means "a probe of this volume failed" -- what guard (2) and the
+        * persisted memo record -- and Windows' answer is not a probe. It is
+        * asked again at (1b) on the next call instead.
         local _vstate "${dtlb_volstate_`vol'}"
-        if (`isletter' & inlist("`_vstate'", "disconnected", "reconnecting")) {
+        if (!`_reached' & `isletter' & inlist("`_vstate'", "disconnected", "reconnecting")) {
             noi di as text `"{p}note: drive {bf:`vol':} is mapped but {bf:`_vstate'}, so {bf:`p'} was not read. The operating system reported this without contacting the share; probing it would have cost minutes.{p_end}"'
-            global dtlb_dead_`vol' = 1
             return scalar exists = 0
             return scalar islib  = 0
             return scalar skipped_unreachable = 1
@@ -272,7 +351,8 @@ program define _dl_islib, rclass
             * So: if the OS says the drive is CONNECTED, a missing directory is
             * an ordinary missing directory. Nothing timed out, there is
             * nothing to remember, and the caller gets exists=0 as it should.
-            local vconn = ("${dtlb_volstate_`vol'}"=="connected")
+            * A server that answered at (1a) counts as connected (#230).
+            local vconn = ("${dtlb_volstate_`vol'}"=="connected") | `_reached'
             if ("`vol'"!="" & "`vol'"!="C" & !`vconn') {
                 global dtlb_dead_`vol' = 1
 

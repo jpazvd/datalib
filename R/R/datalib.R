@@ -116,7 +116,10 @@ dl_find_latest <- function(root, country, year, survey, collection = NULL) {
 #'   [datalib_root()].
 #' @param master,adaptation Ask for the master or a harmonized adaptation.
 #' @param wrk Load the working vintage (`..._vWRK_M`).
-#' @param filename Exact file under `Data/Stata`, read as-is.
+#' @param filename Exact file under `Data/Stata`, read as-is: the way to open
+#'   a file no `module` opens, such as one filed under its producer's name.
+#'   A load that finds nothing to open lists the `.dta` files there and names
+#'   this argument (#245).
 #' @param nomerge Load the finest module alone instead of joining.
 #' @param nowarning Suppress the joining table.
 #' @return A data.frame stamped as [datalib_load()] documents.

@@ -1443,17 +1443,21 @@ local crc0 = r(checksum)
 local len0 = r(filelen)
 quietly checksum `"`d_libyml'"'
 local ycrc0 = r(checksum)
+* DTLB_TEST_BADCOPY truncates EVERY copy, so neither is saved: that stops a
+* scan with r(603) since #235, and -deferfail- returns the r() checked here.
 global DTLB_TEST_BADCOPY 1
 capture frame drop dtlb_catalog
 tempfile cap16d
 quietly log using "`cap16d'", replace text name(cap16d)
-_dtlb_catalog, scan path("`libroot'")
+_dtlb_catalog, scan path("`libroot'") deferfail
 local s_lib = r(saved_lib)
 local s_lrc = r(lib_rc)
+local s_sfl = r(save_failed)
 quietly log close cap16d
 global DTLB_TEST_BADCOPY
 assert `s_lib' == 0
 assert `s_lrc' == 693
+assert `s_sfl' == 1
 quietly checksum `"`d_lib'"'
 assert r(checksum) == `crc0' & r(filelen) == `len0'
 quietly checksum `"`d_libyml'"'
@@ -2031,6 +2035,12 @@ capture frame drop dtlb_catalog
 * r() a caller relies on, that the recovery line the note prints really
 * writes a readable catalogue, that the search path keeps the frame it names
 * after dropping its own, and that a clean rescan clears the leftover frame.
+*
+* THE RULE SINCE #235. One copy that fails is a Warning naming it, and the
+* scan goes on: the other copy is in place, so there is no frame to keep and
+* no export line. Only when NEITHER copy is saved is the catalogue kept in
+* dtlb_catalog_unsaved, and the scan then stops with r(603) after the note --
+* or, under -deferfail-, returns r(save_failed) for a caller that captured it.
 *===============================================================================
 display _newline as text _dup(80) "="
 display as text "TEST 12e — a failed save is said, with the way to keep the catalogue"
@@ -2072,14 +2082,18 @@ local e_librc = r(lib_rc)
 local e_unsv  `"`r(unsaved)'"'
 local e_loc   `"`r(loccsv)'"'
 local e_nv    = r(n_versions)
+local e_fail  = r(save_failed)
 quietly log close cap12e
 
 assert `e_slib' == 0
 assert `e_sloc' == 1
 assert `e_note' == 1
 assert `e_librc' != 0
-assert `"`e_unsv'"' == "dtlb_catalog_unsaved"
+assert `e_fail' == 0
+assert `"`e_unsv'"' == ""
 assert `e_nv' == 1
+capture frame dtlb_catalog_unsaved: describe, short
+assert _rc != 0
 
 local said12e = 0
 local keep12e = 0
@@ -2087,14 +2101,89 @@ tempname f12e
 file open `f12e' using "`cap12e'", read text
 file read `f12e' l12e
 while r(eof)==0 {
-    if strpos(`"`macval(l12e)'"', "Note:")                local said12e = `said12e' + 1
+    if strpos(`"`macval(l12e)'"', "Warning:")             local said12e = `said12e' + 1
     if strpos(`"`macval(l12e)'"', "dtlb_catalog_unsaved") local keep12e = `keep12e' + 1
     file read `f12e' l12e
 }
 file close `f12e'
 assert `said12e' > 0
+assert `keep12e' == 0
+display as result "PASS: a shared copy that could not be written is a warning; with the own copy saved, nothing is kept or offered for export"
+
+* (c) through the datalib search, which reads the saved catalogue first
+*     (#231) and walks only without one: with this user's copy erased and the
+*     library's blocked there is none, so it walks, and the warning still
+*     reaches the user through -capture quietly-.
+local e_logs = subinstr(`"`e_loc'"', ".csv", ".scans.csv", 1)
+capture erase `"`e_loc'"'
+capture erase `"`=substr(`"`e_loc'"', 1, strlen(`"`e_loc'"') - 4)'.yml"'
+capture erase `"`e_logs'"'
+local keepdl `"${datalib}"'
+global datalib "`lib12e'"
+capture frame drop dtlb_catalog_unsaved
+tempfile cap12e2
+quietly log using "`cap12e2'", replace text name(cap12e2)
+capture noisily datalib, country(XAA)
+local rc12e = _rc
+quietly log close cap12e2
+global datalib `"`keepdl'"'
+assert `rc12e' == 0
+local said12e2 = 0
+file open `f12e' using "`cap12e2'", read text
+file read `f12e' l12e
+while r(eof)==0 {
+    if strpos(`"`macval(l12e)'"', "Warning:")             local said12e2 = `said12e2' + 1
+    file read `f12e' l12e
+}
+file close `f12e'
+assert `said12e2' > 0
+capture frame dtlb_catalog_unsaved: describe, short
+assert _rc != 0
+display as result "PASS: datalib's quiet scan still says it; with the own copy saved there is no frame to keep"
+
+* (d) the per-user copy fails too, so NO copy is saved: both warnings, the
+*     catalog_cache setting named, the frame kept and its export line printed,
+*     and the scan stops with r(603) -- the 2.2.x scan returned rc 0 here
+capture erase `"`e_loc'"'
+capture erase `"`=substr(`"`e_loc'"', 1, strlen(`"`e_loc'"') - 4)'.yml"'
+capture erase `"`e_logs'"'
+capture mkdir `"`e_loc'"'
+mata: st_local("blk12e2", strofreal(direxists(st_local("e_loc"))))
+assert "`blk12e2'" == "1"
+capture frame drop dtlb_catalog
+capture frame drop dtlb_catalog_unsaved
+tempfile cap12e3
+quietly log using "`cap12e3'", replace text name(cap12e3)
+capture noisily _dtlb_catalog, scan path("`lib12e'")
+local e_rc4 = _rc
+quietly log close cap12e3
+assert `e_rc4' == 603
+local warn12e = 0
+local env12e = 0
+local keep12e = 0
+file open `f12e' using "`cap12e3'", read text
+file read `f12e' l12e
+while r(eof)==0 {
+    if strpos(`"`macval(l12e)'"', "Warning:")             local warn12e = `warn12e' + 1
+    if strpos(`"`macval(l12e)'"', "catalog_cache")        local env12e = `env12e' + 1
+    if strpos(`"`macval(l12e)'"', "dtlb_catalog_unsaved") local keep12e = `keep12e' + 1
+    file read `f12e' l12e
+}
+file close `f12e'
+assert `warn12e' >= 2
+assert `env12e' > 0
 assert `keep12e' > 0
-display as result "PASS: a shared copy that could not be written is said, with r() for callers"
+display as result "PASS: no copy saved is two warnings, the setting to change, the frame named, and r(603)"
+
+* (d') -deferfail-: the same scan returns rc 0 and r(save_failed) to a caller
+*      that captures it, so the caller can say it and stop on its own
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`lib12e'") deferfail
+assert r(save_failed) == 1
+assert r(saved_local) == 0 & r(saved_lib) == 0
+assert r(loc_rc) != 0
+assert `"`r(unsaved)'"' == "dtlb_catalog_unsaved"
+display as result "PASS: under deferfail the unsaved scan returns rc 0 and r(save_failed) = 1"
 
 * (b) the recovery line the note prints really writes a usable catalogue
 capture frame dtlb_catalog_unsaved: describe, short
@@ -2112,61 +2201,19 @@ frame t12e_back: confirm variable country year survey version relpath walk_id
 frame drop t12e_back
 display as result "PASS: the frame the note names exports to another folder and reads back"
 
-* (c) through the datalib search, which scans under -capture quietly- and
-*     then drops dtlb_catalog: the note still reaches the user, and the frame
-*     it names is still there.
-local keepdl `"${datalib}"'
-global datalib "`lib12e'"
-capture frame drop dtlb_catalog_unsaved
-tempfile cap12e2
-quietly log using "`cap12e2'", replace text name(cap12e2)
-capture noisily datalib, country(XAA)
-local rc12e = _rc
-quietly log close cap12e2
-global datalib `"`keepdl'"'
-assert `rc12e' == 0
-local said12e2 = 0
-file open `f12e' using "`cap12e2'", read text
-file read `f12e' l12e
-while r(eof)==0 {
-    if strpos(`"`macval(l12e)'"', "Note:")                local said12e2 = `said12e2' + 1
-    file read `f12e' l12e
-}
-file close `f12e'
-assert `said12e2' > 0
-capture frame dtlb_catalog_unsaved: describe, short
-assert _rc == 0
-display as result "PASS: datalib's quiet scan still says it, and keeps the frame it names"
-
-* (d) the per-user copy fails too: a warning, naming the catalog_cache setting
-local e_logs = subinstr(`"`e_loc'"', ".csv", ".scans.csv", 1)
-capture erase `"`e_loc'"'
-capture erase `"`=substr(`"`e_loc'"', 1, strlen(`"`e_loc'"') - 4)'.yml"'
-capture mkdir `"`e_loc'"'
-mata: st_local("blk12e2", strofreal(direxists(st_local("e_loc"))))
-assert "`blk12e2'" == "1"
+* (d'') the callers that capture the scan stop with r(603) too, after the
+*       note: datalib list (leaving no session key), and the datalib search
 capture frame drop dtlb_catalog
-tempfile cap12e3
-quietly log using "`cap12e3'", replace text name(cap12e3)
-_dtlb_catalog, scan path("`lib12e'")
-local e_sloc2 = r(saved_local)
-local e_locrc = r(loc_rc)
-quietly log close cap12e3
-assert `e_sloc2' == 0
-assert `e_locrc' != 0
-local warn12e = 0
-local env12e = 0
-file open `f12e' using "`cap12e3'", read text
-file read `f12e' l12e
-while r(eof)==0 {
-    if strpos(`"`macval(l12e)'"', "Warning:")           local warn12e = `warn12e' + 1
-    if strpos(`"`macval(l12e)'"', "catalog_cache") local env12e = `env12e' + 1
-    file read `f12e' l12e
-}
-file close `f12e'
-assert `warn12e' > 0
-assert `env12e' > 0
-display as result "PASS: a per-user copy that could not be written is a warning that says what to do"
+capture noisily datalib list, library("`lib12e'") rescan
+local e_rc5 = _rc
+assert `e_rc5' == 603
+assert `"${dtlb_list_root}"' == ""
+global datalib "`lib12e'"
+capture noisily datalib, country(XAA)
+local e_rc6 = _rc
+global datalib `"`keepdl'"'
+assert `e_rc6' == 603
+display as result "PASS: datalib list and the datalib search stop with r(603) when no copy is saved"
 
 * (e) once both can be written, a rescan is silent and clears the leftover
 capture rmdir `"`e_loc'"'
@@ -3472,12 +3519,369 @@ global datalib `"`keepdl'"'
 global DTLB_TEST_CFGFILE `"`keepcf'"'
 clear
 
+*===============================================================================
+* TEST 19 — datalib: in the sidecars and scans.csv is the PACKAGE version (#226)
+*===============================================================================
+* A file's *! stamp says when that one file last changed. The catalogue
+* recorded _dtlb_catalog.ado's, so a library scanned with 2.2.1 installed said
+* datalib: "2.2.6". It now records the package version, read by
+* __dtlb_pkgversion the way -datalib config, list- reads it. Two installs:
+*   (a) this checkout: VERSION;
+*   (b) an install whose stata.trk says 7.7.7. No stamp in the repository is
+*       7.7.7, so (b) tells the two readings apart even on release day, when
+*       every stamp touched in the cycle equals VERSION and (a) cannot.
+* The catalogue (catalog.yml, the per-user sidecar, scans.csv) and the index
+* (index.yml, its scans.csv) are both checked: different routines write
+* them, through the one _dtlb_catalog_pkgver. A library of its own, so the
+* committed fixture is not scanned again; per-user copies in this run's
+* scratch.
+*===============================================================================
+display _newline as text _dup(80) "="
+display as text "TEST 19 — the catalogue records the package version, not a file's stamp (#226)"
+display as text _dup(80) "="
+
+capture program drop _t19_ymlver
+program define _t19_ymlver, rclass
+    * r(v): the value of a sidecar's top-level datalib: line, unquoted;
+    * r(n): how many such lines it has.
+    args file
+    local v ""
+    local n 0
+    tempname fh
+    file open `fh' using `"`file'"', read text
+    file read `fh' l
+    while (r(eof)==0) {
+        if (regexm(`"`macval(l)'"', `"^datalib: "(.*)"$"')) {
+            local v = regexs(1)
+            local ++n
+        }
+        file read `fh' l
+    }
+    file close `fh'
+    return local v `"`v'"'
+    return scalar n = `n'
+end
+
+capture program drop _t19_logver
+program define _t19_logver, rclass
+    * r(v): the datalib column of the newest row of a scans.csv.
+    args file
+    preserve
+    quietly import delimited using `"`file'"', varnames(1) stringcols(_all) clear
+    local v = datalib[1]
+    restore
+    return local v `"`v'"'
+end
+
+local t19 "`QATMP'/dltest19"
+capture python: import shutil; shutil.rmtree(r"`t19'", ignore_errors=True)
+capture mkdir "`t19'"
+local t19lib "`t19'/lib"
+quietly datalib_makelib, path("`t19lib'") families(qa) seed(19) replace
+local keepcc19 `"${datalib_catalog_cache}"'
+global datalib_catalog_cache "`t19'/cc"
+tempname vf19
+file open `vf19' using "`repo'/VERSION", read text
+file read `vf19' t19v
+file close `vf19'
+local t19v = strtrim(`"`t19v'"')
+
+*-- (a) from this checkout: VERSION ---------------------------------------------
+__dtlb_pkgversion
+assert `"`r(origin)'"' == "checkout"
+assert `"`r(version)'"' == `"`t19v'"'
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`t19lib'")
+local a19_loc `"`r(loccsv)'"'
+local a19_locyml = substr(`"`a19_loc'"', 1, strlen(`"`a19_loc'"') - 4) + ".yml"
+foreach y in "`t19lib'/.datalib/catalog.yml" `"`a19_locyml'"' {
+    _t19_ymlver `"`y'"'
+    assert r(n) == 1
+    assert `"`r(v)'"' == `"`t19v'"'
+}
+_t19_logver "`t19lib'/.datalib/scans.csv"
+assert `"`r(v)'"' == `"`t19v'"'
+display as result "PASS: scanned from the checkout, both sidecars and scans.csv record VERSION (`t19v')"
+
+*-- (b) from an install whose stata.trk says 7.7.7 ------------------------------
+* The layout -net install- leaves: <ado dir>/d/datalib.ado, and stata.trk in
+* <ado dir>, one block per install. Put first on the adopath, it is the
+* datalib.ado that findfile answers with.
+local t19a "`t19'/ado"
+capture mkdir "`t19a'"
+capture mkdir "`t19a'/d"
+copy "`repo'/stata/src/d/datalib.ado" "`t19a'/d/datalib.ado", replace
+tempname th19
+file open `th19' using "`t19a'/stata.trk", write text replace
+file write `th19' "S `t19'/src" _n
+file write `th19' "N datalib.pkg" _n
+file write `th19' "D 15 Dec 2026" _n
+file write `th19' "U 1" _n
+file write `th19' "d datalib. An install made for TEST 19" _n
+file write `th19' "d Version 7.7.7" _n
+file write `th19' "f d/datalib.ado" _n
+file write `th19' "e" _n
+file close `th19'
+adopath ++ "`t19a'/d"
+* Every check inside one capture, so the adopath and the cache setting are put
+* back whatever fails; the code is asserted after.
+capture noisily {
+    __dtlb_pkgversion
+    assert `"`r(origin)'"' == "installed"
+    assert `"`r(version)'"' == "7.7.7"
+    assert r(n) == 1
+    capture frame drop dtlb_catalog
+    quietly _dtlb_catalog, scan path("`t19lib'")
+    local b19_loc `"`r(loccsv)'"'
+    local b19_locyml = substr(`"`b19_loc'"', 1, strlen(`"`b19_loc'"') - 4) + ".yml"
+    foreach y in "`t19lib'/.datalib/catalog.yml" `"`b19_locyml'"' {
+        _t19_ymlver `"`y'"'
+        assert r(n) == 1
+        assert `"`r(v)'"' == "7.7.7"
+    }
+    _t19_logver "`t19lib'/.datalib/scans.csv"
+    assert `"`r(v)'"' == "7.7.7"
+    quietly datalib_index, root("`t19lib'") clear maxnodes(5000)
+    _t19_ymlver "`t19lib'/.datalib/index/index.yml"
+    assert r(n) == 1
+    assert `"`r(v)'"' == "7.7.7"
+    _t19_logver "`t19lib'/.datalib/index/scans.csv"
+    assert `"`r(v)'"' == "7.7.7"
+}
+local rc19 = _rc
+adopath - "`t19a'/d"
+global datalib_catalog_cache `"`keepcc19'"'
+assert `rc19' == 0
+display as result "PASS: scanned and indexed from an install whose stata.trk says 7.7.7, every record says 7.7.7"
+capture python: import shutil; shutil.rmtree(r"`t19'", ignore_errors=True)
+capture frame drop dtlb_catalog
+clear
+
+*===============================================================================
+* TEST 20 — an empty walk is not saved over a catalogue that lists vintages
+*===============================================================================
+* REGRESSION (#231, reproduced on dev 54e156c). The scan saved whatever the
+* walk found. With the country folders moved out for a moment -- which is
+* what a share that lists as empty while it reconnects looks like -- a rescan
+* replaced the 8-row shared catalogue and this user's copy with empty ones,
+* and once the folders were back a read without -rescan- still found
+* nothing, for every reader of the library.
+*
+* Now the empty walk is refused: both copies stay as they were, a Warning
+* says so and names them, and the scan returns rc 0, since writing nothing
+* on purpose is not a failure. A library that really is empty, with nothing
+* saved for it, is still saved. And a folder that is not a library (its
+* shared copy is never written) whose own copy also fails has no copy saved,
+* which stops with r(603) like any other (#235).
+*
+* On a scratch copy of the fixture; rows are counted by -import delimited-,
+* not by the helper under test.
+*===============================================================================
+display _newline as text _dup(80) "="
+display as text "TEST 20 — an empty walk does not replace a catalogue that lists vintages"
+display as text _dup(80) "="
+
+capture program drop _t20_rows
+program define _t20_rows, rclass
+    args f
+    capture confirm file `"`f'"'
+    if (_rc) {
+        return scalar n = .
+        exit
+    }
+    capture frame drop _t20r
+    frame create _t20r
+    frame _t20r: quietly import delimited using `"`f'"', clear varnames(1) stringcols(_all)
+    frame _t20r: local n = _N
+    frame drop _t20r
+    return scalar n = `n'
+end
+
+local t20 "`QATMP'/dltest20"
+capture python: import shutil; shutil.rmtree(r"`t20'", ignore_errors=True)
+capture mkdir "`t20'"
+local lib20 "`t20'/datalib"
+python: import shutil; shutil.copytree(r"`libroot'", r"`lib20'")
+
+* (a) a good scan saves both copies
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`lib20'")
+local n20 = r(n_versions)
+local c20loc `"`r(loccsv)'"'
+local c20lib "`lib20'/.datalib/catalog.csv"
+assert `n20' > 0
+_t20_rows `"`c20lib'"'
+assert r(n) == `n20'
+_t20_rows `"`c20loc'"'
+assert r(n) == `n20'
+
+* (b) the walk finds nothing: refused, said, rc 0, both copies unchanged
+python: import os, shutil; os.makedirs(r"`t20'/away"); [shutil.move(os.path.join(r"`lib20'", d), r"`t20'/away") for d in os.listdir(r"`lib20'") if not d.startswith(".")]
+capture frame drop dtlb_catalog
+tempfile cap20
+quietly log using "`cap20'", replace text name(cap20)
+capture noisily _dtlb_catalog, scan path("`lib20'")
+local rc20  = _rc
+local ref20 = r(save_refused)
+local kep20 = r(kept_n)
+local slb20 = r(saved_lib)
+local slc20 = r(saved_local)
+local sfl20 = r(save_failed)
+local nv20  = r(n_versions)
+quietly log close cap20
+assert `rc20' == 0
+assert `nv20' == 0
+assert `ref20' == 1 & `kep20' == `n20'
+assert `slb20' == 0 & `slc20' == 0 & `sfl20' == 0
+_t20_rows `"`c20lib'"'
+assert r(n) == `n20'
+_t20_rows `"`c20loc'"'
+assert r(n) == `n20'
+local warn20 = 0
+tempname f20
+file open `f20' using "`cap20'", read text
+file read `f20' l20
+while r(eof)==0 {
+    if strpos(`"`macval(l20)'"', "Warning:") local warn20 = `warn20' + 1
+    file read `f20' l20
+}
+file close `f20'
+assert `warn20' > 0
+display as result "PASS: an empty walk over a catalogue of `n20' vintages saves nothing, says so, and returns rc 0"
+
+* (c) through datalib list: the rescan says no vintages and keeps no key;
+*     with the folders back, a read without -rescan- finds the saved catalogue
+capture frame drop dtlb_catalog
+quietly datalib list, library("`lib20'") rescan
+* r(n) is a macro from datalib list, so compared as text / converted
+assert "`r(n)'" == "0"
+assert `"${dtlb_list_root}"' == ""
+python: import os, shutil; [shutil.move(os.path.join(r"`t20'/away", d), r"`lib20'") for d in os.listdir(r"`t20'/away")]
+quietly datalib list, library("`lib20'")
+assert real("`r(n)'") > 0 & real("`r(n)'") < .
+display as result "PASS: after the empty walk, the saved catalogue still answers datalib list"
+
+* (d) a library that really is empty, with nothing saved, is saved
+local lib20e "`t20'/empty/datalib"
+capture mkdir "`t20'/empty"
+capture mkdir "`lib20e'"
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`lib20e'")
+assert r(save_refused) == 0
+assert r(saved_local) == 1
+assert r(save_failed) == 0
+display as result "PASS: an empty library with nothing saved for it is saved as empty"
+
+* (e) a folder that is not a library: a Note with its own copy saved (rc 0);
+*     with its own copy failing too, no copy is saved, and that is r(603)
+local nl20 "`t20'/notalib"
+capture mkdir "`nl20'"
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`nl20'")
+assert r(not_a_library) == 1 & r(saved_local) == 1 & r(save_failed) == 0
+local nl20loc `"`r(loccsv)'"'
+mata: st_local("nl20b", pathbasename(st_local("nl20loc")))
+global DTLB_TEST_NOREAD `"`nl20b'"'
+capture frame drop dtlb_catalog
+capture noisily _dtlb_catalog, scan path("`nl20'")
+local rc20e = _rc
+global DTLB_TEST_NOREAD
+assert `rc20e' == 603
+display as result "PASS: not a library is a note with the own copy saved, and r(603) when that copy fails too"
+
+capture frame drop dtlb_catalog
+capture frame drop dtlb_catalog_unsaved
+global dtlb_list_root ""
+capture erase `"`c20loc'"'
+capture erase `"`=substr(`"`c20loc'"', 1, strlen(`"`c20loc'"') - 4)'.yml"'
+capture erase `"`=subinstr(`"`c20loc'"', ".csv", ".scans.csv", 1)'"'
+capture python: import shutil; shutil.rmtree(r"`t20'", ignore_errors=True)
+
+*===============================================================================
+* TEST 21 — each copy that fails is a warning; no copy saved stops (#235)
+*===============================================================================
+* TEST 12e covers this with a directory planted where a file must go; this is
+* the same rule through the read-back hook ($DTLB_TEST_NOREAD), which fails
+* exactly the copy whose path it names, so all three cases are run on one
+* tree: the shared copy only, the own copy only, and both.
+*===============================================================================
+display _newline as text _dup(80) "="
+display as text "TEST 21 — a failed copy is a warning; no copy saved is r(603)"
+display as text _dup(80) "="
+
+local t21 "`QATMP'/dltest21"
+capture python: import shutil; shutil.rmtree(r"`t21'", ignore_errors=True)
+capture mkdir "`t21'"
+local lib21 "`t21'/datalib"
+python: import shutil; shutil.copytree(r"`libroot'", r"`lib21'")
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`lib21'")
+local n21 = r(n_versions)
+local loc21 `"`r(loccsv)'"'
+mata: st_local("loc21b", pathbasename(st_local("loc21")))
+
+* (a) the shared copy fails: warning, rc 0, own copy saved, nothing kept
+capture frame drop dtlb_catalog
+capture frame drop dtlb_catalog_unsaved
+global DTLB_TEST_NOREAD "/.datalib/catalog.csv"
+capture noisily _dtlb_catalog, scan path("`lib21'")
+local rc21 = _rc
+local a21 "`r(saved_lib)' `r(saved_local)' `r(save_failed)' [`r(unsaved)']"
+global DTLB_TEST_NOREAD
+assert `rc21' == 0
+assert `"`a21'"' == "0 1 0 []"
+capture frame dtlb_catalog_unsaved: describe, short
+assert _rc != 0
+display as result "PASS: the shared copy failing is rc 0 with the own copy saved and nothing kept"
+
+* (b) the own copy fails: rc 0, shared copy saved
+capture frame drop dtlb_catalog
+global DTLB_TEST_NOREAD `"`loc21b'"'
+capture noisily _dtlb_catalog, scan path("`lib21'")
+local rc21 = _rc
+local b21 "`r(saved_lib)' `r(saved_local)' `r(save_failed)' [`r(unsaved)']"
+global DTLB_TEST_NOREAD
+assert `rc21' == 0
+assert `"`b21'"' == "1 0 0 []"
+display as result "PASS: the own copy failing is rc 0 with the shared copy saved"
+
+* (c) both fail: r(603), and the catalogue kept in dtlb_catalog_unsaved
+capture frame drop dtlb_catalog
+global DTLB_TEST_NOREAD ".csv"
+capture noisily _dtlb_catalog, scan path("`lib21'")
+local rc21 = _rc
+global DTLB_TEST_NOREAD
+assert `rc21' == 603
+capture frame dtlb_catalog_unsaved: describe, short
+assert _rc == 0
+frame dtlb_catalog_unsaved: quietly count
+assert r(N) == `n21'
+display as result "PASS: both copies failing is r(603), with the `n21' rows kept in dtlb_catalog_unsaved"
+
+* (d) a clean scan after it: silent, and the leftover frame goes
+capture frame drop dtlb_catalog
+quietly _dtlb_catalog, scan path("`lib21'")
+assert r(save_note) == 0 & r(save_failed) == 0
+capture frame dtlb_catalog_unsaved: describe, short
+assert _rc != 0
+display as result "PASS: a clean scan afterwards says nothing and drops the leftover frame"
+
+capture frame drop dtlb_catalog
+capture erase `"`loc21'"'
+capture erase `"`=substr(`"`loc21'"', 1, strlen(`"`loc21'"') - 4)'.yml"'
+capture erase `"`=subinstr(`"`loc21'"', ".csv", ".scans.csv", 1)'"'
+capture python: import shutil; shutil.rmtree(r"`t21'", ignore_errors=True)
+
 *-- leave the fixture as it was found ------------------------------------------
 * The fixture is COMMITTED. A suite that leaves generated files inside it makes
 * the next -git status- lie about the working tree.
 capture erase "`libroot'/.datalib/catalog.csv"
 capture erase "`libroot'/.datalib/scans.csv"
 capture erase "`libroot'/.datalib/catalog.yml"
+
+* Undo qa/_qa_scratch.do if this suite made the folder, run on its own (#229).
+local qa_failed = (${dtlb_cat_fail} > 0)
+include "`repo'/qa/_qa_scratch_end.do"
 
 display _newline as result _dup(80) "="
 if (${dtlb_cat_fail} > 0) {

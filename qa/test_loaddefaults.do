@@ -11,6 +11,9 @@
 *   LD-6  the r() contract survives -quietly- (the channel a script reads)
 *   LD-10 a vintage deposited without a module loads its one <stem>.dta (#201)
 *   LD-11 a vintage with no data file at all is rc 601, never an empty rc 0
+*   LD-12 ... LD-17 a load that finds nothing to open lists the .dta files the
+*         vintage holds and names the filename() call that opens one (#245);
+*         LD-14b a missing second module leaves the data in memory alone
 *
 * FIXTURES ARE DERIVED, NOT FORGED. Each no-master tree is built by
 * datalib_makelib and then has its master vintages removed, so what remains is
@@ -32,6 +35,10 @@ capture mkdir "qa/logs"
 log using "qa/logs/test_loaddefaults.log", replace text
 
 local repo "`c(pwd)'"
+
+* This run's scratch folder; the per-user catalogue copies go there too, so a
+* suite run on its own writes nothing into the operator's ~/.datalib (#229).
+include "`repo'/qa/_qa_scratch.do"
 adopath ++ "`repo'/stata/src/_"
 adopath ++ "`repo'/stata/src/d"
 adopath ++ "`repo'/stata/src/g"
@@ -356,6 +363,213 @@ if (`rc11' != 601) {
 else display as result "PASS: LD-11 an empty vintage is rc 601"
 
 *===============================================================================
+display as text _dup(80) "="
+display as text "LD-12 to LD-17 -- nothing to open: what the vintage holds, and filename() (#245)"
+display as text _dup(80) "="
+*===============================================================================
+* A load that found nothing to open named what it looked for and not what was
+* there, and never mentioned filename(), the one call that opens a file filed
+* under its producer's name. The same cases and the same sentences are in R
+* (test-load-nothing-to-open.R) and Python (test_load_nothing_to_open.py);
+* only the call in the hint is each language's own.
+*
+* The vintages are made by datalib create, then given their files:
+*   2015  AFHR70FL.DTA Zeta.dta alpha.dta "my file.dta" producer_file.dta, plus
+*         what must not be listed: .hidden.dta, notes.txt, a folder sub.dta
+*   2016  <stem>_hh.dta only
+*   2018  <stem>_m01.dta ... <stem>_m11.dta and zz_other.dta
+*   2019  notes.txt only
+*   2017  an IPUMS adaptation holding producer.dta only
+local NTO "`base'_ld/nothing"
+capture mkdir "`NTO'"
+foreach y in 2015 2016 2018 2019 {
+    quietly datalib create, country(XAA) year(`y') survey(XHS) vm(1) root("`NTO'") create
+}
+quietly datalib create, country(XAA) year(2017) survey(XHS) kind(adaptation) ///
+    collection(IPUMS) vm(1) va(1) root("`NTO'") create
+local A17 "`NTO'/XAA/XAA_2017_XHS/XAA_2017_XHS_v01_M_v01_A_IPUMS"
+capture mkdir "`A17'/Data"
+capture mkdir "`A17'/Data/Stata"
+local D15 "`NTO'/XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M/Data/Stata"
+local D16 "`NTO'/XAA/XAA_2016_XHS/XAA_2016_XHS_v01_M/Data/Stata"
+local D18 "`NTO'/XAA/XAA_2018_XHS/XAA_2018_XHS_v01_M/Data/Stata"
+local D19 "`NTO'/XAA/XAA_2019_XHS/XAA_2019_XHS_v01_M/Data/Stata"
+local D17 "`A17'/Data/Stata"
+sysuse auto, clear
+foreach f in AFHR70FL.DTA Zeta.dta alpha.dta "my file.dta" producer_file.dta .hidden.dta {
+    quietly save `"`D15'/`f'"', replace
+}
+capture mkdir "`D15'/sub.dta"
+quietly save "`D16'/XAA_2016_XHS_v01_M_hh.dta", replace
+forvalues j = 1/11 {
+    local jj : display %02.0f `j'
+    quietly save "`D18'/XAA_2018_XHS_v01_M_m`jj'.dta", replace
+}
+quietly save "`D18'/zz_other.dta", replace
+quietly save "`D17'/producer.dta", replace
+foreach d in D15 D19 {
+    tempname fhn
+    file open `fhn' using "``d''/notes.txt", write text replace
+    file write `fhn' "not data" _char(10)
+    file close `fhn'
+}
+global datalib "`NTO'"
+global datalib_checked "`NTO'"
+
+local FIVE "It holds 5 .dta files: AFHR70FL.DTA, Zeta.dta, alpha.dta, my file.dta, producer_file.dta."
+local HINT "To open a file not named XAA_2015_XHS_v01_M_<module>.dta, give its name: filename(AFHR70FL.DTA) data"
+
+* Runs the load in `0' with its output captured (widened first), and returns
+* the rc and the whole capture as one line: a {p} paragraph wraps at a space,
+* so joining the lines with a space gives each sentence back whole.
+capture program drop _ld_nto
+program define _ld_nto, rclass
+    local _ls0 = c(linesize)
+    set linesize 255
+    tempfile cap
+    quietly log using "`cap'", replace text name(ldnto)
+    capture noisily `0'
+    local rc = _rc
+    quietly log close ldnto
+    set linesize `_ls0'
+    local all ""
+    tempname fh
+    file open `fh' using "`cap'", read text
+    file read `fh' l
+    while r(eof)==0 {
+        local all `"`all' `macval(l)'"'
+        file read `fh' l
+    }
+    file close `fh'
+    return scalar rc = `rc'
+    return local text `"`all'"'
+end
+
+*-- LD-12 the helper's own sentences, exactly -----------------------------------
+* -capture-: a missing helper is a failure of this check, not the end of the
+* suite.
+local bad12 ""
+capture quietly _dl_dtalist, dir("`D15'") stem("XAA_2015_XHS_v01_M")
+if (_rc) local bad12 `"`bad12' [_dl_dtalist rc=`=_rc']"'
+else if (r(n)!=5) | (`"`r(listing)'"'!=`"`FIVE'"') | (`"`r(hint)'"'!=`"`HINT'"') | (`"`r(file)'"'!="AFHR70FL.DTA") {
+    local bad12 `"`bad12' [2015: n=`r(n)' `r(listing)' | `r(hint)']"'
+}
+capture quietly _dl_dtalist, dir("`D16'") stem("XAA_2016_XHS_v01_M")
+if (_rc) local bad12 `"`bad12' [_dl_dtalist rc=`=_rc']"'
+else if (`"`r(listing)'"'!="It holds 1 .dta file: XAA_2016_XHS_v01_M_hh.dta.") | (`"`r(hint)'"'!="") {
+    local bad12 `"`bad12' [2016: `r(listing)' | `r(hint)']"'
+}
+local ten ""
+forvalues j = 1/10 {
+    local jj : display %02.0f `j'
+    local ten = cond(`j'==1, "XAA_2018_XHS_v01_M_m`jj'.dta", "`ten', XAA_2018_XHS_v01_M_m`jj'.dta")
+}
+capture quietly _dl_dtalist, dir("`D18'") stem("XAA_2018_XHS_v01_M")
+if (_rc) local bad12 `"`bad12' [_dl_dtalist rc=`=_rc']"'
+else if (`"`r(listing)'"'!="It holds 12 .dta files: `ten', and 2 more.") | ///
+   (`"`r(hint)'"'!="To open a file not named XAA_2018_XHS_v01_M_<module>.dta, give its name: filename(zz_other.dta) data") {
+    local bad12 `"`bad12' [2018: `r(listing)' | `r(hint)']"'
+}
+capture quietly _dl_dtalist, dir("`D19'") stem("XAA_2019_XHS_v01_M")
+if (_rc) local bad12 `"`bad12' [_dl_dtalist rc=`=_rc']"'
+else if (r(n)!=0) | (`"`r(listing)'"'!="It holds no .dta files.") | (`"`r(hint)'"'!="") {
+    local bad12 `"`bad12' [2019: n=`r(n)' `r(listing)' | `r(hint)']"'
+}
+if (`"`bad12'"'!="") {
+    display as error `"FAIL: LD-12 `bad12'"'
+    local nfail = `nfail' + 1
+}
+else display as result "PASS: LD-12 the listing: sorted, dot-files, folders and non-.dta left out, ten then 'and N more', the hint only for a file no module() opens"
+
+*-- LD-13 no module() asked for, nothing to open --------------------------------
+sysuse auto, clear
+keep foreign
+_ld_nto datalib, country(XAA) year(2015) survey(XHS) vm(v01) clear
+local t13 `"`r(text)'"'
+local saw13 = strpos(`"`t13'"', "holds neither XAA_2015_XHS_v01_M.dta nor any XAA_2015_XHS_v01_M_<module>.dta.") > 0
+if (r(rc)!=601) | (!`saw13') | (!strpos(`"`t13'"', `"`FIVE'"')) | (!strpos(`"`t13'"', `"`HINT'"')) {
+    display as error "FAIL: LD-13 rc=`r(rc)', looked-for line `saw13', listing `=strpos(`"`t13'"', `"`FIVE'"')>0', hint `=strpos(`"`t13'"', `"`HINT'"')>0'"
+    local nfail = `nfail' + 1
+}
+else display as result "PASS: LD-13 no module(): rc 601, what was looked for, the five files, filename(AFHR70FL.DTA) data"
+
+*-- LD-14 module() names a file that is not there ------------------------------
+* ... and the data in memory is left alone: every module is checked before any
+* is read.
+sysuse auto, clear
+keep foreign
+_ld_nto datalib, country(XAA) year(2015) survey(XHS) vm(v01) module(producer_file) clear
+local t14 `"`r(text)'"'
+local rc14 = r(rc)
+local saw14 = strpos(`"`t14'"', "File XAA_2015_XHS_v01_M_producer_file.dta not found under `D15'.") > 0
+if (`rc14'!=601) | (!`saw14') | (!strpos(`"`t14'"', `"`FIVE'"')) | (!strpos(`"`t14'"', `"`HINT'"')) {
+    display as error "FAIL: LD-14 rc=`rc14', looked-for line `saw14', listing `=strpos(`"`t14'"', `"`FIVE'"')>0', hint `=strpos(`"`t14'"', `"`HINT'"')>0'"
+    local nfail = `nfail' + 1
+}
+else if (c(k)!=1) | (_N!=74) {
+    display as error "FAIL: LD-14 the data in memory changed (k=`=c(k)', N=`=_N')"
+    local nfail = `nfail' + 1
+}
+else display as result "PASS: LD-14 module(producer_file): rc 601, the file looked for, the listing, the hint; memory untouched"
+
+*-- LD-14b two modules, the second not there: nothing is read ------------------
+* The legacy path read each module in turn with -use, clear-, so the first one
+* replaced the data in memory before the second was found missing.
+sysuse auto, clear
+keep foreign
+_ld_nto datalib, country(XAA) year(2016) survey(XHS) vm(v01) module(hh hl) clear
+local rc14b = r(rc)
+local saw14b = strpos(`"`r(text)'"', "File XAA_2016_XHS_v01_M_hl.dta not found under `D16'.") > 0
+if (`rc14b'!=601) | (!`saw14b') {
+    display as error "FAIL: LD-14b rc=`rc14b', looked-for line `saw14b'"
+    local nfail = `nfail' + 1
+}
+else if (c(k)!=1) | (_N!=74) {
+    display as error "FAIL: LD-14b the data in memory was replaced (k=`=c(k)', N=`=_N')"
+    local nfail = `nfail' + 1
+}
+else display as result "PASS: LD-14b module(hh hl) with no hl: rc 601 before anything is read; memory untouched"
+
+*-- LD-15 the call the hint names opens the file --------------------------------
+capture datalib, country(XAA) year(2015) survey(XHS) vm(v01) filename(AFHR70FL.DTA) data clear
+if (_rc!=0) | (_N!=74) {
+    display as error "FAIL: LD-15 filename(AFHR70FL.DTA) data: rc=`=_rc', N=`=_N'"
+    local nfail = `nfail' + 1
+}
+else display as result "PASS: LD-15 filename(AFHR70FL.DTA) data loads the file the hint names"
+
+*-- LD-16 a module file there but not the one asked for: no hint ---------------
+_ld_nto datalib, country(XAA) year(2016) survey(XHS) vm(v01) module(hl) clear
+local t16 `"`r(text)'"'
+if (r(rc)!=601) | (!strpos(`"`t16'"', "It holds 1 .dta file: XAA_2016_XHS_v01_M_hh.dta.")) | (strpos(`"`t16'"', "give its name")>0) {
+    display as error "FAIL: LD-16 rc=`r(rc)': `t16'"
+    local nfail = `nfail' + 1
+}
+else display as result "PASS: LD-16 module(hl) beside <stem>_hh.dta: the one file, and no filename() hint"
+
+*-- LD-17 an IPUMS adaptation: the registry's words, then the listing -----------
+local H17 "To open a file not named XAA_2017_XHS_v01_M_v01_A_IPUMS_<module>.dta, give its name: filename(producer.dta) data"
+_ld_nto datalib, country(XAA) year(2017) survey(XHS) collection(IPUMS) vm(v01) va(v01) clear
+local t17 `"`r(text)'"'
+local rc17 = r(rc)
+_ld_nto datalib, country(XAA) year(2017) survey(XHS) collection(IPUMS) vm(v01) va(v01) module(hl) clear
+local t17b `"`r(text)'"'
+local rc17b = r(rc)
+local reg17 = strpos(`"`t17'"', "No module the IPUMS registry loads by default (hh hl) is in this vintage") > 0
+local fil17 = strpos(`"`t17b'"', "File XAA_2017_XHS_v01_M_v01_A_IPUMS_hl.dta not found under `D17'.") > 0
+local one17 = strpos(`"`t17'"', "It holds 1 .dta file: producer.dta.") > 0 & strpos(`"`t17b'"', "It holds 1 .dta file: producer.dta.") > 0
+local hin17 = strpos(`"`t17'"', `"`H17'"') > 0 & strpos(`"`t17b'"', `"`H17'"') > 0
+if (`rc17'!=601) | (`rc17b'!=601) | (!`reg17') | (!`fil17') | (!`one17') | (!`hin17') {
+    display as error "FAIL: LD-17 rc=`rc17'/`rc17b', registry line `reg17', file line `fil17', listing `one17', hint `hin17'"
+    local nfail = `nfail' + 1
+}
+else display as result "PASS: LD-17 IPUMS adaptation: the registry's line (no module()) or the file's (module(hl)), then producer.dta and its filename()"
+
+*===============================================================================
+* Undo qa/_qa_scratch.do if this suite made the folder, run on its own (#229).
+local qa_failed = (`nfail' > 0)
+include "`repo'/qa/_qa_scratch_end.do"
+
 display _newline as text _dup(80) "="
 if (`nfail' > 0) {
     display as error "`nfail' CHECK(S) FAILED"

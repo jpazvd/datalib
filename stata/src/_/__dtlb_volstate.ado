@@ -1,5 +1,6 @@
 *******************************************************************************
 * __dtlb_volstate
+*! v2.3.0 15Dec2026  test seam: $DTLB_NETUSE names canned -net use- output (#226)
 *! v1.8.2  09Aug2026               by Joao Pedro Azevedo (UNICEF)
 *!                                  and Minh Cong Nguyen (World Bank)
 * Ask the OPERATING SYSTEM whether a mapped drive is connected, without
@@ -52,14 +53,25 @@ program define __dtlb_volstate, rclass
     * that changes no behaviour.
     if (!regexm("`v'", "^[A-Z]$")) exit
 
-    if ("`os'"!="Windows") exit          // mapped-letter concept is Windows-only
+    * TEST SEAM (#226). $DTLB_NETUSE names a file of canned -net use- output,
+    * read in place of running the command, the way $DTLB_NOPYTHON forces the
+    * Mata path in __dtlb_libdir. It lets the suite say what Windows answers
+    * for a drive letter -- disconnected now, OK a moment later -- without a
+    * real mapping, and so test that a skip rests on a fresh answer. It also
+    * bypasses the OS test, so the same cases run on any platform. Never set
+    * outside the tests.
+    local canned `"$DTLB_NETUSE"'
+    if ("`os'"!="Windows" & `"`canned'"'=="") exit          // mapped-letter concept is Windows-only
 
     * -shell- may be refused on a locked-down machine. That is not an error
     * here: it is one more reason to answer "unknown" and let the caller
     * proceed as before.
     tempfile out
-    capture quietly shell net use > "`out'" 2>&1
-    if (_rc) exit
+    if (`"`canned'"'!="") local out `"`canned'"'
+    else {
+        capture quietly shell net use > "`out'" 2>&1
+        if (_rc) exit
+    }
     capture confirm file "`out'"
     if (_rc) exit
 

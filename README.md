@@ -49,9 +49,9 @@ again.
 
 | Component | Folder | Version | Requires | README | Changelog |
 |---|---|---|---|---|---|
-| **Stata** commands | [`stata/src/`](stata/src/) | 2.2.1 | Stata 15+ for `datalib`; 16+ for the catalogue, self-describing loads and `datalib clone` (with Python); optionally [`yaml`](https://github.com/jpazvd/yaml) 2.0.0+ for richer catalogue metadata | [stata/README.md](stata/README.md); [`help datalib`](stata/src/d/datalib.sthlp) | [CHANGELOG.md](CHANGELOG.md) |
-| **Python** package `datalib` | [`python/`](python/) | 2.2.1 | Python 3.9+ | [python/README.md](python/README.md) | [CHANGELOG.md](CHANGELOG.md) |
-| **R** package `datalib` | [`R/`](R/) | 2.2.1 | R with `haven`, `yaml` and `fs` | [R/README.md](R/README.md) | [CHANGELOG.md](CHANGELOG.md) |
+| **Stata** commands | [`stata/src/`](stata/src/) | 2.3.0 | Stata 15+ for `datalib`; 16+ for the catalogue, self-describing loads and `datalib clone` (with Python); optionally [`yaml`](https://github.com/jpazvd/yaml) 2.0.0+ for richer catalogue metadata | [stata/README.md](stata/README.md); [`help datalib`](stata/src/d/datalib.sthlp) | [CHANGELOG.md](CHANGELOG.md) |
+| **Python** package `datalib` | [`python/`](python/) | 2.3.0 | Python 3.9+ | [python/README.md](python/README.md) | [CHANGELOG.md](CHANGELOG.md) |
+| **R** package `datalib` | [`R/`](R/) | 2.3.0 | R with `haven`, `yaml` and `fs` | [R/README.md](R/README.md) | [CHANGELOG.md](CHANGELOG.md) |
 
 How to install each is in [Quick start](#quick-start). Python and R install from
 a clone: the Python package is not on PyPI (the `datalib` there is a different
@@ -129,6 +129,10 @@ row is refused unless you pass `unrecorded`, and `verify(size)` /
 * Stata
 net install datalib, from(https://raw.githubusercontent.com/jpazvd/datalib/main/)
 ```
+
+To see which release is installed, use `ado describe datalib` or the `package`
+row of `datalib config, list`. `which datalib` prints the version stamp of one
+file, `datalib.ado`, which need not be the package's.
 
 `datalib` reads a vintage's `datalib.yaml` without help, but richer YAML
 metadata in the catalog needs the `yaml` parser, which is an **optional

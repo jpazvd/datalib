@@ -84,6 +84,37 @@ dl_list_files <- function(path, glob = NULL) {
   sort(out)
 }
 
+# The files of `path` AND of its sub-folders, as paths relative to `path`
+# ("/" between parts): the folder's own files first, as dl_list_files() lists
+# them, then each sub-folder in turn, walked the same way (#242). For Doc and
+# Programs, which the folder convention files in sub-folders (the default
+# folder plan makes Doc/Questionnaires, Doc/Reports and Doc/Technical); the Data sections
+# are flat by rule and use dl_list_files(). `glob` is matched on each file's
+# own name, so "*.pdf" finds the PDFs at any depth. Folders whose name starts
+# with "." are machinery and are not walked (fs::dir_ls() leaves them out),
+# and the walk stops 20 levels down -- as Stata's _dl_lstree and Python's
+# catalog._tree_names do.
+#
+# A LINK TO A FOLDER IS WALKED LIKE THE FOLDER. Stata's `: dir ... dirs' lists
+# a symbolic link or a Windows junction as a folder, and Python's
+# DirEntry.is_dir() follows it, but fs types both "symlink", so dl_list_dirs()
+# (type = "directory") left them out and R alone listed nothing behind one
+# (measured on a junction, 17 Dec 2026). Stata cannot tell a link from a
+# folder, so following is the rule all three can keep; the depth limit stops
+# a link that points back up its own branch.
+dl_list_tree <- function(path, glob = NULL, depth = 0L) {
+  if (!fs::dir_exists(path)) return(character(0))
+  out <- dl_list_files(path, glob = glob)
+  if (depth >= 20L) return(out)
+  subs <- as.character(fs::dir_ls(path, type = c("directory", "symlink")))
+  subs <- sort(basename(subs[fs::dir_exists(subs)]))
+  for (d in subs) {
+    sub <- dl_list_tree(file.path(path, d), glob = glob, depth = depth + 1L)
+    if (length(sub)) out <- c(out, paste0(d, "/", sub))
+  }
+  out
+}
+
 # The on-disk spelling of `name` among `candidates`, matched without regard to
 # case (Windows and the Stata leg are case-insensitive; Linux is not, and the
 # grammar is uppercase-once). NA when absent.
@@ -97,6 +128,14 @@ dl_match_name <- function(name, candidates) {
 # share names the path that was looked for rather than reporting an empty
 # library or a missing country.
 dl_require_root <- function(root, call = sys.call(-1)) {
+  # Ask the file server behind the root first (#230, R/R/reach.R): one that
+  # does not answer stops here in seconds, instead of fs::dir_exists() waiting
+  # out the operating system's timeout. Same sentence as the Stata and Python
+  # legs; still error 601.
+  r <- dl_reach(root)
+  if (identical(r$state, "unreachable")) {
+    err_not_found(dl_reach_message(root, r), call = call, stata_rc = 601L)
+  }
   if (!fs::dir_exists(root)) {
     err_not_found(sprintf("datalib library root not found: %s.", root),
                   call = call, stata_rc = 601L)

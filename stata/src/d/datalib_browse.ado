@@ -1,5 +1,6 @@
 *******************************************************************************
 * datalib_browse
+*! v2.3.0 15Dec2026  the scan's note is said, no copy saved stops with r(603) (#235); the frame names its library for datalib list (#231)
 *! v2.2.0 13Dec2026  fold: _dtlb_show is now a subprogram of this file
 *! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.13.2 02Sep2026               by Joao Pedro Azevedo (UNICEF)
@@ -77,7 +78,27 @@ program define datalib_browse, rclass
     capture frame dtlb_catalog: describe, short
     if (_rc | "`rescan'"!="" | `"`library'"'!="") {
         if (`"`library'"'!="") datalib_root, root(`"`library'"') find set
-        quietly _dtlb_catalog, scan
+        * -deferfail- (#235): with no copy of the catalogue saved, the scan
+        * returns r(save_failed) rather than stopping inside -quietly-, which
+        * would have hidden every word of the note. Said here, then stopped.
+        quietly _dtlb_catalog, scan deferfail
+        local _sfail = (r(save_failed)==1)
+        if (r(save_note)==1) {
+            noi _dtlb_catalog, savenote path(`"`r(path)'"')           ///
+                savedlib(`r(saved_lib)') savedlocal(`r(saved_local)') ///
+                markerfile(`r(marker_file)') notalib(`r(not_a_library)') ///
+                saverc(`r(save_rc)') librc(`r(lib_rc)') locrc(`r(loc_rc)') ///
+                libcsv(`"`r(libcsv)'"') loccsv(`"`r(loccsv)'"')       ///
+                unsaved(`"`r(unsaved)'"')                             ///
+                sharedwith(`"`r(shared_with)'"')                      ///
+                libstep(`"`r(lib_step)'"') locstep(`"`r(loc_step)'"') ///
+                refused(`r(save_refused)') keptn(`r(kept_n)')      ///
+                savefail(`r(save_failed)')
+        }
+        if (`_sfail') {
+            global dtlb_list_root ""
+            exit 603
+        }
         * RECORD WHICH ROOT THIS FRAME NOW DESCRIBES. browse and list share
         * dtlb_catalog but only list was writing the key, so a browse against
         * one library left list believing the frame still described another:
@@ -93,6 +114,8 @@ program define datalib_browse, rclass
         capture _dl_islib `"`_scanned'"'
         if (_rc==0) local _scanned `"`r(path)'"'
         global dtlb_list_root `"`_scanned'"'
+        * And on the frame, which datalib list now checks as well (#231).
+        frame dtlb_catalog: char _dta[dtlb_list_root] `"`_scanned'"'
 
         * THE CLOCK BELONGS TO THE FRAME, NOT TO THE COMMAND THAT FILLED IT.
         * browse used to write the root key without writing the age beside it,

@@ -212,9 +212,9 @@ repository only.
 
 ## Version
 
-This leg is 2.2.0, stamped as `Version:` in [`DESCRIPTION`](DESCRIPTION).
-`python/tests/test_version.py` fails when it disagrees with the repository's
-`VERSION` file, which all three legs share. A loaded data.frame records the
+This leg's version is the repository's `VERSION` file, which all three legs
+share, repeated as `Version:` in [`DESCRIPTION`](DESCRIPTION).
+`python/tests/test_version.py` fails when the two disagree. A loaded data.frame records the
 version in its `datalib_pkgversion` attribute; when the code is sourced rather
 than installed, that reads `"unknown"`.
 

@@ -1,8 +1,8 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 2.2.1}
+{help datalib}{right:Version 2.3.0}
 {cmd:help datalib_root}{right:Author: Joao Pedro Azevedo}
-{right:Date: 2026-09-07}
+{right:Date: 2026-12-15}
 {hline}
 
 {title:Title}
@@ -36,6 +36,13 @@ get back the path {it:you} configured, and the failure happens when a file is
 opened. The root is never quietly replaced by a different library, because
 numbers that came from the wrong archive are far more expensive than an
 error.{p_end}
+
+{pstd}With {opt find}, a root on a network drive, a {cmd://server/share} path or
+a network mount is checked by asking its file server first, limited to 2
+seconds (since 2.3.0). A server that does not answer fails at once with
+{it:root} {cmd:was not read: its server} {it:server} {cmd:did not answer on port 445 within 2 s.},
+instead of after the operating system's own timeout, which has been measured at
+over six minutes. See {it:Network drives} in {helpb datalib_config:datalib config}.{p_end}
 
 {pstd}When {bf:nothing at all} is configured, and only then, the command may
 {it:discover} a library: first any paths given in {opt candidates()}, then the

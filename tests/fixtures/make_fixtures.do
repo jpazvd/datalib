@@ -13,7 +13,9 @@
 *   KEN/KEN_2014_DHS/   v01_M + v01_M_v01_A_HLT (4 modules)
 *   KEN/KEN_2022_MICS/  v01_M_v01_A_HLT (4 modules; vintage has NO Doc/ dir)
 *   BRA/BRA_2015_PNAD/  v09_M + v10_M (master household files; v09 saved via
-*                       saveold version(11), which emits dta format 115)
+*                       saveold version(11), which emits dta format 115);
+*                       v10_M also holds Doc/Reports/report.txt (with its
+*                       sidecar) and Programs/clean/make.do (#242)
 *     -> pins numeric latest (v10 > v09), latest-year (KEN -> 2022), master loads
 *
 * HLT synthetic data (3 households A=(c1,h1) B=(c1,h2) C=(c2,h1); C has no
@@ -248,5 +250,32 @@ _fx_dirs "`LIB'/BRA/BRA_2015_PNAD/BRA_2015_PNAD_v09_M"
 _fx_household "BRA2015PNAD" "BRA_2015_PNAD_v09_M" "`LIB'/BRA/BRA_2015_PNAD/BRA_2015_PNAD_v09_M/Data/Stata" old
 _fx_dirs "`LIB'/BRA/BRA_2015_PNAD/BRA_2015_PNAD_v10_M"
 _fx_household "BRA2015PNAD" "BRA_2015_PNAD_v10_M" "`LIB'/BRA/BRA_2015_PNAD/BRA_2015_PNAD_v10_M/Data/Stata"
+
+* DOC AND PROGRAMS WITH SUB-FOLDERS (#242). The folder convention files
+* documents in Doc/Questionnaires, Doc/Reports and Doc/Technical, so the shared
+* files cases (tests/cases_files.csv f06-f09) pin a file one folder down --
+* listed as Reports/report.txt, its sidecar never listed -- and a program in
+* Programs/clean. Line ends are _char(10), not _n: in a text-mode -file
+* write- _n is CR LF on Windows (measured), and these bytes must be the same
+* on every machine and for every language.
+local _v "`LIB'/BRA/BRA_2015_PNAD/BRA_2015_PNAD_v10_M"
+capture mkdir "`_v'/Doc/Reports"
+capture mkdir "`_v'/Programs/clean"
+tempname h
+file open `h' using "`_v'/Doc/Reports/report.txt", write text replace
+file write `h' "qa fixture (#242): a document one folder down in Doc" _char(10)
+file close `h'
+file open `h' using "`_v'/Programs/clean/make.do", write text replace
+file write `h' "* qa fixture (#242): a program one folder down in Programs" _char(10)
+file close `h'
+file open `h' using "`_v'/Doc/Reports/report.txt.provenance.json", write text replace
+file write `h' "{" _char(10)
+file write `h' `"  "schema": "datalib-provenance/1","' _char(10)
+file write `h' `"  "path": "BRA/BRA_2015_PNAD/BRA_2015_PNAD_v10_M/Doc/Reports/report.txt","' _char(10)
+file write `h' `"  "format": "txt","' _char(10)
+file write `h' `"  "integrity": {"status": "verified"},"' _char(10)
+file write `h' `"  "note": "qa fixture (#242): a sidecar one folder down, which datalib must never list or count""' _char(10)
+file write `h' "}" _char(10)
+file close `h'
 
 di as result "Fixture library (re)generated under `LIB'."

@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.1.0  12Dec2026
+{* *! version 2.3.0  17Dec2026
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_browse" "help datalib_browse"}{...}
 {vieweralsosee "datalib_whence" "help datalib_whence"}{...}
@@ -11,7 +11,7 @@
 {viewerjumpto "Empty fields" "datalib_study##empty"}{...}
 {viewerjumpto "Examples" "datalib_study##examples"}{...}
 {viewerjumpto "Stored results" "datalib_study##results"}{...}
-{cmd:help datalib_study}{right:Version 2.1.0}
+{cmd:help datalib_study}{right:Version 2.3.0}
 {hline}
 
 {title:Title}
@@ -135,10 +135,27 @@ note follows it rather than sitting inside it, because on {cmd:bh}
 does not fit the screen continues on the next line, indented.
 
 {pstd}
+{bf:Modules, and the other data files.} With no modules declared in
+{cmd:datalib.yaml}, the modules are the files in {cmd:Data/Stata} named
+{it:idno}{cmd:_}{it:module}{cmd:.dta}: the files that
+{cmd:datalib, module()} opens. Any other {cmd:.dta} there, such as a master
+filed with its producer's file names, is not a module. It is listed under
+{cmd:Other data files}, and its {cmd:Load:} link opens it by name, with
+{cmd:filename()} and {cmd:data}. {it:idno}{cmd:.dta} with no module file
+beside it is the vintage's data: {cmd:datalib} opens it when no
+{cmd:module()} is given, and its link is that call. Until 2.3.0 every
+{cmd:.dta} was shown as a module, and the links of these files stopped with
+r(601).
+
+{pstd}
 {bf:Contents.} Each folder beside the data is counted, provenance sidecars
 ({it:file}{cmd:.provenance.json}) excluded: {cmd:Data/Stata},
 {cmd:Data/Original}, {cmd:Doc}, {cmd:Programs}, and {cmd:Data/dat} (the
-fixed-width originals of an IPUMS MICS extract) when the vintage has one. A
+fixed-width originals of an IPUMS MICS extract) when the vintage has one.
+{cmd:Doc} and {cmd:Programs} are counted with their sub-folders, where the
+folder convention files documents ({cmd:Doc/Questionnaires},
+{cmd:Doc/Reports}, {cmd:Doc/Technical}, which {helpb datalib_create:datalib create}
+makes); the data folders are flat. A
 count above zero is a link to {helpb datalib_api##files:datalib files} on that
 section, which lists the files, each a link that opens the file. A zero or a
 missing folder is plain text. A vintage with no {cmd:Data/Stata} folder is
@@ -198,9 +215,10 @@ should never declare.
 {synopt:{cmd:r(kind)}}{cmd:master} or {cmd:adaptation}{p_end}
 {synopt:{cmd:r(vm)}}master vintage; {cmd:r(va)} and {cmd:r(collection)} on an adaptation{p_end}
 {synopt:{cmd:r(title)}}{cmd:r(producer)}, {cmd:r(license)} -- as declared, empty when not{p_end}
-{synopt:{cmd:r(modules)}}module names; {cmd:r(n_modules)} counts them{p_end}
+{synopt:{cmd:r(modules)}}module names: those {cmd:datalib.yaml} declares, else the files named {it:idno}{cmd:_}{it:module}{cmd:.dta}; {cmd:r(n_modules)} counts them{p_end}
+{synopt:{cmd:r(other_files)}}the other {cmd:.dta} files in {cmd:Data/Stata}, each in double quotes, {it:idno}{cmd:.dta} first; {cmd:r(n_other_files)} counts them{p_end}
 {synopt:{cmd:r(has_yaml)}}1 if the vintage carries a {cmd:datalib.yaml}{p_end}
-{synopt:{cmd:r(n_data)}}{cmd:r(n_original)}, {cmd:r(n_doc)}, {cmd:r(n_programs)} -- file counts, {cmd:-1} when the folder is absent{p_end}
+{synopt:{cmd:r(n_data)}}{cmd:r(n_original)}, {cmd:r(n_doc)}, {cmd:r(n_programs)} -- file counts ({cmd:Doc} and {cmd:Programs} with their sub-folders), {cmd:-1} when the folder is absent{p_end}
 {p2colreset}{...}
 
 {pstd}

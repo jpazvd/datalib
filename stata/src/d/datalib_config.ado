@@ -2,7 +2,11 @@
 * datalib_config: read the operator's datalib configuration
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.2.2 14Dec2026  list: datalib's own folder (~/.datalib) is named, and a folder not made yet is marked (#214)
+*! v2.3.0 17Dec2026  list: a library whose file server did not answer reads NO ANSWER; a server that answers clears an offline record (#230)
+* v2.3.0 15Dec2026  list: the package version is read by __dtlb_pkgversion, shared with the catalogue (#226)
+* v2.3.0 15Dec2026  list: a library on a drive Windows reports disconnected says so, not "not found" (#226)
+* v2.3.0 15Dec2026  list: the package row shows the package version (stata.trk or VERSION); the datalib.ado stamp gets its own row (#219)
+* v2.2.2 14Dec2026  list: datalib's own folder (~/.datalib) is named, and a folder not made yet is marked (#214)
 * v2.2.1 13Dec2026  list: the catalogue cache folder and which setting chose it
 * v2.2.0 13Dec2026  libraryid: give an existing library its id
 * v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
@@ -258,11 +262,12 @@ program define datalib_config, rclass
         * reconnected drive still cached as disconnected and still skipped.
         * The faster guard, added later, quietly defeated the escape hatch.
         * Cleared for every letter because nothing records which were asked.
-        * dtlb_dead_<V> too, and for the same reason: the disconnected guard
-        * sets it in-session WITHOUT writing the memo file (correctly -- the OS
-        * answer is live, so persisting "disconnected" would outlive the fact).
-        * Clearing only what the file listed therefore left the session flag
-        * standing, and guard (2) went on skipping the drive.
+        * dtlb_dead_<V> too: until 2.3.0 the disconnected guard set it
+        * in-session WITHOUT writing the memo file, so clearing only what the
+        * file listed left the session flag standing. Since 2.3.0 (#226) that
+        * guard sets neither -- a "disconnected" answer is asked again on
+        * every call -- so this is now the reset for a PROBE that failed;
+        * clearing every letter stays, as the cheap and complete answer.
         foreach L in A B C D E F G H I J K L M N O P Q R S T U V W X Y Z {
             global dtlb_volstate_`L' ""
             global dtlb_dead_`L'     ""
@@ -319,35 +324,79 @@ program define _dtlb_config_list, rclass
     di as text "  {hline `W'}"
 
     * ---- which PACKAGE is answering, and which version of it ----------------
-    * -findfile-, not -which-: -which- prints a path but does not reliably
-    * return it in r(fn), so the field came back blank. The PACKAGE matters as
-    * much as the root -- two installs can both provide -datalib- and the one
-    * first on the adopath wins silently.
+    * The PACKAGE matters as much as the root -- two installs can both provide
+    * -datalib- and the one first on the adopath wins silently.
     *
-    * The version is read from the resolved FILE rather than from VERSION or
-    * datalib.pkg, because the question is which code is executing here, and
-    * that is decided by the adopath. A repo checked out on the adopath ahead of
-    * an installed copy answers with the checkout, and should say so.
-    local dlver "unknown"
-    capture findfile datalib.ado
-    if (_rc==0) {
-        local dlfile `"`r(fn)'"'
-        tempname vh
-        capture file open `vh' using `"`dlfile'"', read text
-        if (_rc==0) {
-            local i 0
-            file read `vh' vl
-            while (r(eof)==0 & `i' < 40) {
-                local ++i
-                if (regexm(`"`macval(vl)'"', "^\*! *v?([0-9]+\.[0-9]+\.[0-9]+)")) {
-                    local dlver = regexs(1)
-                    continue, break
-                }
-                file read `vh' vl
+    * TWO VERSIONS, LABELLED (#219). This row used to print datalib.ado's own
+    * `*!' stamp as "package". A stamp is the version of one FILE, and until
+    * 2.3.0 each PR raised it again, so 2.2.1 installed read "package v2.2.3"
+    * -- and `which datalib', which prints the same stamp, agreed. Both looked
+    * like the wrong release installed. The package version is read from where
+    * the package records it (stata.trk for an install, VERSION for a
+    * checkout), and the stamp gets its own row.
+    *
+    * THE READING IS __dtlb_pkgversion's (#226), shared with the catalogue,
+    * which records the same version in its sidecar and scan log. Captured:
+    * this report is where a broken install is diagnosed, so a helper missing
+    * from one is said, not fatal.
+    local dlfile ""
+    local dlver  "unknown"
+    local pkgver "unknown"
+    local pkgfrom ""
+    local origin "unknown"
+    local npkg 0
+    local trkfile ""
+    local trkbad 0
+    capture __dtlb_pkgversion
+    local pvrc = _rc
+    if (`pvrc'==0) {
+        local dlfile  `"`r(ado_file)'"'
+        local dlver   "`r(ado_stamp)'"
+        local pkgver  `"`r(version)'"'
+        local pkgfrom `"`r(source)'"'
+        local origin  "`r(origin)'"
+        local npkg    = r(n)
+        local trkfile `"`r(trkfile)'"'
+        local trkbad  = r(trkbad)
+    }
+    if (`pvrc') {
+        di as text "  package      " as result "unknown" as text ///
+            "  could not be read (__dtlb_pkgversion, r(`pvrc')); reinstall datalib"
+    }
+    else if (`"`dlfile'"'!="") {
+        if ("`origin'"=="installed") {
+            if (`trkbad') {
+                di as text "  package      " as result "unknown" as text ///
+                    "  could not read " `"`trkfile'"'
             }
-            file close `vh'
+            else if (`"`trkfile'"'=="") {
+                di as text "  package      " as result "unknown" as text ///
+                    "  in PLUS, but no stata.trk there (copied by hand?)"
+            }
+            else if (`npkg'==0) {
+                di as text "  package      " as result "unknown" as text ///
+                    "  stata.trk has no datalib entry (copied by hand?)"
+            }
+            else {
+                local _src `"`pkgfrom'"'
+                if (`"`_src'"'=="") local _src "(source not recorded)"
+                di as text "  package      " as result "`pkgver'" as text ///
+                    "    installed from " `"`_src'"'
+            }
+            if (`npkg' > 1) {
+                di as text "               " as error "`npkg' datalib entries in stata.trk" ///
+                    as text "; {cmd:ado uninstall datalib} will refuse. See {cmd:ado dir}."
+            }
         }
-        di as text "  package      " as result "v`dlver'" as text "   " `"`dlfile'"'
+        else if ("`origin'"=="checkout") {
+            di as text "  package      " as result "`pkgver'" as text ///
+                "    checkout " `"`pkgfrom'"'
+        }
+        else {
+            di as text "  package      " as result "unknown" as text ///
+                "  not installed by net install, and no VERSION above the file"
+        }
+        di as text "  datalib.ado  " as result "v`dlver'" as text "   " `"`dlfile'"'
     }
     else di as text "  package      " as error "datalib.ado not on the adopath"
 
@@ -777,7 +826,13 @@ program define _dtlb_config_list, rclass
     return scalar n_declared = `ndecl'
     return local  winner    `"`active'"'
     return local  cachedir  `"`ndir'"'
-    return local  version   "`dlver'"
+    * r(version) is the PACKAGE version since 2.3.0 (#219); it was the
+    * datalib.ado stamp, which is now r(ado_stamp).
+    return local  version    "`pkgver'"
+    return local  ado_stamp  "`dlver'"
+    return local  pkg_origin "`origin'"
+    return local  pkg_from   `"`pkgfrom'"'
+    return scalar n_pkg_entries = `npkg'
 end
 
 
@@ -927,9 +982,15 @@ program define _dtlb_config_state, rclass
                 global dtlb_volstate_`vol' `"`_live'"'
             }
         }
+        * #230: the server decides. A record says a probe once failed; if the
+        * server behind the root answers now, fall through and let _dl_islib
+        * clear it, as it does for a drive Windows reports connected.
         if ("`_live'"!="connected") {
-            return local state "UNREACHABLE (`vol':)"
-            exit
+            capture __dtlb_reach, path(`"`p'"')
+            if (_rc | "`r(state)'"!="reachable") {
+                return local state "UNREACHABLE (`vol':)"
+                exit
+            }
         }
     }
     if ("`vol'"!="" & "`vol'"!="C" & "${datalib_offline}"=="1") {
@@ -943,6 +1004,20 @@ program define _dtlb_config_state, rclass
     * says "ok" about a folder datalib cannot list is worse than one that says
     * what it found.
     capture _dl_islib `"`p'"'
+    * A drive Windows reports disconnected or reconnecting was not read, so
+    * "not found" would be a claim about a folder nobody looked at. Since
+    * 2.3.0 (#226) that answer no longer marks the drive dead, so the memo
+    * branch above does not catch it either; say what Windows said. Plain
+    * text, not the retryvolumes link: there is no record to forget, and
+    * the next report asks again. Fits the 16-column state cell.
+    * "NO ANSWER" when the skip was the file server's silence (#230), named
+    * with its drive letter when it has one.
+    if (_rc==0 & "`r(skipped_unreachable)'"=="1") {
+        local _lab = upper("`r(volstate)'")
+        if ("`vol'"!="" & "`vol'"!="UNC") local _lab "`_lab' `vol':"
+        return local state `"`_lab'"'
+        exit
+    }
     if (_rc | r(exists)!=1) {
         return local state "not found"
         exit

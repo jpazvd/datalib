@@ -1,6 +1,7 @@
 *******************************************************************************
 * __dtlb_userhome
-*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
+*! v2.3.0 15Dec2026  help only: catalog_cache/ is here; one sentence, said once (no code change)
+* v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.1.0  17Jul2026               by Joao Pedro Azevedo (UNICEF)
 *!                                  and Minh Cong Nguyen (World Bank)
 * Return the per-user datalib configuration directory (`~/.datalib`).

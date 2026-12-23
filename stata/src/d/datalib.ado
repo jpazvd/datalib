@@ -2,7 +2,9 @@
 ** datalib
 * Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.2.3 14Dec2026  comment: -datalib load- is master-first, as this command is
+*! v2.3.0 15Dec2026  a partial specification reads the saved catalogue first and walks only when there is none (#231); no copy saved stops with r(603) after the note (#235)
+* v2.3.0 15Dec2026  help only: internals point to each helper's own help; saved results say what is passed on (no code change)
+* v2.2.3 14Dec2026  comment: -datalib load- is master-first, as this command is
 * v2.2.2 14Dec2026  -datalib, index use- reads the saved index back; using() names a file
 * v2.2.1 13Dec2026  the save note says at which step a copy failed
 * v2.2.0 13Dec2026  a scan that finds another folder with the same library id says so
@@ -497,27 +499,69 @@ program define datalib, rclass
             local vsearch = 1
 
 
-            * -quietly-: the scan's per-folder progress is a report about the
-            * machine, not an answer to the question asked. The user gets the
-            * table.
-            capture quietly _dtlb_catalog, scan path(`"${datalib}"')
-            if (_rc) {
-                di as err `"{p}Could not read the library at {bf:${datalib}}.{p_end}"'
-                exit 601
+            * THE SAVED CATALOGUE FIRST (#231), as datalib list reads it. This
+            * walked the library on every call, and each walk rewrote the
+            * shared catalogue and added a row to its scan log: on a
+            * 1,080-vintage network library, five minutes and a write to a
+            * file every reader uses, for -datalib, year(2015)-. The library
+            * is walked only when no catalogue is saved, and that walk saves
+            * one. The age is said, as datalib list says it, so a reused
+            * answer is never a silently stale one.
+            *
+            * Canonical root, as datalib list makes it, so both find the same
+            * saved copy under every spelling of the library.
+            local _croot = subinstr(`"${datalib}"', "\", "/", .)
+            capture _dl_islib `"`_croot'"'
+            if (_rc==0) local _croot `"`r(path)'"'
+            local _loaded 0
+            local _age ""
+            capture _dtlb_catalog, load path(`"`_croot'"')
+            if (_rc==0 & r(loaded)==1) {
+                local _loaded 1
+                local _age = r(age_days)
             }
-            * -quietly- also silenced the scan's note on where its catalogue
-            * went. That one is an answer the user can act on, not a report
-            * about the machine, so it is reprinted from r() (2.1.1). The
-            * frame it points to survives the -frame drop- below.
-            if (r(save_note)==1) {
-                noi _dtlb_catalog, savenote path(`"`r(path)'"')           ///
-                    savedlib(`r(saved_lib)') savedlocal(`r(saved_local)') ///
-                    markerfile(`r(marker_file)') notalib(`r(not_a_library)') ///
-                    saverc(`r(save_rc)') librc(`r(lib_rc)') locrc(`r(loc_rc)') ///
-                    libcsv(`"`r(libcsv)'"') loccsv(`"`r(loccsv)'"')       ///
-                    unsaved(`"`r(unsaved)'"')               ///
-                    sharedwith(`"`r(shared_with)'"')      ///
-                    libstep(`"`r(lib_step)'"') locstep(`"`r(loc_step)'"')
+            if (!`_loaded') {
+                * -quietly-: the scan's per-folder progress is a report about
+                * the machine, not an answer to the question asked. The user
+                * gets the table. -deferfail- (#235): an unsaved catalogue
+                * comes back as r(save_failed), not as an rc this branch would
+                * read as a library it could not read.
+                capture quietly _dtlb_catalog, scan path(`"`_croot'"') deferfail
+                if (_rc) {
+                    di as err `"{p}Could not read the library at {bf:${datalib}}.{p_end}"'
+                    exit 601
+                }
+                local _sfail = (r(save_failed)==1)
+                * -quietly- also silenced the scan's note on where its
+                * catalogue went. That one is an answer the user can act on,
+                * not a report about the machine, so it is reprinted from r()
+                * (2.1.1). The frame it points to survives the -frame drop-
+                * below.
+                if (r(save_note)==1) {
+                    noi _dtlb_catalog, savenote path(`"`r(path)'"')           ///
+                        savedlib(`r(saved_lib)') savedlocal(`r(saved_local)') ///
+                        markerfile(`r(marker_file)') notalib(`r(not_a_library)') ///
+                        saverc(`r(save_rc)') librc(`r(lib_rc)') locrc(`r(loc_rc)') ///
+                        libcsv(`"`r(libcsv)'"') loccsv(`"`r(loccsv)'"')       ///
+                        unsaved(`"`r(unsaved)'"')               ///
+                        sharedwith(`"`r(shared_with)'"')      ///
+                        libstep(`"`r(lib_step)'"') locstep(`"`r(loc_step)'"') ///
+                        refused(`r(save_refused)') keptn(`r(kept_n)')      ///
+                        savefail(`r(save_failed)')
+                }
+                * NO COPY SAVED (#235): said above, and the command stops.
+                if (`_sfail') {
+                    capture frame drop dtlb_catalog
+                    exit 603
+                }
+            }
+            else {
+                if (`_age'==0)      local _agew "scanned today"
+                else if (`_age'==1) local _agew "1 day old"
+                else if (`_age'<.)  local _agew "`_age' days old"
+                else                local _agew "of unknown age"
+                noi di as text "  Inventory: " as result "`_agew'" as text "  --  " ///
+                    `"{stata "datalib list, rescan":datalib list, rescan}"' as text " reads the library again"
             }
 
             * Filter in the frame. -year- is numeric there and a string here,

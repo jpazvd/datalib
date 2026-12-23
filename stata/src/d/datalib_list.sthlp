@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.2.2  13Dec2026
+{* *! version 2.3.0  16Dec2026
 {vieweralsosee "datalib" "help datalib"}{...}
 {vieweralsosee "datalib_study" "help datalib_study"}{...}
 {vieweralsosee "datalib_browse" "help datalib_browse"}{...}
@@ -12,7 +12,7 @@
 {viewerjumpto "The registry, and what it does not cover" "datalib_list##registry"}{...}
 {viewerjumpto "Examples" "datalib_list##examples"}{...}
 {viewerjumpto "Stored results" "datalib_list##results"}{...}
-{cmd:help datalib_list}{right:Version 2.2.2}
+{cmd:help datalib_list}{right:Version 2.3.0}
 {hline}
 
 {title:Title}
@@ -68,12 +68,13 @@ what bare {cmd:datalib} opens{p_end}
 {title:When to rescan}
 
 {pstd}
-The table states how old its inventory is -- {cmd:scanned today}, {cmd:12 days
-old}, or {cmd:just scanned} -- so a reused answer is never a silently stale
-one. The clock is the age of the last actual read of the library, and it
+The table states how old its inventory is -- {cmd:just scanned} on the call
+that read the library, and {cmd:scanned today} or {cmd:12 days old} on every
+other call, later calls in the same session included -- so a reused answer is
+never a silently stale one. The clock is the age of the last actual read of the library, and it
 returns to zero when you rescan.
 {p_end}
-{pstd} Reading a library is expensive: 749 vintages on a network share took 155 seconds to scan and 0.01 seconds to reuse. So a scan is WRITTEN DOWN rather than repeated. It is kept in two places, and the first one that answers wins: beside the library itself, and mirrored under your own config directory. The library copy is the authoritative one -- it describes the archive, so one person scanning it spares everyone else who reads that archive, across sessions and across machines. The mirror is served when it matches the library copy exactly, and also when the library carries no catalogue of its own -- because it was never scanned by anyone who could write to it, or because it is not reachable right now. In that second case the table says which, on its own line under the inventory age. Either way the mirror is checked against the paths inside it, so a catalogue can never answer about the wrong archive.
+{pstd} Reading a library is expensive: 749 vintages on a network share took 155 seconds to scan and 0.01 seconds to reuse. So a scan is WRITTEN DOWN rather than repeated. It is kept in two places, and the first one that answers wins: beside the library itself, and mirrored in your own folder, {cmd:~/.datalib/catalog_cache} (or the folder that {cmd:$datalib_catalog_cache} or a {cmd:catalog_cache:} line in {cmd:datalib_config.yml} names; {helpb datalib_config:datalib config, list} shows which). The library copy is the authoritative one -- it describes the archive, so one person scanning it spares everyone else who reads that archive, across sessions and across machines. The mirror is served when it matches the library copy exactly, and also when the library carries no catalogue of its own -- because it was never scanned by anyone who could write to it, or because it is not reachable right now. In that second case the table says which, on its own line under the inventory age. Either way the mirror is checked against the paths inside it, so a catalogue can never answer about the wrong archive.
 {p_end}
 
 {pstd}
@@ -84,10 +85,28 @@ last scan. A rescan rewrites both copies and resets the clock to zero.
 {p_end}
 
 {pstd}
+{bf:What a rescan will not do} (since 2.3.0). A rescan that finds no vintages
+does not replace a saved catalogue that lists some: a network share that reads
+as empty while it reconnects, or a folder moved out for a moment, looks exactly
+like an empty library, and saving that emptied the catalogue for every reader.
+Both copies are left as they were, and a warning names them; to record a
+library that really was emptied, delete them and rescan. An answer with no
+vintages is not kept for the session either, so the next call reads again. If
+one copy cannot be written, a warning names it and the other copy is used; only
+when neither can be saved does the command stop, with r(603), after saying how
+to keep the catalogue it read.
+{p_end}
+
+{pstd}
 The library copy lives in {cmd:.datalib/} at the root of the library -- the
 library's own dot-directory, beside its marker file {cmd:marker}:
 {cmd:catalog.csv}, the inventory, and {cmd:scans.csv}, a log of who scanned
-it, from which machine, with which software, and when -- newest first. Both
+it, from which machine, with which software, and when -- newest first. Its
+{cmd:datalib} column is the version of the datalib package that scanned,
+as {cmd:datalib config, list} reports it (since 2.3.0; earlier rows carry the
+version stamp of one internal file, which can run ahead of the release). The
+{cmd:library} column of {cmd:catalog.csv} is the library's folder name,
+whatever name your configuration gives it. Both
 are CSV so that R and Python read them as readily as Stata does, and the
 timestamps are ISO 8601 for the same reason. The two files are written on the
 first scan and rewritten if they are deleted. They are machinery, not content:
@@ -213,20 +232,23 @@ take.
 {phang2}{cmd:. datalib list}{p_end}
 {phang2}{cmd:. datalib list, country}{p_end}
 
-{pstd}Every vintage, twenty at a time:{p_end}
+{pstd}Every survey, twenty at a time, with how many products and vintages each holds:{p_end}
 {phang2}{cmd:. datalib list, survey}{p_end}
 
-{pstd}One country's vintages:{p_end}
+{pstd}Every vintage, twenty at a time:{p_end}
+{phang2}{cmd:. datalib list, vintages}{p_end}
+
+{pstd}One country's surveys:{p_end}
 {phang2}{cmd:. datalib list, survey countrycode(ARG)}{p_end}
 
 {pstd}Low-income countries in Sub-Saharan Africa:{p_end}
 {phang2}{cmd:. datalib list, region(SSA) income(LIC)}{p_end}
 
 {pstd}Every MICS master vintage from 2015:{p_end}
-{phang2}{cmd:. datalib list, survey surveycode(MICS) year(2015) master}{p_end}
+{phang2}{cmd:. datalib list, vintages surveycode(MICS) year(2015) master}{p_end}
 
-{pstd}Just the adaptations of one survey:{p_end}
-{phang2}{cmd:. datalib list, survey surveycode(MICS) adaptation}{p_end}
+{pstd}Every adaptation of a MICS survey:{p_end}
+{phang2}{cmd:. datalib list, vintages surveycode(MICS) adaptation}{p_end}
 
 {pstd}A whole page at a time, or none:{p_end}
 {phang2}{cmd:. datalib list, survey limit(50) page(2)}{p_end}

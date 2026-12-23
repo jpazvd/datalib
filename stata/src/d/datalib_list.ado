@@ -1,7 +1,10 @@
 *******************************************************
 * datalib_list: the library as a table -- four grains, countries by default
 * Author: Joao Pedro Azevedo
-*! Version: 2.2.2       Date: <2026-12-13>
+*! Version: 2.3.0       Date: <2026-12-16>  "just scanned" only on the call that scanned; later calls give the age and the rescan link (#237)
+* Version: 2.3.0       Date: <2026-12-15>  an empty result is not kept, and the frame names its library (#231); no copy saved stops with r(603) after the note (#235); survey view with no rows; rescan links carry library()
+* Version: 2.3.0       Date: <2026-12-15>  help only: names ~/.datalib/catalog_cache (no code change)
+* Version: 2.2.2       Date: <2026-12-13>
 * Four views over one scan, with nada's navigation vocabulary: limit(), page(),
 * all. Reads a frame; never touches the caller's data.
 *******************************************************
@@ -140,9 +143,30 @@ program define datalib_list, rclass
         *
         * The root comparison below is the test the comment above always
         * described: rescan when the library named is a DIFFERENT one.
+        *
+        * THE FRAME SAYS WHICH LIBRARY IT HOLDS, AND IT MUST HOLD SOMETHING
+        * (#231). $dtlb_list_root alone named the library, but dtlb_catalog is
+        * filled by more than this command -- datalib catalog walks into it,
+        * the datalib search filters it -- and none of them touched the key,
+        * so a frame describing another library, or nothing, was taken as this
+        * one's. And a result with no rows was kept like any other: once a
+        * call found nothing, every later call in the session reused the
+        * empty frame and never looked at the saved catalogue again (15 Dec
+        * 2026, L:/datalib: "No vintages found" in one session, 1,080 vintages
+        * loaded by a fresh one). So the root is also written on the frame,
+        * as characteristic dtlb_list_root, by this command and by browse
+        * only; a frame without it, or with no rows, is read again.
         local need_scan 0
+        * Set only below, by a walk of the library in THIS call (#237).
+        local _justscanned 0
         capture frame dtlb_catalog: describe, short
         if (_rc) local need_scan 1
+        else {
+            frame dtlb_catalog: local _froot : char _dta[dtlb_list_root]
+            if (`"`_froot'"'!=`"`root'"') local need_scan 1
+            frame dtlb_catalog: quietly count
+            if (r(N)==0) local need_scan 1
+        }
         if ("`rescan'"!="") local need_scan 1
         if ("${dtlb_list_root}"!="`root'") local need_scan 1
         if (`need_scan') {
@@ -179,11 +203,17 @@ program define datalib_list, rclass
                 * path() -- measured, rc 198 on the first run. Its scan block
                 * defaults it to ${datalib} at :359, which is why -datalib browse-
                 * can call it bare.
-                capture _dtlb_catalog, scan path("`root'")
+                * -deferfail- (#235): a scan whose catalogue no copy could hold
+                * returns rc 0 and r(save_failed), so the -capture- here reads
+                * a nonzero rc only as a walk that failed. Without it, the 603
+                * of an unsaved scan came here and was run again to show it,
+                * reading the whole library a second time.
+                capture _dtlb_catalog, scan path("`root'") deferfail
                 if (_rc) {
-                    noi _dtlb_catalog, scan path("`root'")
+                    noi _dtlb_catalog, scan path("`root'") deferfail
                     exit _rc
                 }
+                local _sfail = (r(save_failed)==1)
                 * -capture- above swallowed the scan's own note about where its
                 * catalogue went, which is how a read-only library printed
                 * "just scanned" while neither copy had been written (2.1.1).
@@ -196,7 +226,16 @@ program define datalib_list, rclass
                         libcsv(`"`r(libcsv)'"') loccsv(`"`r(loccsv)'"')       ///
                         unsaved(`"`r(unsaved)'"')               ///
                         sharedwith(`"`r(shared_with)'"')      ///
-                        libstep(`"`r(lib_step)'"') locstep(`"`r(loc_step)'"')
+                        libstep(`"`r(lib_step)'"') locstep(`"`r(loc_step)'"') ///
+                        refused(`r(save_refused)') keptn(`r(kept_n)')      ///
+                        savefail(`r(save_failed)')
+                }
+                * NO COPY SAVED (#235): said above; stop, and keep nothing for
+                * the session, so the next call tries again.
+                if (`_sfail') {
+                    global dtlb_list_root ""
+                    capture frame dtlb_catalog: char _dta[dtlb_list_root]
+                    exit 603
                 }
                 * A scan just read the library, so the clock is zero by
                 * definition -- not "unknown".
@@ -207,8 +246,10 @@ program define datalib_list, rclass
                 local _tm = substr("`c(current_time)'", 1, 8)
                 global dtlb_list_stamp "`_d'T`_tm'"
                 global dtlb_list_src   "scan"
+                local _justscanned 1
             }
             global dtlb_list_root "`root'"
+            frame dtlb_catalog: char _dta[dtlb_list_root] `"`root'"'
         }
 
         capture frame drop dtlb_list
@@ -234,9 +275,18 @@ program define datalib_list, rclass
             }
         }
         if (`nall'==0) {
+            * NOT KEPT (#231): the next call loads or reads the library again,
+            * so a library that was unreachable for a moment is seen as soon
+            * as it is back. And the way to read it now is offered, carrying
+            * the library, as every link here does.
+            global dtlb_list_root ""
+            capture frame dtlb_catalog: char _dta[dtlb_list_root]
+            local _rsc "datalib list, rescan"
+            if (`"`root'"'!=`"${datalib}"') local _rsc "datalib list, library(`root') rescan"
             noi di as text "  No vintages found under " as result "`root'" as text "."
             noi di as text "    Expected CCC/CCC_YYYY_SURVEY/CCC_YYYY_SURVEY_vNN_M folders."
-            noi di as text "    " `"{stata "datalib makelib, families(demo)":datalib makelib, families(demo)}"'
+            noi di as text "    If the library was unreachable or has changed since it was read: " `"{stata "`_rsc'":`_rsc'}"'
+            noi di as text "    To make a demo library: " `"{stata "datalib makelib, families(demo)":datalib makelib, families(demo)}"'
             return local n = 0
             return local root "`root'"
             exit
@@ -517,10 +567,21 @@ program define datalib_list, rclass
                 gen _pkey = country + "|" + string(year) + "|" + survey ///
                           + "|" + kind + "|" + adaptation
                 gen _skey = country + "|" + string(year) + "|" + survey
-                bysort _skey _pkey: gen byte _tagp = (_n==1)
-                bysort _skey: egen int _nprod = total(_tagp)
-                bysort _skey: gen int _nvint = _N
-                bysort _skey (version aversion): keep if _n == _N
+                * NO ROWS, NO BY-GROUPS (#231): -by- runs nothing on an empty
+                * frame, so _tagp was never made and the next line stopped
+                * with r(111) -- whenever the filters matched nothing, where
+                * every other view says "Nothing matches".
+                if (_N > 0) {
+                    bysort _skey _pkey: gen byte _tagp = (_n==1)
+                    bysort _skey: egen int _nprod = total(_tagp)
+                    bysort _skey: gen int _nvint = _N
+                    bysort _skey (version aversion): keep if _n == _N
+                }
+                else {
+                    gen byte _tagp = .
+                    gen int  _nprod = .
+                    gen int  _nvint = .
+                }
                 drop _pkey _skey _tagp
                 sort country year survey
                 count
@@ -726,8 +787,18 @@ program define datalib_list, rclass
             if (`_sd'<.) local _age = date("`c(current_date)'", "DMY") - `_sd'
         }
         if ("`_age'"!="") {
-            local _rs `"{stata "datalib list, rescan":rescan}"'
-            if ("${dtlb_list_src}"=="scan") {
+            * Carrying the library (#231): bare, the link rescanned ${datalib}
+            * whatever library the table showed.
+            local _rsc "datalib list, rescan"
+            if (`"`root'"'!=`"${datalib}"') local _rsc "datalib list, library(`root') rescan"
+            local _rs `"{stata "`_rsc'":rescan}"'
+            * "JUST SCANNED" ONLY ON THE CALL THAT SCANNED (#237). It was read
+            * from $dtlb_list_src, which a scan sets for the session, so after
+            * one scan -- by this command or by -datalib browse- -- every later
+            * listing said "just scanned", the age above was never shown, and
+            * neither was the rescan link. A local set by this call's walk
+            * cannot outlive the call.
+            if (`_justscanned') {
                 noi di as text "  Inventory: " as result "just scanned"
             }
             else if (`_age'==0) {

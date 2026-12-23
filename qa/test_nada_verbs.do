@@ -58,6 +58,10 @@ log using "qa/logs/test_nada_verbs.log", replace text
 
 local repo "`c(pwd)'"
 local repo = subinstr(`"`repo'"', "\", "/", .)
+
+* This run's scratch folder; the per-user catalogue copies go there too, so a
+* suite run on its own writes nothing into the operator's ~/.datalib (#229).
+include "`repo'/qa/_qa_scratch.do"
 adopath ++ "`repo'/stata/src/_"
 adopath ++ "`repo'/stata/src/n"
 adopath ++ "`repo'/stata/src/d"
@@ -267,6 +271,10 @@ vchk, cond(r(rows_returned)==3) ///
 * DONE
 *===============================================================================
 local nfail = ${dtlb_v_fail}
+* Undo qa/_qa_scratch.do if this suite made the folder, run on its own (#229).
+local qa_failed = (`nfail' > 0)
+include "`repo'/qa/_qa_scratch_end.do"
+
 display _newline as text _dup(80) "="
 if (`nfail' > 0) {
     display as error "`nfail' CHECK(S) FAILED"

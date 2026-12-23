@@ -27,6 +27,10 @@ log using "qa/logs/run_smoke.log", replace text
 
 *-- environment ----------------------------------------------------------------
 local repo "`c(pwd)'"
+
+* This run's scratch folder; the per-user catalogue copies go there too, so a
+* suite run on its own writes nothing into the operator's ~/.datalib (#229).
+include "`repo'/qa/_qa_scratch.do"
 adopath ++ "`repo'/stata/src/_"
 adopath ++ "`repo'/stata/src/d"
 adopath ++ "`repo'/stata/src/i"
@@ -468,6 +472,10 @@ smoke_check, cond(`nrc' == 0 & `"`r(name)'"' == "" & r(found) == 0) ///
     msg("S40 survey lookup without country() returns empty, not a wrong name")
 
 *===============================================================================
+* Undo qa/_qa_scratch.do if this suite made the folder, run on its own (#229).
+local qa_failed = (${dtlb_smoke_fail} > 0)
+include "`repo'/qa/_qa_scratch_end.do"
+
 display _newline as text _dup(80) "="
 if (${dtlb_smoke_fail} > 0) {
     display as error "${dtlb_smoke_fail} CHECK(S) FAILED -- see the FAIL lines above."

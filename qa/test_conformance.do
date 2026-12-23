@@ -52,6 +52,10 @@ local repo `"`1'"'
 if (`"`repo'"' == "") local repo `"`c(pwd)'"'
 local repo = subinstr(`"`repo'"', "\", "/", .)
 
+* This run's scratch folder; the per-user catalogue copies go there too, so a
+* suite run on its own writes nothing into the operator's ~/.datalib (#229).
+include "`repo'/qa/_qa_scratch.do"
+
 capture log close _all
 capture mkdir "`repo'/qa/logs"
 log using "`repo'/qa/logs/test_conformance.log", replace text
@@ -585,6 +589,10 @@ global datalib_checked `"`dlc_saved'"'
 clear
 
 *===============================================================================
+* Undo qa/_qa_scratch.do if this suite made the folder, run on its own (#229).
+local qa_failed = (`fails' > 0)
+include "`repo'/qa/_qa_scratch_end.do"
+
 display _newline as text _dup(80) "="
 display as text "Conformance: `=`total'-`fails''/`total' passed."
 if (`fails' > 0) {

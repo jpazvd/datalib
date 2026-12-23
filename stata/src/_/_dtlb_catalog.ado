@@ -1,6 +1,8 @@
 *******************************************************************************
 * _dtlb_catalog
-*! v2.2.6 14Dec2026  the per-user folder is made with its parents, so a machine with no ~/.datalib keeps its copy (#214)
+*! v2.3.0 15Dec2026  an empty walk is not saved over a catalogue that lists vintages (#231); a failed write is a warning, and no copy saved stops the scan, r(603), unless deferfail (#235)
+* v2.3.0 15Dec2026  datalib: in the sidecars and scans.csv is the package version (__dtlb_pkgversion), no longer this file's stamp (#226)
+* v2.2.6 14Dec2026  the per-user folder is made with its parents, so a machine with no ~/.datalib keeps its copy (#214)
 * v2.2.5 14Dec2026  a saved catalogue or index read into memory, re-rooted on this machine (read, indexread); the SHA-256 is compared; root() first, and a folder must hold the copy's id
 * v2.2.4 14Dec2026  the index saved beside the library and per user (indexsave, indexlast); a narrowed walk is not complete
 * v2.2.3 14Dec2026  a failed read-back is reported as one; a refused copy falls back to the other; a newer per-user copy is served; / roots are absolute
@@ -108,6 +110,10 @@ program define _dtlb_catalog, rclass
                 cfgfile(string)     ///
                 libstep(string)     ///
                 locstep(string)     ///
+                DEFERfail           ///
+                refused(integer 0)  ///
+                keptn(integer 0)    ///
+                savefail(integer 0) ///
                 root(string)        ///
                 maxdepth(integer 0) ///
                 maxnodes(integer 0) ///
@@ -167,7 +173,37 @@ program define _dtlb_catalog, rclass
         * PERSIST HERE, and only here. The clock the display shows is "when was
         * this library last read", so it must reset exactly when the library
         * was actually walked -- not when a cached copy was loaded.
-        capture _dtlb_catalog_save, root("`_pt'") n_versions(`_nv') seconds(`_sec')
+        *
+        * A WALK THAT FOUND NOTHING IS NOT SAVED OVER ONE THAT FOUND SOMETHING
+        * (#231). The walk saves what it saw, and a share that lists as empty
+        * while it reconnects, a wrong mount, or folders moved out for a moment
+        * all look like an empty library. Saved, that emptied the shared
+        * catalogue every reader of the archive uses, and the per-user copy
+        * with it, until someone rescanned -- reproduced on dev 54e156c: 8 rows
+        * to 0, and still 0 once the folders were back. So when the walk counts
+        * no vintages and a saved copy lists some, nothing is written and the
+        * note says why. A library that really is empty has no rows to lose and
+        * is saved as before.
+        local _refused 0
+        local _keptn   0
+        local _keptlib ""
+        local _keptloc ""
+        if (`_nv'==0) {
+            capture _dtlb_catalog_keptrows, root("`_pt'")
+            if (_rc==0) {
+                if (r(n)>0 & r(n)<.) {
+                    local _refused 1
+                    local _keptn = r(n)
+                    local _keptlib `"`r(libcsv)'"'
+                    local _keptloc `"`r(loccsv)'"'
+                }
+            }
+        }
+        local _svrc 0
+        if (!`_refused') {
+            capture _dtlb_catalog_save, root("`_pt'") n_versions(`_nv') seconds(`_sec')
+            local _svrc = _rc
+        }
 
         * SAID HERE, NOT IN THE WRITER. -capture- suppresses output from the
         * command it captures -- a -noisily- display inside that command
@@ -202,7 +238,8 @@ program define _dtlb_catalog, rclass
         * Read into locals before anything else runs: r() does not survive the
         * next rclass call. Each flag is compared with 1, because a writer that
         * exited early leaves r(marker_file) missing, and -if (.)- is true.
-        local _svrc = _rc
+        * _svrc was taken right after the save, above; a refused walk never
+        * called it, so r() here is the count's and is not read.
         local _slib = 0
         local _sloc = 0
         local _smf  = 0
@@ -214,7 +251,7 @@ program define _dtlb_catalog, rclass
         local _sshr    ""
         local _slibst  ""
         local _slocst  ""
-        if (`_svrc'==0) {
+        if (`_svrc'==0 & !`_refused') {
             local _slib = (r(saved_lib)==1)
             local _sloc = (r(saved_local)==1)
             local _smf  = (r(marker_file)==1)
@@ -227,18 +264,35 @@ program define _dtlb_catalog, rclass
             local _slibst  `"`r(lib_step)'"'
             local _slocst  `"`r(loc_step)'"'
         }
+        if (`_refused') {
+            local _slibcsv `"`_keptlib'"'
+            local _sloccsv `"`_keptloc'"'
+        }
 
+        * A COPY THAT FAILED AND NO COPY SAVED ARE DIFFERENT FACTS (#235). One
+        * write that fails is a warning naming the copy and where it was to go:
+        * the other copy is in place, and is what readers get. Only when
+        * neither copy is saved does the catalogue exist in memory alone --
+        * then it is kept in a frame of its own, the note says how to write it
+        * out, and the scan stops with an error once it has said so.
+        *
+        * Deliberate non-writes are not failures: a folder that is not a
+        * library and a marker left as a file are not written beside, on
+        * purpose, and a refused empty walk writes nothing at all. With the
+        * per-user copy saved they are notes; with it lost too, nothing was
+        * saved, and that is the failure.
+        *
         * KEEP WHAT COULD NOT BE WRITTEN. A caller is free to change or drop
         * dtlb_catalog the moment this returns -- the search in datalib.ado
         * filters it and then drops it -- so telling the user "it is in memory"
         * would be true for an instant. A copy under its own name is what the
-        * note can honestly point at. Not made for a root that is not a
-        * library: nothing failed there, the scan declined to write. A stale
-        * copy from an earlier failure is dropped once a scan saves cleanly,
-        * so the frame's presence keeps meaning "this one was not saved".
-        local _failed = (`_svrc'!=0) | (!`_sloc') | (!`_slib' & !`_snl')
+        * note can honestly point at. A stale copy from an earlier failure is
+        * dropped once a scan saves a copy, so the frame's presence keeps
+        * meaning "this one was not saved anywhere".
+        local _anyfail = (`_svrc'!=0) | (!`_refused' & !`_sloc') | (!`_refused' & !`_slib' & !`_snl' & !`_smf')
+        local _nosave  = !`_refused' & ((`_svrc'!=0) | (!`_sloc' & !`_slib'))
         local _unsv ""
-        if (`_failed') {
+        if (`_nosave') {
             capture frame copy dtlb_catalog dtlb_catalog_unsaved, replace
             * Without this machine's absolute path (2.1.2), so the line the
             * note prints writes a file in the catalogue's own format, the
@@ -248,16 +302,20 @@ program define _dtlb_catalog, rclass
         }
         else capture frame drop dtlb_catalog_unsaved
 
-        local _note = `_failed' | `_smf' | `_snl' | (`"`_sshr'"'!="")
+        local _note = `_anyfail' | `_smf' | `_snl' | (`"`_sshr'"'!="") | `_refused'
         if (`_note') {
             _dtlb_catalog_savenote, root(`"`_pt'"') savedlib(`_slib')    ///
                 savedlocal(`_sloc') markerfile(`_smf') notalib(`_snl')   ///
                 saverc(`_svrc') librc(`_slibrc') locrc(`_slocrc')        ///
                 libcsv(`"`_slibcsv'"') loccsv(`"`_sloccsv'"')            ///
                 unsaved(`"`_unsv'"') sharedwith(`"`_sshr'"')             ///
-                libstep(`"`_slibst'"') locstep(`"`_slocst'"')
+                libstep(`"`_slibst'"') locstep(`"`_slocst'"')            ///
+                refused(`_refused') keptn(`_keptn') savefail(`_nosave')
         }
 
+        return scalar save_failed   = `_nosave'
+        return scalar save_refused  = `_refused'
+        return scalar kept_n        = `_keptn'
         return scalar saved_lib     = `_slib'
         return scalar saved_local   = `_sloc'
         return scalar marker_file   = `_smf'
@@ -278,6 +336,16 @@ program define _dtlb_catalog, rclass
         return scalar n_adaptations = `_na'
         return scalar yaml_fastread = `_yf'
         return local  path          = "`_pt'"
+
+        * NOTHING SAVED STOPS THE SCAN (#235), after the note above. A caller
+        * that runs the scan under -capture- passes -deferfail-: it gets rc 0
+        * and r(save_failed), reprints the note, and stops itself. Without
+        * that, its -capture- would read the 603 as a walk that failed --
+        * datalib list ran such a scan again to show the error, reading the
+        * whole library a second time.
+        if (`_nosave' & "`deferfail'"=="") {
+            exit `=cond(`_svrc', `_svrc', 603)'
+        }
     }
     else if "`savenote'" != "" {
         * For callers that ran -scan- under -capture-: they pass the r() the
@@ -288,7 +356,8 @@ program define _dtlb_catalog, rclass
             notalib(`notalib') saverc(`saverc') librc(`librc')           ///
             locrc(`locrc') libcsv(`"`libcsv'"') loccsv(`"`loccsv'"')     ///
             unsaved(`"`unsaved'"') sharedwith(`"`sharedwith'"')          ///
-            libstep(`"`libstep'"') locstep(`"`locstep'"')
+            libstep(`"`libstep'"') locstep(`"`locstep'"')                ///
+            refused(`refused') keptn(`keptn') savefail(`savefail')
     }
     else if "`sidecar'" != "" {
         * The sidecar of a saved catalogue, read (2.2.0): every field in r(),
@@ -728,6 +797,13 @@ program define _dtlb_catalog_scan, rclass
     // configured roots is exactly the case a country-by-library view exists
     // for, and a column nobody adds until several exist is a column nobody
     // adds in time. Derived from the root's own folder name.
+    //
+    // NOT THE SIDECAR'S library: name (#226). That one is the name the
+    // scanning user's configuration gives the root (_dtlb_catalog_libname:
+    // "main" for L:/datalib, say), empty when no libraries: entry names it.
+    // This column is the folder ("datalib"), the same for every user. The
+    // Python leg reads both by name, so the help says which is which rather
+    // than either being renamed.
     local libname = subinstr(`"`path'"', "\", "/", .)
     if (substr("`libname'", -1, 1)=="/") local libname = substr("`libname'", 1, length("`libname'")-1)
     local libname = substr("`libname'", strrpos("`libname'", "/")+1, .)
@@ -3196,11 +3272,18 @@ end
 * the facts the scan returned in r(); prints nothing when both copies were
 * written to a library.
 *
-* Four outcomes, and the recovery is part of the message, not a separate
-* page: when a copy failed, the catalogue was kept in frame
-* dtlb_catalog_unsaved, and the note gives the one line that writes it to a
-* folder the user CAN write to. A user on a read-only share is the person
-* most likely to need that line, and least likely to know frames exist.
+* The recovery is part of the message, not a separate page: when no copy was
+* saved, the catalogue was kept in frame dtlb_catalog_unsaved, and the note
+* gives the one line that writes it to a folder the user CAN write to. A user
+* on a read-only share is the person most likely to need that line, and least
+* likely to know frames exist.
+*
+* WARNING OR NOTE (#235). A write that failed is a Warning, whichever copy it
+* was, naming the copy and where it was to go. A copy not written on purpose
+* -- a folder that is not a library, a marker left as a file, a walk that
+* found nothing over a catalogue that lists vintages -- is a Note, or for the
+* refused walk a Warning that says nothing was replaced. The export line is
+* printed only when no copy was saved: with one in place, nothing is lost.
 *===============================================================================
 program define _dtlb_catalog_savenote
     version 16
@@ -3208,7 +3291,20 @@ program define _dtlb_catalog_savenote
               markerfile(integer 0) notalib(integer 0) saverc(integer 0)   ///
               librc(integer 0) locrc(integer 0) libcsv(string)             ///
               loccsv(string) unsaved(string) sharedwith(string)            ///
-              libstep(string) locstep(string)]
+              libstep(string) locstep(string) refused(integer 0)           ///
+              keptn(integer 0) savefail(integer 0)]
+
+    * A WALK THAT FOUND NOTHING, OVER A CATALOGUE THAT LISTS VINTAGES (#231):
+    * nothing was written, so this is the whole story. The files are named
+    * so that a library that really was emptied can be recorded as such.
+    if (`refused') {
+        local _v = cond(`keptn'==1, "vintage", "vintages")
+        display as error `"{p}Warning: the scan of {bf:`root'} found no vintages, but the catalogue saved for it lists `keptn' `_v'. Nothing was saved, so that catalogue stays as it was: a library that reads as empty is more often unreachable for a moment, or the wrong folder, than emptied.{p_end}"'
+        display as text `"{p}If the library really is empty now, delete the saved catalogue and scan again. Its files are:{p_end}"'
+        if (`"`libcsv'"'!="") _dtlb_catalog_showpath, path(`"`libcsv'"')
+        if (`"`loccsv'"'!="") _dtlb_catalog_showpath, path(`"`loccsv'"')
+        exit
+    }
 
     * The writer itself failed (rc from the call, not from an export): no
     * copy is known to exist, and the paths may be empty.
@@ -3237,12 +3333,12 @@ program define _dtlb_catalog_savenote
     * are safe either way -- the pairing rule refuses the pair -- but the
     * words have to say what is on the disk.
     else if (!`savedlib') {
-        if ("`libstep'"=="readback") display as text `"{p}Note: the shared catalogue was written to a temporary file beside the library but did not read back as written (error r(`librc')), so it was not put in place; the copy that was there is unchanged. It was to be written to:{p_end}"'
-        else if ("`libstep'"=="replace") display as text `"{p}Note: the shared catalogue could not be put in place (error r(`librc')); the copy that was there is unchanged. It was to be written to:{p_end}"'
-        else if ("`libstep'"=="replace_yml") display as text `"{p}Note: the shared catalogue was put in place, but its sidecar could not be (error r(`librc')). Until the next scan, readers will refuse the shared copy and scan again. It is at:{p_end}"'
-        else if (inlist("`libstep'", "verify", "verify_yml")) display as text `"{p}Note: the shared catalogue was put in place but did not read back as written (error r(`librc')). Readers will refuse it and scan again until the next scan writes it again. It is at:{p_end}"'
-        else if ("`libstep'"=="log") display as text `"{p}Note: the shared catalogue was written, but the history beside it ({bf:scans.csv}) could not be updated (error r(`librc')). It is at:{p_end}"'
-        else display as text `"{p}Note: the shared catalogue could not be written (error r(`librc')). The drive may be read-only, or you may not have write access to it. It was to be written to:{p_end}"'
+        if ("`libstep'"=="readback") display as error `"{p}Warning: the shared catalogue was written to a temporary file beside the library but did not read back as written (error r(`librc')), so it was not put in place; the copy that was there is unchanged. It was to be written to:{p_end}"'
+        else if ("`libstep'"=="replace") display as error `"{p}Warning: the shared catalogue could not be put in place (error r(`librc')); the copy that was there is unchanged. It was to be written to:{p_end}"'
+        else if ("`libstep'"=="replace_yml") display as error `"{p}Warning: the shared catalogue was put in place, but its sidecar could not be (error r(`librc')). Until the next scan, readers will refuse the shared copy and scan again. It is at:{p_end}"'
+        else if (inlist("`libstep'", "verify", "verify_yml")) display as error `"{p}Warning: the shared catalogue was put in place but did not read back as written (error r(`librc')). Readers will refuse it and scan again until the next scan writes it again. It is at:{p_end}"'
+        else if ("`libstep'"=="log") display as error `"{p}Warning: the shared catalogue was written, but the history beside it ({bf:scans.csv}) could not be updated (error r(`librc')). It is at:{p_end}"'
+        else display as error `"{p}Warning: the shared catalogue could not be written (error r(`librc')). The drive may be read-only, or you may not have write access to it. It was to be written to:{p_end}"'
         _dtlb_catalog_showpath, path(`"`libcsv'"')
         if (`savedlocal') {
             display as text `"{p}Your own copy was saved, so datalib on this computer still uses this scan. It is at:{p_end}"'
@@ -3270,6 +3366,11 @@ program define _dtlb_catalog_savenote
         display as text `"{p}To keep your copies in a folder you can write to, add {bf:catalog_cache:} {it:folder} to your block in datalib_config.yml, or for this session type {bf:global datalib_catalog_cache} {it:folder}. Type {bf:datalib config, list} to see the folder in use.{p_end}"'
     }
 
+    * Only when no copy was saved (#235): with one in place, the advice
+    * suggested a loss that had not happened.
+    if (`savefail') {
+        display as error `"{p}No copy of the catalogue of {bf:`root'} was saved, so the command stops with an error.{p_end}"'
+    }
     if (`"`unsaved'"' != "") {
         display as text `"{p}The catalogue is still in memory, in frame {bf:`unsaved'}. To save it to a folder you can write to, type:{p_end}"'
         display as text `"{p 4 4 2}{cmd:frame `unsaved': export delimited using "}{it:folder}{cmd:/catalog.csv", replace}{p_end}"'
@@ -3284,6 +3385,72 @@ program define _dtlb_catalog_savenote
         display as text `"{p}If this folder is a copy, give it an id of its own:{p_end}"'
         display as text `"{p 4 4 2}{cmd:datalib config, libraryid new root(}{it:this folder}{cmd:)}{p_end}"'
     }
+end
+
+
+*===============================================================================
+* _dtlb_catalog_keptrows : how many vintages the saved copies of a library list
+*===============================================================================
+* Asked only when a walk found none (#231), so the cost -- reading a CSV back
+* over SMB -- is paid on the rare path. Counts the data lines, every
+* non-empty line but the header, of the shared copy and of this user's own
+* (by key, and by the root-derived name a copy from before the key carries),
+* and returns the largest: any one of them listing vintages is a catalogue an
+* empty walk must not replace. r(n) is missing when none of the files exists.
+* The path column holds no line breaks (rows are relative paths, 2.1.2), so a
+* line is a row. Counted in Mata (_dtlb_catalog_datarows, at the end of this
+* file), so no CSV line is ever expanded as a Stata macro.
+*
+* r(libcsv) and r(loccsv) name the files that exist, for the note: the
+* per-user copy by key, else the one named by the root.
+*
+* A PER-USER COPY COUNTS ONLY WHERE IT DESCRIBES THIS LIBRARY, by the rule
+* the loader serves it by (_dtlb_catalog_mirrorok): its scan log names this
+* root, this network address, or this id with no other library at the root
+* it records. Copying a library folder copies its id, and with it the key
+* of the per-user copy, so a near-empty copy of a library found the
+* original's catalogue under its own key and was refused a save it needed
+* (TEST 16c). The shared copy is read from inside the root, which is proof.
+*===============================================================================
+program define _dtlb_catalog_keptrows, rclass
+    version 16
+    syntax , root(string)
+    _dtlb_catalog_libkey, root(`"`root'"')
+    local libid  `"`r(id)'"'
+    local libunc `"`r(unc)'"'
+    _dtlb_catalog_cachedirs, root(`"`root'"') key(`"`r(key)'"')
+    local libcsv  `"`r(libcsv)'"'
+    local loccsv  `"`r(loccsv)'"'
+    local locinfo `"`r(locinfo)'"'
+    local legcsv  `"`r(legcsv)'"'
+    local leginfo `"`r(leginfo)'"'
+    local _rn = lower(subinstr(`"`root'"', "\", "/", .))
+    if (substr(`"`_rn'"', -1, 1)=="/") local _rn = substr(`"`_rn'"', 1, strlen(`"`_rn'"')-1)
+    local n = .
+    foreach f in libcsv loccsv legcsv {
+        if ("`f'"!="libcsv") {
+            if ("`f'"=="loccsv") local _inf `"`locinfo'"'
+            else                 local _inf `"`leginfo'"'
+            capture confirm file `"`_inf'"'
+            if (_rc) {
+                local `f' ""
+                continue
+            }
+            _dtlb_catalog_mirrorok, info(`"`_inf'"') rn(`"`_rn'"') ///
+                id(`"`libid'"') unc(`"`libunc'"')
+            if (r(ok)!=1) {
+                local `f' ""
+                continue
+            }
+        }
+        mata: st_local("_k", strofreal(_dtlb_catalog_datarows(st_local("`f'"))))
+        if (missing(`_k')) local `f' ""
+        else local n = max(`n', `_k')
+    }
+    if (`"`loccsv'"'=="") local loccsv `"`legcsv'"'
+    return scalar n = `n'
+    return local libcsv `"`libcsv'"'
+    return local loccsv `"`loccsv'"'
 end
 
 
@@ -3355,7 +3522,8 @@ program define _dtlb_catalog_save, rclass
 
     * FORMAT is the catalogue schema version, not the package version. A reader
     * needs to know whether it can parse the file; the package version is here
-    * for the audit trail, and is the version of THIS file.
+    * for the audit trail: the datalib release that wrote the scan, not the
+    * stamp of this file (#226).
     *
     * READ, NOT TYPED (#161): _dtlb_catalog_pkgver.
     * 3 (2.1.2): rows carry relpath and walk_id, and no absolute path.
@@ -3635,36 +3803,32 @@ end
 
 
 *===============================================================================
-* _dtlb_catalog_pkgver : the version of the _dtlb_catalog.ado that is running
+* _dtlb_catalog_pkgver : the datalib PACKAGE version that is running
 *===============================================================================
+* What the sidecars and scans.csv record as "datalib". One routine for the
+* catalogue and the index (2.2.0), so the two cannot disagree.
+*
 * READ, NOT TYPED (#161). The catalogue's log carried the constant "1.15.1"
-* while the file moved on: a rescan with 1.16.1 logged 1.15.1. The version is
-* read from the stamp of the _dtlb_catalog.ado that is running, the way
-* _dtlb_load reads datalib.ado's; "unknown" if the stamp cannot be read. One
-* routine for the catalogue and the index (2.2.0), so the two cannot disagree.
+* while the code moved on: a rescan with 1.16.1 logged 1.15.1.
+*
+* THE PACKAGE, NOT THIS FILE (#226). #161 read the stamp of _dtlb_catalog.ado
+* instead, and a stamp is the version of one file: each PR raises the stamp of
+* the files it touches. A library scanned with 2.2.1 installed therefore
+* recorded datalib: "2.2.6", the last change to this file, while a reader took
+* it for the release that wrote the catalogue. The version is now read the
+* way -datalib config, list- reads it, by __dtlb_pkgversion: stata.trk for an
+* install, VERSION for a checkout; "unknown" when neither says. Never the
+* stamp as a fallback -- one field, one meaning. Captured, so that a scan is
+* never stopped by the audit line it writes.
 *===============================================================================
 program define _dtlb_catalog_pkgver, rclass
     version 16
     local pkg "unknown"
-    capture findfile _dtlb_catalog.ado
+    capture __dtlb_pkgversion
     if (_rc==0) {
-        tempname vh
-        capture file open `vh' using `"`r(fn)'"', read text
-        if (_rc==0) {
-            file read `vh' vline
-            local nread 0
-            while (r(eof)==0 & `nread' < 20) {
-                if (regexm(`"`macval(vline)'"', "^\*! *v?([0-9]+\.[0-9]+\.[0-9]+)")) {
-                    local pkg = regexs(1)
-                    continue, break
-                }
-                file read `vh' vline
-                local nread = `nread' + 1
-            }
-            file close `vh'
-        }
+        if (`"`r(version)'"'!="") local pkg `"`r(version)'"'
     }
-    return local pkg "`pkg'"
+    return local pkg `"`pkg'"'
 end
 
 
@@ -5950,4 +6114,35 @@ program define _dtlb_catalog_clearcache, rclass
         global DTLB_UNC_`_d'
     }
     return scalar n_erased = `n'
+end
+
+
+*===============================================================================
+* _dtlb_catalog_datarows : data lines of a saved catalogue (#231)
+*===============================================================================
+* Non-empty lines less the header; missing when the file is absent or cannot
+* be opened. Read in Mata, not with -file read-, so no line of the CSV is
+* ever expanded as a Stata macro: a value holding a quote followed by an
+* apostrophe would end a compound quote. For _dtlb_catalog_keptrows.
+*===============================================================================
+version 16
+mata:
+real scalar _dtlb_catalog_datarows(string scalar f)
+{
+    real scalar fh, n
+    string matrix line
+    string matrix eofmark
+
+    if (f == "") return(.)
+    if (!fileexists(f)) return(.)
+    fh = _fopen(f, "r")
+    if (fh < 0) return(.)
+    n = 0
+    eofmark = J(0, 0, "")
+    while ((line = fget(fh)) != eofmark) {
+        if (strtrim(subinstr(line, char(13), "", .)) != "") n++
+    }
+    fclose(fh)
+    return(max((n - 1, 0)))
+}
 end

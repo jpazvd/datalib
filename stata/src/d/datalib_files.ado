@@ -1,10 +1,13 @@
 *******************************************************
 * datalib_files: contract v1 file lister for a resolved vintage (pure r())
 * Author: Joao Pedro Azevedo
-*! Version: 1.16.3       Date: <2026-12-11>
+*! Version: 2.3.0       Date: <2026-12-17>  doc and programs are listed with their sub-folders, as paths relative to the section (#242)
+* Version: 1.16.3       Date: <2026-12-11>
 * Sections: data (Data/Stata), data-original, data-r, data-other, data-dat,
 * doc, programs. data-dat is Data/dat: original data a producer supplied as
 * fixed-width files (IPUMS MICS), next to the zips in Data/Original.
+* doc and programs include their sub-folders (Doc/Reports/x.pdf is listed as
+* Reports/x.pdf); the data sections are flat by rule and list their top level.
 *******************************************************
 
 capture program drop datalib_files
@@ -58,13 +61,29 @@ program define datalib_files, rclass
         * whole and pattern() is matched here, case-insensitively, as R and
         * Python match it. Elsewhere -respectcase- is ignored and names come
         * back as stored anyway.
+        *
+        * DOC AND PROGRAMS ARE TREES (#242). The folder convention files
+        * documents in Doc/Questionnaires, Doc/Reports and Doc/Technical, which
+        * -datalib create- makes, and allows sub-folders in Programs. Listed at
+        * the top level only, a vintage laid out that way showed "doc exists
+        * but holds no files". These two sections are walked by _dl_lstree,
+        * which returns each file as a path relative to the section ("/"
+        * between parts) and keeps the sidecars apart; R's datalib_files() and
+        * Python's files() list them the same way. A flat folder lists exactly
+        * as before. pattern() is matched on the file's own name, not on its
+        * folders, so pattern(*.pdf) finds the PDFs at any depth.
         local flist ""
+        local _pj ""
         if ("`secok'"=="1") {
-            local flist : dir "`dir'" files "*", respectcase
+            if inlist("`section'", "doc", "programs") {
+                _dl_lstree `"`dir'"'
+                local flist `"`r(files)'"'
+                local _pj `"`r(sidecars)'"'
+            }
+            else local flist : dir "`dir'" files "*", respectcase
         }
         local _lpat = strlower(`"`pattern'"')
         local out ""
-        local _pj ""
         foreach f of local flist {
             * Provenance sidecars (<file>.provenance.json) are machinery, not
             * files of the section: never listed, whatever pattern() says.
@@ -76,7 +95,10 @@ program define datalib_files, rclass
                 local _pj `"`_pj' "`f'""'
                 continue
             }
-            if (!strmatch(strlower(`"`f'"'), `"`_lpat'"')) continue
+            local _b `"`f'"'
+            local _sl = strrpos(`"`_b'"', "/")
+            if (`_sl' > 0) local _b = substr(`"`_b'"', `_sl' + 1, .)
+            if (!strmatch(strlower(`"`_b'"'), `"`_lpat'"')) continue
             local out `"`out' "`f'""'
         }
         return local files = trim(`"`out'"')

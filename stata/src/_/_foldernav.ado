@@ -2,7 +2,8 @@
 * _foldernav: Folder Navigation Utility
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version: 1.16.3      Date: 2026-12-11
+*! Version: 2.3.0      Date: 2026-12-17  DOC and PROGRAMS list the files of their sub-folders too (#242)
+* Version: 1.16.3      Date: 2026-12-11
 * Description:
 * This program is designed to navigate through folder structures
 * in the datalib repository, enabling the selection of subfolders
@@ -170,21 +171,17 @@ program define _foldernav, rclass
             noi di as err `"{p}The section links resume from the previous {bf:datalib} call. Re-run the navigation step (for example {bf:datalib, subfoldr(}{it:CCC_YYYY_SURVEY_vNN_M}{bf:)}) and click through again, or address the vintage directly with {bf:datalib, country() year() survey()}.{p_end}"'
             exit 198
         }
-        local path "${datalib}/`subfoldr'/Doc/"
-        local list : dir "`path'" files "*", respectcase
-        * Provenance sidecars (<file>.provenance.json) are machinery, not
-        * documents: dropped by suffix, case-insensitively. Compound quotes
-        * keep a name with spaces whole. See _dtlb_load_section.
-        local _pj ""
-        foreach _f of local list {
-            if (strlower(substr(`"`_f'"', -16, .))==".provenance.json") local _pj `"`_pj' "`_f'""'
-        }
-        local list : list list - _pj
-
         * The shared listing, as in the DATA branch: each name opens its file
         * (the Viewer for text, the OS for the rest) instead of re-entering
-        * datalib with filename(). -return add- first, for the same reason.
+        * datalib with filename(). -return add- first, for the same reason,
+        * and before _dl_lstree too, whose own r() would otherwise be adopted.
         return add
+        * With the files of its sub-folders (#242): Doc/Reports/x.pdf is
+        * listed as Reports/x.pdf. _dl_lstree keeps the provenance sidecars
+        * (machinery, not documents) apart. See _dtlb_load_section.
+        _dl_lstree "${datalib}/`subfoldr'/Doc"
+        local list `"`r(files)'"'
+        local _pj `"`r(sidecars)'"'
         noi di in smcl _newline
         if (`"`list'"'=="") {
             noi di as text "  No files in " as result "Doc"
@@ -206,19 +203,12 @@ program define _foldernav, rclass
             noi di as err `"{p}The section links resume from the previous {bf:datalib} call. Re-run the navigation step (for example {bf:datalib, subfoldr(}{it:CCC_YYYY_SURVEY_vNN_M}{bf:)}) and click through again, or address the vintage directly with {bf:datalib, country() year() survey()}.{p_end}"'
             exit 198
         }
-        local path "${datalib}/`subfoldr'/Programs/"
-        local list : dir "`path'" files "*", respectcase
-        * Sidecars dropped, as in the DOC branch.
-        local _pj ""
-        foreach _f of local list {
-            if (strlower(substr(`"`_f'"', -16, .))==".provenance.json") local _pj `"`_pj' "`_f'""'
-        }
-        local list : list list - _pj
-
-        * The shared listing, as in the DATA branch: each name opens its file
-        * (the Viewer for text, the OS for the rest) instead of re-entering
-        * datalib with filename(). -return add- first, for the same reason.
+        * As in the DOC branch: -return add- first, then the folder with its
+        * sub-folders (#242), sidecars kept apart.
         return add
+        _dl_lstree "${datalib}/`subfoldr'/Programs"
+        local list `"`r(files)'"'
+        local _pj `"`r(sidecars)'"'
         noi di in smcl _newline
         if (`"`list'"'=="") {
             noi di as text "  No files in " as result "Programs"

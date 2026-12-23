@@ -8,8 +8,8 @@ abstract: >-
   on. In production at the World Bank and at UNICEF, and published as a worked
   example for any institution standing up an archive of its own.
 type: software
-version: 2.2.1
-date-released: "2026-12-14"
+version: 2.3.0
+date-released: "2026-12-21"
 license: MIT
 repository-code: "https://github.com/jpazvd/datalib"
 keywords:
