@@ -2,7 +2,8 @@
 * _dtlb_load: Data Loading and Processing Utility (formerly _dlw)
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! Version: 2.3.0       Date: 2026-12-17  a load that finds nothing to open lists the .dta files there (#245)
+*! Version: 2.4.0       Date: 2026-12-29  the data says which library it came from: root, relpath, library id
+* Version: 2.3.0       Date: 2026-12-17  a load that finds nothing to open lists the .dta files there (#245)
 * Version: 2.3.0       Date: 2026-12-17  doc and programs list the files of their sub-folders too (#242)
 * Version: 2.2.1       Date: 2026-12-14  a vintage deposited without a module loads (#201)
 * Version: 2.2.0       Date: 2026-12-13  the _dlw alias is removed
@@ -120,6 +121,15 @@ program define _dtlb_load, rclass
             di as err "Path to datalib needs to be specified. Global datalib needs to be defined."
             exit 198
         }
+
+        * The library's id, read here, before anything this program returns
+        * exists: __dtlb_libdir is rclass, and a call placed later would wipe
+        * the r() that -return add- adopts (see the version read above). The
+        * id is what names this library on every machine; the root as typed
+        * names it only on this one. A library without one stamps none.
+        local _dtlb_libid ""
+        capture __dtlb_libdir, root("${datalib}")
+        if (_rc==0) local _dtlb_libid `"`r(id)'"'
 
         * Set default collection to 'HLT' if not specified
         if ("`collection'" != "") & ("`adaptation'" == "") {
@@ -729,6 +739,9 @@ program define _dtlb_load, rclass
             * per-collection table below. See
             * internal/hierarchical_modules_implementation_plan.md.
             local vdir "${datalib}/`ctry'/`ctry'_`year'_`svy'/`file'"
+            * The same folder relative to the root: with the library id it
+            * finds this vintage on another machine, where the root differs.
+            local _relpath "`ctry'/`ctry'_`year'_`svy'/`file'"
 
             * module() now defaults to EVERY module the vintage has, joined.
             * It used to default to `allmodule', which is empty for any master
@@ -811,6 +824,9 @@ program define _dtlb_load, rclass
                 if (_rc) gen year = `year'
                 char _dta[datalib_idno]       "`file'"
                 char _dta[datalib_source]     "`vdir'"
+                char _dta[datalib_root]       "${datalib}"
+                char _dta[datalib_relpath]    "`_relpath'"
+                char _dta[datalib_library_id] `"`_dtlb_libid'"'
                 char _dta[datalib_loaded]     "`c(current_date)' `c(current_time)'"
                 char _dta[datalib_pkgversion] "`_dtlb_pkgver'"
                 return local mergeplan        ""
@@ -1127,6 +1143,9 @@ program define _dtlb_load, rclass
                 if (_rc) gen year = `year'
                 char _dta[datalib_idno]       "`file'"
                 char _dta[datalib_source]     "`vdir'"
+                char _dta[datalib_root]       "${datalib}"
+                char _dta[datalib_relpath]    "`_relpath'"
+                char _dta[datalib_library_id] `"`_dtlb_libid'"'
                 char _dta[datalib_loaded]     "`c(current_date)' `c(current_time)'"
                 char _dta[datalib_pkgversion] "`_dtlb_pkgver'"
                 * The rows are pairs, not records of either module. Anything
@@ -1253,6 +1272,9 @@ program define _dtlb_load, rclass
 
                 char _dta[datalib_idno]       "`file'"
                 char _dta[datalib_source]     "`vdir'"
+                char _dta[datalib_root]       "${datalib}"
+                char _dta[datalib_relpath]    "`_relpath'"
+                char _dta[datalib_library_id] `"`_dtlb_libid'"'
                 char _dta[datalib_loaded]     "`c(current_date)' `c(current_time)'"
                 char _dta[datalib_pkgversion] "`_dtlb_pkgver'"
 
@@ -1332,6 +1354,9 @@ program define _dtlb_load, rclass
                 if (_rc) gen year = `year'
                 char _dta[datalib_idno]       "`file'"
                 char _dta[datalib_source]     "`vdir'"
+                char _dta[datalib_root]       "${datalib}"
+                char _dta[datalib_relpath]    "`_relpath'"
+                char _dta[datalib_library_id] `"`_dtlb_libid'"'
                 char _dta[datalib_loaded]     "`c(current_date)' `c(current_time)'"
                 * The version that actually loaded this dataset, read from
                 * the installed datalib.ado rather than typed. It was

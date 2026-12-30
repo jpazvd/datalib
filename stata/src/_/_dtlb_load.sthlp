@@ -1,7 +1,7 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 2.3.0}
-{right:Date: 2026-12-17}
+{help datalib}{right:Version 2.4.0}
+{right:Date: 2026-12-29}
 {hline}
 
 {title:Title}

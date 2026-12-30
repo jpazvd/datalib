@@ -157,7 +157,7 @@ commands:
     python: [country, year, survey, section, kind, collection, master_version, adaptation_version, pattern, root]
   datalib_catalog:
     stata: [clear, country, refresh, root, using]
-    r: []
+    r: [country, root, refresh, using]
     python: [country, root, refresh, using]
   datalib_load:
     stata: [adaptation_version, clear, collection, country, debug, filename, kind, master_version, modules, nomerge, root, survey, year]
@@ -169,8 +169,8 @@ commands:
     python: []
   datalib_index:
     stata: [clear, dirs, maxdepth, maxnodes, path, pattern, replace, root, saving, sizes, use, using]
-    r: []
-    python: [path, root, use, using]
+    r: [path, root, use, using]
+    python: [path, root, use, using, maxdepth, maxnodes, sizes, dirs, pattern, saving, replace]
   datalib_explorer:
     stata: [files, maxitems, nofiles, page, path, perpage, root, sizes]
     r: []

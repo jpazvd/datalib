@@ -2,7 +2,8 @@
 * datalib_whence: where did the data in memory come from?
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
+*! v2.4.0 29Dec2026  the library the data came from: root, relpath, library id
+* v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.6.0  2026-08-08
 *******************************************************
 * Reports the provenance a dataset carries about itself, read from the _dta
@@ -16,6 +17,9 @@
 *   r(keys)        the variables that identify a row
 *   r(parent)      the module one level up
 *   r(source)      the path it was loaded from
+*   r(root)        the library root it was loaded through
+*   r(relpath)     the vintage folder relative to that root
+*   r(library_id)  the library's id, from its marker, or ""
 *   r(stamped)     1 if the data carries a datalib stamp, 0 if not
 *
 * WHY THIS EXISTS. Open a .dta someone sent you and Stata will tell you its
@@ -49,6 +53,11 @@ program define datalib_whence, rclass
     local source `"`: char _dta[datalib_source]'"'
     local loaded `"`: char _dta[datalib_loaded]'"'
     local pkgver `"`: char _dta[datalib_pkgversion]'"'
+    * Which library, in terms that hold on another machine: the root differs
+    * from one machine to the next, the id and the relative path do not.
+    local root   `"`: char _dta[datalib_root]'"'
+    local relp   `"`: char _dta[datalib_relpath]'"'
+    local libid  `"`: char _dta[datalib_library_id]'"'
 
     local stamped = (`"`idno'"'!="" | `"`level'"'!="")
 
@@ -63,6 +72,9 @@ program define datalib_whence, rclass
             di as text "  {hline 56}"
             if (`"`idno'"'!="")   di as text "  identifier   " as result `"`idno'"'
             if (`"`source'"'!="") di as text "  loaded from  " as result `"`source'"'
+            if (`"`root'"'!="")   di as text "  library root " as result `"`root'"'
+            if (`"`relp'"'!="")   di as text "  relpath      " as result `"`relp'"'
+            if (`"`libid'"'!="")  di as text "  library id   " as result `"`libid'"'
             if (`"`loaded'"'!="") di as text "  loaded at    " as result `"`loaded'"'
             if (`"`pkgver'"'!="") di as text "  datalib      " as result `"`pkgver'"'
             if (`"`level'"'!="") {
@@ -97,5 +109,8 @@ program define datalib_whence, rclass
     return local parentkeys `"`pkeys'"'
     return local loaded     `"`loaded'"'
     return local pkgversion `"`pkgver'"'
+    return local root       `"`root'"'
+    return local relpath    `"`relp'"'
+    return local library_id `"`libid'"'
     return scalar stamped = `stamped'
 end

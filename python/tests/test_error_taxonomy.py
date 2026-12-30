@@ -173,35 +173,57 @@ R_BUILTIN_CLASSES = {"interrupt"}
 
 
 def test_the_r_and_python_classes_exist_as_declared() -> None:
-    """``r_py_status`` says whether a row's R classes and Python exception are
-    built: ``raised`` (both legs have them) or ``planned`` (neither has them
-    yet; 2.3.0 builds them, and until then those legs fail with a generic
-    error). The file named five classes nobody raised (review of the 2.2.0
-    help files); this keeps it from promising a class again, and makes the
-    change to ``raised`` part of the commit that builds one."""
+    """``r_py_status`` says where the R and Python legs stand on a row:
+
+    * ``raised``: both legs raise it. The Python exception has a ``raise`` in
+      ``python/datalib`` (or is a builtin the runtime raises), and each R class
+      is named on a line of code in ``R/R``, not only in a comment.
+    * ``planned``: neither leg has it yet; those legs fail with a generic error.
+    * ``stata_only``: the condition cannot occur in R or Python, so the row
+      names no class for them (2.4.0: ``data_would_be_lost``, which guards data
+      held in Stata's memory).
+
+    The file named five classes nobody raised (review of the 2.2.0 help files);
+    this keeps it from promising a class again, and makes the change of status
+    part of the commit that builds one. Until 2.4.0 a class that was defined
+    and never raised passed as ``raised``."""
     import builtins
 
     from datalib import errors
 
-    rsrc = "\n".join(p.read_text(encoding="utf-8")
-                     for p in sorted((ROOT / "R" / "R").glob("*.R")))
+    pysrc = "\n".join(p.read_text(encoding="utf-8")
+                      for p in sorted((ROOT / "python" / "datalib").glob("*.py")))
+    rcode = "\n".join(line
+                      for p in sorted((ROOT / "R" / "R").glob("*.R"))
+                      for line in p.read_text(encoding="utf-8").splitlines()
+                      if not line.lstrip().startswith("#"))
     with TAXONOMY.open(encoding="utf-8", newline="") as fh:
         rows = list(csv.DictReader(fh))
     wrong = []
     for r in rows:
         st = r["r_py_status"].strip()
-        assert st in ("raised", "planned"), (
-            f"{r['error_name']}: r_py_status must be 'raised' or 'planned', got {st!r}")
+        assert st in ("raised", "planned", "stata_only"), (
+            f"{r['error_name']}: r_py_status must be 'raised', 'planned' or "
+            f"'stata_only', got {st!r}")
         exc = r["python_exc"].strip()
-        py = hasattr(errors, exc) or hasattr(builtins, exc)
         rcls = [c for c in r["r_classes"].split() if c not in R_BUILTIN_CLASSES]
-        rin = [f'"{c}"' in rsrc for c in rcls]
-        if st == "raised" and not (py and all(rin)):
-            wrong.append(f"{r['error_name']} is 'raised' but "
-                         + ", ".join([exc] * (not py)
-                                     + [c for c, ok in zip(rcls, rin) if not ok])
-                         + " is not built")
-        if st == "planned" and (py or any(rin)):
+        if st == "stata_only":
+            if exc or r["r_classes"].strip():
+                wrong.append(f"{r['error_name']} is 'stata_only' but names "
+                             f"{exc or ''} {r['r_classes'].strip()}".rstrip())
+            continue
+        builtin = hasattr(builtins, exc)
+        py_built = hasattr(errors, exc) or builtin
+        py_raised = builtin or re.search(rf"\braise\s+{re.escape(exc)}\b", pysrc) is not None
+        r_named = [f'"{c}"' in rcode for c in rcls]
+        if st == "raised":
+            missing = ([f"Python {exc} (not built)"] * (not py_built)
+                       + [f"Python {exc} (never raised)"] * (py_built and not py_raised)
+                       + [f"R {c}" for c, ok in zip(rcls, r_named) if not ok])
+            if missing:
+                wrong.append(f"{r['error_name']} is 'raised' but " + ", ".join(missing)
+                             + " is missing")
+        if st == "planned" and ((exc and hasattr(errors, exc)) or any(r_named)):
             wrong.append(f"{r['error_name']} is 'planned' but a class it names "
                          f"is built: say 'raised'")
     assert not wrong, "\n".join(wrong)

@@ -199,21 +199,35 @@ dl_put <- function(data, country, year, survey, module = NULL, collection = NULL
   root <- dl_root(root)
   vdir <- dl_version_dir(root, country, year, survey, vm, collection, va)
   ver <- basename(vdir)
-  for (sub in DATALIB_SKELETON)
-    dir.create(file.path(vdir, sub), recursive = TRUE, showWarnings = FALSE)
+  # The three refusals carry the taxonomy's classes (config/error_taxonomy.csv):
+  # datalib_error_unreadable (693, 603), datalib_error_exists (602) and
+  # datalib_error_conformance (459). Until 2.4.0 they were plain errors.
+  for (sub in DATALIB_SKELETON) {
+    d <- file.path(vdir, sub)
+    dir.create(d, recursive = TRUE, showWarnings = FALSE)
+    if (!dir.exists(d))
+      dl_stop("datalib_error_unreadable",
+              sprintf("cannot create the vintage folder %s", d), stata_rc = 693L)
+  }
   suffix <- if (!is.null(module) && nzchar(module)) paste0("_", module) else ""
   target <- file.path(vdir, "Data", "Stata", paste0(ver, suffix, ".dta"))
   if (file.exists(target) && !overwrite) {
     kind <- if (!is.null(collection) && nzchar(collection)) "HARMONIZED" else "MASTER"
-    stop(sprintf("%s file already archived: %s\n  %s data is immutable - bump vm/va or overwrite=TRUE.",
-                 kind, target, kind))
+    dl_stop("datalib_error_exists",
+            sprintf("%s file already archived: %s\n  %s data is immutable - bump vm/va or overwrite=TRUE.",
+                    kind, target, kind), stata_rc = 602L)
   }
-  haven::write_dta(data, target)
+  tryCatch(haven::write_dta(data, target), error = function(e)
+    dl_stop("datalib_error_unreadable",
+            sprintf("cannot write %s: %s", target, conditionMessage(e)),
+            call = NULL, stata_rc = 603L))
   if (strict) {
     v <- dl_check(root = root, country = country,
                   survey = dl_survey_id(country, year, survey))
-    if (length(v)) stop(paste0("IHSN conformance failed after put:\n  ",
-                               paste(v, collapse = "\n  ")))
+    if (length(v))
+      dl_stop("datalib_error_conformance",
+              paste0("IHSN conformance failed after put:\n  ", paste(v, collapse = "\n  ")),
+              stata_rc = 459L)
   }
   target
 }

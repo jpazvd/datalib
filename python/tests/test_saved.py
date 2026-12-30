@@ -2,8 +2,8 @@
 datalib.index(use=True) (2.2.0, plan phase E).
 
 The Python leg of qa/test_catalog.do TEST 18, case by case where Python can
-take part: Python reads and does not yet scan or walk, so the saved copies a
-scan or a walk would write are put in place here from the cross-language
+take part. The copies are put in place here, not scanned or walked (the scan
+has its own tests, test_scan.py), from the cross-language
 fixture (qa/fixtures/portable: a library, and its catalogue and index as a
 computer called HOST-A saved them under X:/lib). Every library is a copy in
 pytest's tmp folder, so the committed fixture is only ever read, and the home
@@ -256,7 +256,7 @@ def test_the_sidecar_reader_undoes_the_writers_quoting(env) -> None:
 def test_a_no_saved_catalogue_names_the_scan_and_runs_none(lib) -> None:
     with pytest.raises(NotFoundError, match="No saved catalogue of") as e:
         datalib.catalog(root=lib)
-    assert "datalib catalog, clear refresh root(" in str(e.value)
+    assert f'datalib.catalog(root="{fwd(lib)}", refresh=True)' in str(e.value)
     assert not (lib / ".datalib" / "catalog.csv").exists()
     assert not (lib / ".datalib" / "scans.csv").exists()
 
@@ -601,11 +601,9 @@ def test_an_older_catalogue_with_absolute_paths_is_converted(lib) -> None:
     assert sorted(df["relpath"]) == sorted(CAT_ORDER[1:])
 
 
-def test_refresh_and_using_conflict_and_refresh_points_to_stata(lib) -> None:
+def test_refresh_and_using_conflict(lib) -> None:
     with pytest.raises(InvalidArgumentError, match="choose one"):
         datalib.catalog(root=lib, refresh=True, using=FXA / "catalog.csv")
-    with pytest.raises(InvalidArgumentError, match="datalib catalog, clear refresh"):
-        datalib.catalog(root=lib, refresh=True)
 
 
 def test_a_missing_using_file_is_not_found(lib, env) -> None:
@@ -623,9 +621,7 @@ def save_lib_index(lib, **kw) -> Path:
 def test_n_no_saved_index_names_the_walk(lib) -> None:
     with pytest.raises(NotFoundError, match="No saved index of") as e:
         datalib.index(use=True, root=lib)
-    # datalib, index takes the root as library(); root() is r(198) there
-    assert "datalib, index library(" in str(e.value)
-    assert "root(" not in str(e.value)
+    assert f'datalib.index(root="{fwd(lib)}")' in str(e.value)
     assert "Passed over your saved copy" not in str(e.value)
 
 
@@ -687,7 +683,7 @@ def test_o_a_partial_with_no_complete_walk_says_none_is_saved(lib, env, capsys) 
     prov = datalib.index(use=True, root=lib).attrs["datalib"]
     err = capsys.readouterr().err
     assert prov["partial"] and prov["nrefused"] == 0 and prov["complete_refused"] == 0
-    assert "No complete walk is saved; in Stata, datalib, index library(" in err
+    assert f'No complete walk is saved; datalib.index(root="{fwd(lib)}") makes one' in err
     assert "Note: passed over" not in err
 
 
@@ -777,10 +773,12 @@ def test_a_subtree_index_is_found_by_its_slug(lib) -> None:
     pair(FXA / "index", lib / ".datalib" / "index"
          / f"index__{saved._indexslug('XAA')}")
     assert len(datalib.index("XAA", use=True, root=lib)) == 5
-    with pytest.raises(NotFoundError, match="path\\(XAB\\)"):
+    with pytest.raises(NotFoundError, match='datalib.index\\("XAB", root='):
         datalib.index("XAB", use=True, root=lib)
 
 
-def test_a_walk_points_to_stata_for_now(lib) -> None:
-    with pytest.raises(InvalidArgumentError, match="datalib, index library\\("):
-        datalib.index(root=lib)
+def test_use_takes_none_of_a_walks_options(lib) -> None:
+    for kw in ({"sizes": True}, {"dirs": True}, {"pattern": "*.dta"},
+               {"saving": "x.csv"}):
+        with pytest.raises(InvalidArgumentError, match="belong to a walk"):
+            datalib.index(use=True, root=lib, **kw)

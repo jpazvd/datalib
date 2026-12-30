@@ -245,10 +245,18 @@ display as text _dup(80) "="
 * No demo ships with the package: it is generated on demand, and nothing is
 * created on a read path. So with nothing configured and no demo built, the
 * resolver must fail rather than resolve -- and say how to get one.
+* Discovery also walks the working directory and its ancestors, so this runs
+* from the scratch folder. From a checkout under F:/GitHub it found F:/datalib,
+* the operator's real library, and passed only while F: was wrongly recorded as
+* offline (28 Dec 2026).
 reset_env
+local d5pwd `"`c(pwd)'"'
+quietly cd `"`QATMP'"'
 capture datalib_root, configdir("`cfgdir0'") discover quietly
-chk, cond(_rc==198) ///
-    msg("D5a with nothing configured and no demo built, resolution fails (rc `=_rc')")
+local d5rc = _rc
+quietly cd `"`d5pwd'"'
+chk, cond(`d5rc'==198) ///
+    msg("D5a with nothing configured and no demo built, resolution fails (rc `d5rc')")
 
 * A generated library is recognised as synthetic but is NOT read-only: it is the
 * operator's copy, in their directory, and depositing into it is the point.
@@ -957,6 +965,108 @@ else {
     chk, cond("`v17a'"=="reachable" & "`v17b'"=="reachable" & "`v17c'"=="unreachable" & "`v17prb'"=="" & "`v17skp'"=="" & "${dtlb_volstate_Q}"=="connected") ///
         msg("V17 reused (`v17a', `v17b'), asked afresh once forgotten (`v17c'); off, the table decides")
 }
+
+* V18-V21 -- a local disk is never a dead volume (2.4.0; (1c) in _dl_islib).
+* -net use- lists mapped letters only and calls the rest "unknown", so one
+* lookup of an absent folder on a local disk recorded the whole drive, and
+* nothing cleared it. On 28 Dec 2026 F:, the disk holding this checkout, was in
+* the operator's record since 10 Aug, and this suite's CFG-94 put it back:
+* DET and VIEWS then skipped the committed fixture. GetDriveTypeW tells a local
+* disk from a mapped one without touching a share. V18-V20 can it
+* ($DTLB_DRIVETYPE) for the unmapped Q:, with -net use- listing nothing (an
+* empty table) and the server check off; V21 asks the real disk this checkout
+* is on. The record is still the tempfile set before V1.
+display _newline as text _dup(80) "="
+display as text "V18-V21 -- a local disk is never recorded as offline"
+display as text _dup(80) "="
+capture program drop _v18_memo
+program define _v18_memo, rclass
+    * r(kept): the volumes the record lists, upper case, space separated.
+    local kept ""
+    capture confirm file `"${dtlb_deadmemo_file}"'
+    if (_rc==0) {
+        tempname mh
+        file open `mh' using `"${dtlb_deadmemo_file}"', read text
+        file read `mh' ml
+        while (r(eof)==0) {
+            local mv = strtrim(upper(`"`macval(ml)'"'))
+            if (`"`mv'"'!="") local kept `"`kept' `mv'"'
+            file read `mh' ml
+        }
+        file close `mh'
+    }
+    return local kept = strtrim(`"`kept'"')
+end
+tempfile nu_none
+file open `nh' using "`nu_none'", write text replace
+file write `nh' "Status       Local     Remote                    Network" _n
+file close `nh'
+global datalib_probe_timeout 0
+global DTLB_NETUSE "`nu_none'"
+file open `vh' using "${dtlb_deadmemo_file}", write text replace
+file close `vh'
+
+* V18 -- a missing folder on a fixed disk is a missing folder: not recorded.
+global DTLB_DRIVETYPE  "3"
+global dtlb_volstate_Q ""
+global dtlb_dead_Q     ""
+quietly _dl_islib "Q:/no_such_library"
+local v18ex "`r(exists)'"
+_v18_memo
+chk, cond("`v18ex'"=="0" & "${dtlb_dead_Q}"=="" & "${dtlb_volstate_Q}"=="unknown" & "`r(kept)'"=="") ///
+    msg("V18 a folder missing on a local disk does not record the disk (record: `r(kept)')")
+
+* V19 -- a record an earlier session left for a local disk is cleared, and
+* the other volumes on it are kept (V5's rule).
+file open `vh' using "${dtlb_deadmemo_file}", write text replace
+file write `vh' "Q" _n
+file write `vh' "W" _n
+file close `vh'
+global DTLB_DRIVETYPE  "3"
+global dtlb_volstate_Q ""
+global dtlb_dead_Q     "1"
+quietly _dl_islib "Q:/no_such_library"
+local v19sk "`r(skipped_dead)'"
+_v18_memo
+chk, cond("`v19sk'"=="" & "${dtlb_dead_Q}"=="" & "`r(kept)'"=="W") ///
+    msg("V19 a local disk's old record is cleared, the others kept (record: `r(kept)')")
+
+* V20 -- a remote letter keeps today's rule: Windows cannot classify it, the
+* folder is not there, so the volume is recorded. Without this the fix could
+* have disarmed the guard for the network drives it exists for.
+file open `vh' using "${dtlb_deadmemo_file}", write text replace
+file close `vh'
+global DTLB_DRIVETYPE  "4"
+global dtlb_volstate_Q ""
+global dtlb_dead_Q     ""
+quietly _dl_islib "Q:/no_such_library"
+_v18_memo
+chk, cond("${dtlb_dead_Q}"=="1" & "`r(kept)'"=="Q") ///
+    msg("V20 a remote volume that cannot be classified is still recorded (record: `r(kept)')")
+
+* V21 -- no seam: the drive this checkout is on. A folder missing there does
+* not record it, whatever -net use- says. On C: this holds trivially (C: is
+* never recorded); on any other local disk it is the case of 28 Dec 2026.
+global DTLB_DRIVETYPE  ""
+global DTLB_NETUSE     ""
+local v21vol = upper(substr(`"`repo'"', 1, 1))
+if (substr(`"`repo'"', 2, 1)!=":" | `_py'!=1 | c(os)!="Windows") {
+    global dtlb_cfg_n = ${dtlb_cfg_n} + 1
+    display as result "PASS: V21 skipped, needs Windows, Stata's Python and a checkout on a drive letter"
+}
+else {
+    file open `vh' using "${dtlb_deadmemo_file}", write text replace
+    file close `vh'
+    global dtlb_volstate_`v21vol' ""
+    global dtlb_dead_`v21vol'     ""
+    quietly _dl_islib "`repo'/qa/logs/_v21_absent"
+    local v21dead "${dtlb_dead_`v21vol'}"
+    _v18_memo
+    chk, cond("`v21dead'"=="" & "`r(kept)'"=="") ///
+        msg("V21 a folder missing on this checkout's disk (`v21vol':) does not record it (record: `r(kept)')")
+    global dtlb_volstate_`v21vol' ""
+}
+global DTLB_DRIVETYPE  ""
 global datalib_probe_timeout ""
 global DTLB_PROBE_PORT ""
 global DTLB_MOUNTS     ""
@@ -1243,6 +1353,32 @@ chk, cond(`r(hit)'==`_hasibge') ///
 
 has91 is a link to its help
 chk, cond(`r(hit)') msg("CFG-91c the footnote says the names are links")
+
+* CFG-91d -- a registry without the command is not a link (2.4.0). The nada row
+* keyed on catalogs.yaml alone, so one left in PLUS by an older install made a
+* link to a command that was not there (28 Dec 2026). A scratch folder holding
+* only a catalogs.yaml goes first on the adopath; nada.ado must still decide.
+capture findfile nada.ado
+if (_rc==0) {
+    display as result "PASS: CFG-91d skipped, nada.ado is installed here"
+    global dtlb_cfg_n = ${dtlb_cfg_n} + 1
+}
+else {
+    local c91d "`QATMP'/c91d"
+    capture mkdir "`c91d'"
+    tempname c9
+    file open `c9' using "`c91d'/catalogs.yaml", write text replace
+    file write `c9' "demo:" _n
+    file close `c9'
+    adopath ++ "`c91d'"
+    capture log close c91
+    quietly log using "${cfg91}", replace smcl name(c91)
+    capture noisily datalib config, list
+    quietly log close c91
+    adopath - "`c91d'"
+    has91 {stata "help nada":nada}
+    chk, cond(`r(hit)'==0) msg("CFG-91d a catalogs.yaml without nada.ado does not make nada a link")
+}
 capture erase "${cfg91}"
 
 * CFG-92 -- the library list shows libraries, not the test suite

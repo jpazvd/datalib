@@ -47,6 +47,55 @@ def test_master_is_immutable(tmp_path):
         datalib.put(df, country="BRA", year=2023, survey="SAEB", root=root)
 
 
+# put's refusals carry the taxonomy's classes (2.4.0, config/error_taxonomy.csv).
+# Each also inherits what put raised before, so the test above still holds.
+
+def test_put_refuses_an_archived_file_with_target_exists(tmp_path):
+    root = str(tmp_path)
+    df = pd.DataFrame({"id": [1]})
+    datalib.put(df, country="BRA", year=2023, survey="SAEB", root=root)
+    with pytest.raises(datalib.TargetExists) as ei:
+        datalib.put(df, country="BRA", year=2023, survey="SAEB", root=root)
+    assert isinstance(ei.value, datalib.DatalibError) and isinstance(ei.value, FileExistsError)
+    assert "already archived" in str(ei.value)
+
+
+def test_put_over_a_read_only_file_is_file_unreadable(tmp_path):
+    # Without the check, pyreadstat ends the interpreter here (exit 127), and
+    # the test run with it.
+    import stat
+    root = str(tmp_path)
+    df = pd.DataFrame({"id": [1]})
+    path = datalib.put(df, country="BRA", year=2023, survey="SAEB", root=root)
+    os.chmod(path, stat.S_IREAD)
+    try:
+        with pytest.raises(datalib.FileUnreadable) as ei:
+            datalib.put(df, country="BRA", year=2023, survey="SAEB", root=root,
+                        overwrite=True)
+        assert isinstance(ei.value, OSError) and "read-only" in str(ei.value)
+    finally:
+        os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+
+
+def test_put_where_a_folder_cannot_be_made_is_file_unreadable(tmp_path):
+    # A file stands where the survey folder goes, so no vintage folder can be made.
+    (tmp_path / "BRA").mkdir()
+    (tmp_path / "BRA" / "BRA_2023_SAEB").write_text("not a folder")
+    with pytest.raises(datalib.FileUnreadable) as ei:
+        datalib.put(pd.DataFrame({"id": [1]}), country="BRA", year=2023,
+                    survey="SAEB", root=str(tmp_path))
+    assert "cannot create the vintage folder" in str(ei.value)
+
+
+def test_strict_put_into_a_nonconformant_tree_is_conformance_error(tmp_path):
+    # A stray folder whose name is not an IHSN version sits in the survey folder.
+    (tmp_path / "BRA" / "BRA_2023_SAEB" / "notes").mkdir(parents=True)
+    with pytest.raises(datalib.ConformanceError) as ei:
+        datalib.put(pd.DataFrame({"id": [1]}), country="BRA", year=2023,
+                    survey="SAEB", root=str(tmp_path))
+    assert isinstance(ei.value, RuntimeError) and "notes" in str(ei.value)
+
+
 def test_harmonized_separate_from_master(tmp_path):
     root = str(tmp_path)
     df = pd.DataFrame({"id": [1, 2]})

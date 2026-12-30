@@ -50,10 +50,15 @@ dl_norm_vintage <- function(x, what) {
   format_version(x, what)
 }
 
-# Stamp what Stata writes into _dta characteristics, as attributes.
-dl_stamp <- function(df, idno, source, info) {
+# Stamp what Stata writes into _dta characteristics, as attributes. lib holds
+# the library in terms another machine can use (2.4.0): its root, the vintage
+# folder relative to it, and the id in its marker ("" when it has none).
+dl_stamp <- function(df, idno, source, info, lib) {
   attr(df, "datalib_idno") <- idno
   attr(df, "datalib_source") <- source
+  attr(df, "datalib_root") <- lib$root
+  attr(df, "datalib_relpath") <- lib$relpath
+  attr(df, "datalib_library_id") <- lib$library_id
   attr(df, "datalib_loaded") <- format(Sys.time(), "%d %b %Y %H:%M:%S")
   attr(df, "datalib_pkgversion") <- dl_pkg_version()
   attr(df, "datalib") <- info
@@ -299,6 +304,8 @@ dl_load_engine <- function(country, year = NULL, survey = NULL, module = NULL,
                   call = call, stata_rc = 601L)
   }
   vdir <- file.path(svydir, vhit)
+  lib <- list(root = root, relpath = paste(chit, basename(svydir), vhit, sep = "/"),
+              library_id = .dls_libdir(root)$id)
 
   info <- list(kind = kind, collection = if (isTRUE(adaptation)) clct else "",
                vintage = vm, vintage_source = vmsrc,
@@ -318,7 +325,7 @@ dl_load_engine <- function(country, year = NULL, survey = NULL, module = NULL,
     out <- dl_read_dta(file.path(sdir, hit), verbose)
     info$modules <- ""
     info$filename1 <- hit
-    out <- dl_stamp(out, file, vdir, info)
+    out <- dl_stamp(out, file, vdir, info, lib)
     attr(out, "datalib_files") <- hit
     return(if (isTRUE(as_list)) stats::setNames(list(out), hit) else out)
   }
@@ -347,7 +354,7 @@ dl_load_engine <- function(country, year = NULL, survey = NULL, module = NULL,
     single <- dl_match_name(paste0(file, ".dta"), dl_list_files(file.path(vdir, "Data", "Stata")))
     if (!is.na(single)) {
       out <- dl_add_provenance(dl_read_dta(file.path(vdir, "Data", "Stata", single), verbose), ctry, year)
-      out <- dl_stamp(out, file, vdir, utils::modifyList(info, list(
+      out <- dl_stamp(out, file, vdir, lib = lib, info = utils::modifyList(info, list(
         modules = "", mergeplan = "", filename1 = single)))
       attr(out, "datalib_files") <- single
       return(if (isTRUE(as_list)) stats::setNames(list(out), single) else out)
@@ -402,7 +409,7 @@ dl_load_engine <- function(country, year = NULL, survey = NULL, module = NULL,
   alldecl <- all(vapply(specs, function(s) nzchar(s$level), logical(1)))
 
   stamp <- function(df, files, extra = list()) {
-    df <- dl_stamp(df, file, vdir, utils::modifyList(info, extra))
+    df <- dl_stamp(df, file, vdir, utils::modifyList(info, extra), lib)
     attr(df, "datalib_files") <- files
     df
   }

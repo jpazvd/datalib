@@ -43,6 +43,9 @@
 #' @return A data.frame (or, with `merge = FALSE`, a named list) carrying the
 #'   provenance Stata stamps in `_dta` characteristics as attributes:
 #'   `datalib_idno`, `datalib_source`, `datalib_loaded`, `datalib_pkgversion`;
+#'   `datalib_root`, `datalib_relpath` (the vintage folder relative to the
+#'   root) and `datalib_library_id` (the id in the library's marker, or `""`),
+#'   which find the same vintage on another machine;
 #'   plus `datalib_files` (files read) and `datalib` (the Stata `r()`:
 #'   `kind`, `collection`, `vintage`, `vintage_source`, `adaptationvintage`,
 #'   `avintage_source`, `mastervintages`, `mergeplan`, ...).

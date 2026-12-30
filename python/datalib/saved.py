@@ -3,8 +3,10 @@
     df = datalib.catalog()                          # the saved catalogue
     df = datalib.catalog("XAA", root="L:/datalib")  # one country of it
     df = datalib.catalog(using="host-a/catalog.csv", root="D:/lib")
+    df = datalib.catalog(refresh=True)              # scan and save (2.4.0)
     ix = datalib.index(use=True, root="L:/datalib")             # the saved index
     ix = datalib.index("XAA", use=True, root="L:/datalib")      # of a subtree
+    ix = datalib.index("XAA", root="L:/datalib")      # walk and save (2.4.0)
 
 The Python leg of Stata's ``datalib catalog`` and ``datalib, index use``
 (``stata/src/_/_dtlb_catalog.ado``: ``_dtlb_catalog_read``,
@@ -14,10 +16,9 @@ rules, so the three legs find the same copy, refuse the same damaged one and
 place a copy made on another machine under the same root
 (internal/index_catalogue_portability_plan.md, sections 4 and 6.2).
 
-READ ONLY, FOR NOW. Scanning a library (``refresh=True``) and walking a tree
-(``datalib.index()`` without ``use``) are the Stata leg's until the Python
-writer lands; both raise ``InvalidArgumentError`` naming the Stata command.
-Nothing here writes a file.
+Nothing here writes a file. Scanning a library (``refresh=True``) is the
+writer's, in ``scan.py``, and walking a tree (``datalib.index()`` without
+``use``) is in ``walk.py`` (both 2.4.0).
 
 What is read:
 
@@ -51,8 +52,9 @@ from pathlib import Path
 
 from ._console import say
 from .config import getuserconfig, resolve_root
-from .errors import (DatalibError, DatalibRootNotSet, IntegrityError,
-                     InvalidArgumentError, NotFoundError)
+from .errors import (DatalibError, DatalibRootNotSet, FileUnreadable,
+                     IntegrityError, InvalidArgumentError, NotFoundError,
+                     TargetExists)
 
 __all__ = ["datalib_catalog", "datalib_index"]
 
@@ -949,13 +951,14 @@ _SK = ["walk_id", "created", "host", "user", "datalib", "library_id",
        "library_name", "library_root", "library_root_unc"]
 
 
-def _read(root="", using="", country="") -> dict:
+def _read(root="", using="", country="", scanned=None) -> dict:
     """_dtlb_catalog_read: the saved catalogue as rows, or why not.
 
     Default: the copy _load serves for root. using: a catalogue file,
-    checked against its sidecar and re-rooted. Then three rows are looked
-    for under the root, and the rows get the columns datalib catalog has
-    always had, plus relpath and abspath.
+    checked against its sidecar and re-rooted. scanned: the rows a scan has
+    just made (scan.scan's result). Then three rows are looked for under the
+    root, and the rows get the columns datalib catalog has always had, plus
+    relpath and abspath.
     """
     import pandas as pd
 
@@ -966,7 +969,23 @@ def _read(root="", using="", country="") -> dict:
     age = None
     used = root or ""
 
-    if using:
+    if scanned is not None:
+        # ---- the rows a scan has just made, typed as a saved copy reads
+        from .scan import _libname, _pkgver, _user
+        src = by = "scan"
+        age = 0
+        df = pd.DataFrame([[str(r[c]) for c in _CAT_COLS] for r in scanned["rows"]],
+                          columns=_CAT_COLS, dtype=str)
+        for c in ("year", "has_yaml"):
+            df[c] = _destring(df[c])
+        df["path"] = _fwd(used) + "/" + df["relpath"]
+        lid, unc, _key = _libkey(root)
+        s.update(created=_now(), host=_hostname(), datalib=_pkgver(),
+                 walk_id=scanned["rows"][0]["walk_id"] if scanned["rows"] else "",
+                 user=_user(),
+                 library_id=lid, library_root_unc=unc, library_root=root,
+                 library_name=_libname(root))
+    elif using:
         csv = _fwd(using)
         if not _isfile(csv):
             return res
@@ -1281,23 +1300,22 @@ def _indexread(root="", path="", using="") -> dict:
 
 
 def _scan_hint(given) -> str:
-    """The scan to name when there is no saved catalogue. Python does not
-    scan yet: the Stata command, spelled as the caller gave the root."""
+    """The scan to name when there is no saved catalogue, with the root the
+    caller gave (in forward slashes, which every leg reads)."""
     if given:
-        return f"datalib catalog, clear refresh root({given})"
-    return "datalib catalog, clear refresh"
+        return f'datalib.catalog(root="{_fwd(given)}", refresh=True)'
+    return "datalib.catalog(refresh=True)"
 
 
 def _walk_hint(given, rel) -> str:
-    """The walk to name when there is no saved index (in Stata, for now).
-    datalib, index takes the root as library(), not root() (review of #200:
-    the hint failed with r(198))."""
-    w = "datalib, index"
-    if given:
-        w += f" library({given})"
+    """The walk to name when there is no saved index, with the root the
+    caller gave (in forward slashes) and the subtree."""
+    args = []
     if rel:
-        w += f" path({rel})"
-    return w + " clear"
+        args.append(f'"{rel}"')
+    if given:
+        args.append(f'root="{_fwd(given)}"')
+    return f"datalib.index({', '.join(args)})"
 
 
 def _ago(age, created) -> str:
@@ -1326,13 +1344,40 @@ def _provenance(res, kind) -> dict:
     return prov
 
 
+def _refresh(root, country):
+    """The refresh branch of datalib catalog: scan, save, and return what
+    the scan found. What happened to each copy is said by the scan itself
+    (scan._savenote); a scan no copy could hold stops here, after it."""
+    import pandas as pd
+    from .scan import CAT_COLS, scan
+    if not _isdir(root):
+        raise NotFoundError(f"datalib library root not found: {root}.")
+    sc = scan(root)
+    if sc["save_failed"]:
+        err = FileUnreadable(
+            f"No copy of the catalogue of {sc['path']} could be saved. The "
+            "rows scanned are on this error, as .rows.")
+        err.rows = pd.DataFrame([[r[c] for c in CAT_COLS] for r in sc["rows"]],
+                                columns=CAT_COLS)
+        raise err
+    res = _read(root=root, country=country or "", scanned=sc)
+    df = res["rows"]
+    df.attrs["datalib"] = _provenance(res, "catalog")
+    n = res["n"]
+    say(f"  {n} {'vintage' if n == 1 else 'vintages'} from {res['root']}, "
+        "scanned now")
+    return df
+
+
 def datalib_catalog(country=None, *, root=None, refresh=False, using=None):
     """The library's saved catalogue, one row per survey-vintage.
 
     Python leg of Stata's ``datalib catalog``. Reads the catalogue saved
     beside the library, or this user's own copy of it; ``using=`` reads a
-    catalogue file instead and finds this machine's root for it. Nothing is
-    scanned: with no saved copy it raises ``NotFoundError`` naming the scan.
+    catalogue file instead and finds this machine's root for it;
+    ``refresh=True`` scans the library and saves what it found. Nothing is
+    scanned unless asked: with no saved copy it raises ``NotFoundError``
+    naming the scan.
 
     Parameters
     ----------
@@ -1342,8 +1387,9 @@ def datalib_catalog(country=None, *, root=None, refresh=False, using=None):
         The library. Default: the resolved root (``datalib.resolve_root``).
         With ``using=``, the root to try first for the file's library.
     refresh : bool
-        Scan the library again. Not available in Python yet: raises
-        ``InvalidArgumentError`` naming the Stata command.
+        Scan the library's folders, save the catalogue beside the library and
+        this user's copy of it, and return what the scan found
+        (``scan.py``). A copy that cannot be written is said, not raised.
     using : str or Path, optional
         A catalogue file (``.csv``, with its ``.yml`` sidecar beside it).
 
@@ -1358,12 +1404,16 @@ def datalib_catalog(country=None, *, root=None, refresh=False, using=None):
     Raises
     ------
     NotFoundError
-        No saved catalogue, the file named by ``using`` is not there, or no
-        folder here can be shown to be the library a file describes.
+        No saved catalogue, the file named by ``using`` is not there, no
+        folder here can be shown to be the library a file describes, or the
+        library to scan is not there.
     IntegrityError
         The saved copy does not match its sidecar.
+    FileUnreadable
+        A scan no copy of the catalogue could be saved for. The rows it found
+        are on the error as ``.rows``, in the catalogue's own columns.
     InvalidArgumentError
-        ``refresh`` with ``using``, or ``refresh`` at all (for now).
+        ``refresh`` with ``using``.
     DatalibRootNotSet
         No root given and none configured, and no ``using``.
     """
@@ -1371,14 +1421,12 @@ def datalib_catalog(country=None, *, root=None, refresh=False, using=None):
         raise InvalidArgumentError(
             "refresh scans the library and using reads a file: choose one.")
     given = "" if root is None else str(root)
-    if refresh:
-        raise InvalidArgumentError(
-            "Python cannot scan a library yet; in Stata: "
-            f"{_scan_hint(given)}. Then datalib.catalog() reads what it saved.")
     if not given and not using:
         root = str(resolve_root())
     else:
         root = given
+    if refresh:
+        return _refresh(root, country)
     rfx = _scan_hint(given)
     if using:
         res = _read(root=given, using=str(using), country=country or "")
@@ -1400,13 +1448,13 @@ def datalib_catalog(country=None, *, root=None, refresh=False, using=None):
             else:
                 msg = f"{c} could not be read as a catalogue: {w}."
             if not using:
-                msg += f" Scan the library again (in Stata: {rfx})."
+                msg += f" Scan the library again with {rfx}."
             raise IntegrityError(msg)
         if using:
             raise NotFoundError(f"Catalogue file not found: {using}")
         raise NotFoundError(
             f"No saved catalogue of {root}, beside the library or on this "
-            f"machine. Scan it (in Stata: {rfx}): that reads its folders and "
+            f"machine. Scan it with {rfx}: that reads its folders and "
             "saves the catalogue for next time.")
 
     df = res["rows"]
@@ -1434,48 +1482,132 @@ def datalib_catalog(country=None, *, root=None, refresh=False, using=None):
     for m in res["misses"]:
         say(f"  Note: {m} is in the catalogue but not under {used}.")
     if res["misses"]:
-        say(f"  If the library has changed, scan it again (in Stata: {rfx}).")
+        say(f"  If the library has changed, scan it again with {rfx}.")
     return df
 
 
-def datalib_index(path=None, *, root=None, use=False, using=None):
-    """A saved index of a tree: one row per file (and folder, if the walk
-    kept them).
+def _walkcmd(given, rel, *, maxdepth, maxnodes, sizes, dirs, pattern,
+             saving, replace):
+    """datalib_index without use: walk the tree, save it, and return the
+    rows a walk gives (walk.py). A saving file that could not be written
+    stops here, after the note, with the rows on the error."""
+    import pandas as pd
+    from .walk import IDX_COLS, walk
+    if saving and not str(saving).lower().endswith(".csv"):
+        raise InvalidArgumentError(
+            "saving takes a .csv name: the index and its sidecar are written "
+            "there. For another format, write the DataFrame this returns.")
+    r = _rootspell(given or str(resolve_root()))
+    start = f"{r}/{rel}" if rel else r
+    if not _isdir(start):
+        raise NotFoundError(f"Not a directory: {start}")
+    out = walk(r, rel, maxdepth=int(maxdepth), maxnodes=int(maxnodes),
+               sizes=bool(sizes), dirs=bool(dirs), pattern=pattern or "*",
+               saving=_fwd(saving) if saving else "", replace=bool(replace))
+    cols = IDX_COLS[1:]
+    df = pd.DataFrame([[x[c] for c in cols] for x in out["rows"]], columns=cols)
+    for c in ("depth", "is_dir", "looks_grammar"):
+        df[c] = df[c].astype("Int64")
+    df["bytes"] = pd.to_numeric(df["bytes"], errors="coerce").astype("float64")
+    v = out["saved"]
+    df.attrs["datalib"] = {
+        "kind": "index", "source": "walk", "by": "walk", "root_used": r,
+        "walk_path": rel or ".", "walk_id": v.get("walk_id", ""),
+        "created": v.get("stamp", ""), "host": _hostname(),
+        "nodes": out["nodes"], "n_files": out["nfiles"],
+        "n_dirs": out["ndirs"], "bytes": out["bytes"],
+        "truncated": out["truncated"], "seconds": out["seconds"],
+        "stopped_by": out["stoppedby"], "partial": v.get("partial", True),
+        "saved_lib": v.get("saved_lib", False),
+        "saved_local": v.get("saved_local", False),
+        "libcsv": v.get("libcsv", ""), "loccsv": v.get("loccsv", ""),
+        "csvfile": v.get("csvfile", "")}
+    if v.get("csv_exists"):
+        err = TargetExists(
+            f"{v['csv_exists']} already exists; add replace=True to overwrite "
+            "it. The rows walked are on this error, as .rows.")
+        err.rows = df
+        raise err
+    if v.get("csv_err"):
+        err = FileUnreadable(
+            f"The index could not be saved to {saving} ({v['csv_err']}). The "
+            "rows walked are on this error, as .rows.")
+        err.rows = df
+        raise err
+    return df
 
-    Python leg of Stata's ``datalib, index use``. Reads the newest complete
-    index saved beside the library or in this user's folder -- a partial one
-    only when no complete one reads, and then said to be one; ``using=``
-    reads an index file and finds this machine's root for it. Walking a tree
-    (``use=False``) is the Stata leg's for now.
+
+def datalib_index(path=None, *, root=None, use=False, using=None, maxdepth=0,
+                  maxnodes=400, sizes=False, dirs=False, pattern=None,
+                  saving=None, replace=False):
+    """An index of a tree: one row per file (and folder, with ``dirs``),
+    walked now and saved, or read back from a saved walk.
+
+    Python leg of Stata's ``datalib, index`` and ``datalib, index use``.
+    Without ``use`` it walks the tree breadth first (``walk.py``), saves the
+    index beside the library -- when the tree is one -- and in this user's
+    folder, and returns it. With ``use`` it reads the newest complete index
+    saved beside the library or in this user's folder -- a partial one only
+    when no complete one reads, and then said to be one; ``using=`` reads an
+    index file and finds this machine's root for it.
 
     Parameters
     ----------
     path : str, optional
-        The subtree the index was walked from, relative to the root.
+        The subtree to walk, or whose saved index to read, relative to the
+        root.
     root : str or Path, optional
         The tree. Default: the resolved root (``datalib.resolve_root``).
     use : bool
-        Read the saved index. Required until Python can walk a tree.
+        Read the saved index instead of walking.
     using : str or Path, optional
         An index file (``.csv``, with its ``.yml`` sidecar beside it).
+    maxdepth : int
+        Walk this many levels below the start (0, the default: no limit).
+        A walk narrowed this way is saved as partial.
+    maxnodes : int
+        Stop after this many folders (400). On a network share a folder takes
+        about 0.35 s to open. A walk stopped by the cap is saved as partial.
+    sizes : bool
+        Record each file's size in ``bytes`` (missing otherwise).
+    dirs : bool
+        Add one row per folder (``is_dir`` 1).
+    pattern : str, optional
+        Index only the files whose names match (``"*.dta"``); folders are
+        walked either way. A walk narrowed this way is saved as partial.
+    saving : str, optional
+        Also write the index and its sidecar to this ``.csv`` file.
+    replace : bool
+        Overwrite the ``saving`` file and its sidecar.
 
     Returns
     -------
     pandas.DataFrame
-        relpath parent name ext depth is_dir bytes looks_grammar, then
-        abspath (this machine's path). ``df.attrs["datalib"]`` says where the
-        rows came from, and whether the walk was complete.
+        relpath parent name ext depth is_dir bytes looks_grammar; a saved
+        index read back adds abspath (this machine's path).
+        ``df.attrs["datalib"]`` says where the rows came from, and whether
+        the walk was complete.
 
     Raises
     ------
     NotFoundError
-        No saved index, the file named by ``using`` is not there, or no
-        folder here can be shown to be the tree a file describes.
+        The tree to walk is not there; no saved index, the file named by
+        ``using`` is not there, or no folder here can be shown to be the tree
+        a file describes.
     IntegrityError
         Every saved copy found was refused by its sidecar.
+    TargetExists
+        The ``saving`` file or its sidecar exists and ``replace`` was not
+        given (the rows walked are on the error as ``.rows``).
+    FileUnreadable
+        The ``saving`` file could not be written (rows on ``.rows``).
     InvalidArgumentError
-        Called without ``use`` or ``using`` (a walk; Stata only for now), or
-        with both ``using`` and ``path``.
+        ``using`` with ``path``; ``use`` or ``using`` with an option of a
+        walk (``sizes``, ``dirs``, ``pattern``, ``saving``); a ``saving``
+        name that is not a ``.csv``.
+    KeyboardInterrupt
+        Ctrl+C stopped the walk (``walk.WalkInterrupted``), after what was
+        walked was saved as partial.
     """
     if using and path:
         # using names the file, so there is no subtree to find (review of
@@ -1483,6 +1615,11 @@ def datalib_index(path=None, *, root=None, use=False, using=None):
         raise InvalidArgumentError(
             "using names the saved index to read; path names a subtree whose "
             "saved index is looked for. Give one of them.")
+    if (use or using) and (sizes or dirs or pattern is not None
+                           or saving is not None):
+        raise InvalidArgumentError(
+            "use reads a saved index: sizes, dirs, pattern and saving belong "
+            "to a walk.")
     given = "" if root is None else str(root)
     rel = _fwd(path or "")
     while rel.startswith("/"):
@@ -1491,9 +1628,9 @@ def datalib_index(path=None, *, root=None, use=False, using=None):
         rel = rel[:-1]
     wfx = _walk_hint(given, rel)
     if not use and not using:
-        raise InvalidArgumentError(
-            f"Python cannot walk a tree yet; in Stata: {wfx}. Then "
-            "datalib.index(use=True) reads what it saved.")
+        return _walkcmd(given, rel, maxdepth=maxdepth, maxnodes=maxnodes,
+                        sizes=sizes, dirs=dirs, pattern=pattern,
+                        saving=saving, replace=replace)
     r = given or ("" if using else str(resolve_root()))
     r = _rootspell(r) if r else ""
     start = f"{r}/{rel}" if rel else r
@@ -1516,7 +1653,7 @@ def datalib_index(path=None, *, root=None, use=False, using=None):
                 f"The saved index {x['csv']} does not match its sidecar "
                 f"{x['yml']}: {x['why']}." for x in res["refused"])
             if not using:
-                msg += f" Walk the tree again (in Stata: {wfx})."
+                msg += f" Walk the tree again with {wfx}."
             raise IntegrityError(msg)
         if using:
             raise NotFoundError(f"Index file not found: {using}")
@@ -1524,7 +1661,7 @@ def datalib_index(path=None, *, root=None, use=False, using=None):
                           for x in res["dropped"])
         raise NotFoundError(
             f"No saved index of {start}, beside the library or on this "
-            f"machine.{dropped} Walk it (in Stata: {wfx}): that saves the "
+            f"machine.{dropped} Walk it with {wfx}: that saves the "
             "index for next time.")
 
     df = res["rows"]
@@ -1574,13 +1711,13 @@ def datalib_index(path=None, *, root=None, use=False, using=None):
         # A complete walk refused above is still a complete walk saved.
         if res["complete_refused"]:
             say("  A complete walk is saved but could not be read (above); "
-                f"in Stata, {wfx} walks again.")
+                f"{wfx} walks again.")
         else:
-            say(f"  No complete walk is saved; in Stata, {wfx} makes one.")
+            say(f"  No complete walk is saved; {wfx} makes one.")
     if res["catalog_newer"]:
         say(f"  Note: the library's catalogue was scanned on "
             f"{res['catalog_stamp'][:10]}, after this walk; folders added since "
-            f"are not in it. In Stata, {wfx} walks again.")
+            f"are not in it. {wfx} walks again.")
     if not res["reachable"]:
         say(f"  Note: {used} cannot be reached from here; abspath shows "
             "where its files would be.")

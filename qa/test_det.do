@@ -107,6 +107,7 @@ local lib "`base'_det/datalib"
 
 quietly datalib_makelib, path("`lib'") families(qa) quietly
 local n_vint = r(vintages)
+local det_libid `"`r(id)'"'
 global datalib "`lib'"
 
 *===============================================================================
@@ -633,6 +634,30 @@ chk, cond(_N==400 & "`r(mergeplan)'"=="roster <- household") ///
 datalib_whence, quietly
 chk, cond(r(stamped)==1 & "`r(idno)'"=="XAA_2015_XHS_v01_M") ///
     msg("DET-10j the loaded data carries its own identifier (`r(idno)')")
+
+* ...and the library it came from, in terms another machine can use (2.4.0):
+* the root it was read through, the folder relative to that root, and the id
+* in the library's marker, which names the library wherever it is mounted.
+* The committed library's marker carries no id, so none is stamped.
+local wroot `"`r(root)'"'
+local wrel  `"`r(relpath)'"'
+local wid   `"`r(library_id)'"'
+local wsrc  `"`r(source)'"'
+chk, cond(`"`wroot'"'==`"`cl'"' & `"`wrel'"'=="XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M" ///
+    & `"`wsrc'"'==`"`wroot'/`wrel'"' & `"`wid'"'=="") ///
+    msg("DET-10j2 the loaded data names its root and relpath (`wrel'); no id in the marker, none stamped")
+
+* A library built by makelib carries an id, and its data says so.
+global datalib "`lib'"
+global datalib_checked ""
+capture datalib, country(ZZA) year(2015) survey(XHS) module(household) vm(01) clear nomerge
+local rc10 = _rc
+datalib_whence, quietly
+chk, cond(`rc10'==0 & `"`r(library_id)'"'==`"`det_libid'"' & `"`det_libid'"'!="" ///
+    & `"`r(root)'"'==`"`lib'"' & `"`r(relpath)'"'=="ZZA/ZZA_2015_XHS/ZZA_2015_XHS_v01_M") ///
+    msg("DET-10j3 data from a library with an id carries it (`r(library_id)')")
+global datalib "`cl'"
+global datalib_checked ""
 
 
 

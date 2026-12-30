@@ -1,6 +1,6 @@
 {smcl}
 {hline}
-{help datalib}{right:Version 2.3.0}
+{help datalib}{right:Version 2.4.0}
 {cmd:help datalib_config}{right:Author: Joao Pedro Azevedo}
 {right:Date: 2026-09-08}
 {hline}
@@ -39,7 +39,10 @@ its drive letter when it has one): it was not read, and the next report asks
 again (since 2.3.0; see {it:Network drives} below){p_end}
 {p2col:{it:cache}}where the local catalogue copies live and how many there are{p_end}
 {p2col:{it:integrations}}{helpb nada}, {helpb ibge} and IPUMS, each reported
-{cmd:ready} only when the code is present {it:and} what it needs to run is set{p_end}
+{cmd:ready} only when the code is present {it:and} what it needs to run is set.
+A name is a link to its help only when its command is installed. Before 2.4.0
+a {cmd:catalogs.yaml} left by an older install made {cmd:nada} a link without
+it{p_end}
 {p2colreset}{...}
 
 {pstd}Nothing in the report touches the network. Ages and counts are read from
@@ -109,7 +112,9 @@ this after reconnecting one. A drive that Windows itself reports as
 disconnected is not recorded: datalib asks Windows again on every call, and
 reads the drive as soon as Windows says it is connected. Since 2.3.0 a
 recorded drive whose file server answers is read, and its record dropped, without
-this option.{p_end}
+this option. Since 2.4.0 a local disk (fixed, removable, optical or RAM) is
+never recorded, because it answers at once, and a record an earlier version
+left for one is dropped on the next lookup (Windows, Stata 16 or later).{p_end}
 
 {pstd}{bf:Network drives} (since 2.3.0). Before it reads a library on a
 network drive, a {cmd://server/share} path or a macOS or Linux network mount,

@@ -22,10 +22,11 @@ IHSN folders; `put` enforces that separation.
 """
 from .config import (RootResolution, UserConfig, datalib_config, datalib_root,
                      get_root, getuserconfig, resolve_root)
-from .errors import (ConfigFileNotFound, CountryNotFound, DatalibError,
-                     DatalibRootNotSet, FileNotFoundInLibrary, IntegrityError,
-                     InvalidArgumentError, MergeKeyError, NotFoundError,
-                     SurveyNotFound, UserBlockNotFound, VintageNotFound)
+from .errors import (ConfigFileNotFound, ConformanceError, CountryNotFound,
+                     DatalibError, DatalibRootNotSet, FileNotFoundInLibrary,
+                     FileUnreadable, IntegrityError, InvalidArgumentError,
+                     MergeKeyError, NotFoundError, SurveyNotFound, TargetExists,
+                     UserBlockNotFound, VintageNotFound)
 from .grammar import ParsedName, format_vintage, parse_name, parse_vintage
 from .catalog import (AdaptationInfo, AdaptationVintage, VintageCatalog,
                       VintagePaths, adaptations, countries, files, resolve,
@@ -125,5 +126,6 @@ __all__ = [
     "CountryNotFound", "SurveyNotFound", "VintageNotFound",
     "FileNotFoundInLibrary", "MergeKeyError", "IntegrityError",
     "ConfigFileNotFound", "UserBlockNotFound", "DatalibRootNotSet",
+    "ConformanceError", "TargetExists", "FileUnreadable",
 ]
-__version__ = "2.3.0"
+__version__ = "2.4.0"

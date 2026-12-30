@@ -1,6 +1,6 @@
 {smcl}
-{* *! version 2.1.0  12Dec2026
-{cmd:help datalib_whence}{right:Version 2.1.0}
+{* *! version 2.4.0  29Dec2026
+{cmd:help datalib_whence}{right:Version 2.4.0}
 {hline}
 
 {title:Title}
@@ -25,6 +25,15 @@ label; it does not report which vintage of which survey it is, which is the
 question that decides whether a result can be reproduced. Characteristics
 travel with the file, so a dataset carried out of its folder still knows where
 it came from.
+
+{pstd}
+The path it was loaded from holds only on the machine that loaded it: another
+machine reaches the same library under another root. So the data also records
+the library root, the vintage folder relative to it ({cmd:relpath}), and the
+library's id, read from the marker in {cmd:.datalib}. On any machine, the
+vintage is {it:root}{cmd:/}{it:relpath} under the library that carries that
+id. A library whose marker has no id stamps none; a maintainer adds one with
+{cmd:datalib config, libraryid root(}{it:path}{cmd:)}.
 
 {title:What it does not tell you}
 
@@ -56,6 +65,9 @@ returned.
 {synopt:{cmd:r(parent)}}the module one level up{p_end}
 {synopt:{cmd:r(parentkeys)}}the parent's keys{p_end}
 {synopt:{cmd:r(source)}}the path it was loaded from{p_end}
+{synopt:{cmd:r(root)}}the library root it was loaded through{p_end}
+{synopt:{cmd:r(relpath)}}the vintage folder relative to that root{p_end}
+{synopt:{cmd:r(library_id)}}the library's id, or empty when its marker has none{p_end}
 {synopt:{cmd:r(loaded)}}when it was loaded{p_end}
 {synopt:{cmd:r(pkgversion)}}the datalib version that loaded it{p_end}
 {p2col 5 20 24 2: Scalars}{p_end}

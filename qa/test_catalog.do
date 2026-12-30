@@ -727,7 +727,7 @@ display as result "PASS: the row names the user, the machine, the platform and t
 * root, seconds empty. Seen on a shared library on 10 Dec 2026. Three logs are
 * planted: a clean format-1 log; one an earlier build already damaged
 * (format-2 header over format-1 rows), with a format-2 row and a row that
-* fits no layout; and the version column is checked against the file's stamp.
+* fits no layout; and the version column is checked against VERSION (#226).
 *===============================================================================
 display _newline as text _dup(80) "="
 display as text "TEST 15b — old scan-log rows keep their columns"
@@ -791,24 +791,23 @@ assert `"`r(l3)'"' == "`m1a'"
 assert `"`r(l4)'"' == "`m1b'"
 display as result "PASS: a damaged log is repaired; the row that fits no layout is dropped"
 
-*-- (3) the datalib column is the running file's own stamp -----------------------
-findfile _dtlb_catalog.ado
+*-- (3) the datalib column is the package version (#226) -------------------------
+* It was _dtlb_catalog.ado's own stamp until #226 (TEST 19 says why it is not).
+* This check kept comparing with the stamp, and passed only while the stamp and
+* VERSION happened to agree: it failed on the first PR of 2.4.0, which moves
+* VERSION and leaves the file alone. VERSION is what a checkout reports.
 tempname vh
-file open `vh' using `"`r(fn)'"', read text
+file open `vh' using "`repo'/VERSION", read text
 file read `vh' vl
-local stampv ""
-while (r(eof)==0 & "`stampv'"=="") {
-    if (regexm(`"`vl'"', "^\*! *v?([0-9]+\.[0-9]+\.[0-9]+)")) local stampv = regexs(1)
-    file read `vh' vl
-}
 file close `vh'
-assert "`stampv'" != ""
+local pkgv = strtrim(`"`vl'"')
+assert "`pkgv'" != ""
 _t15b_read "`slog'"
 local _r1 `"`r(l1)'"'
 assert length(`"`_r1'"') - length(subinstr(`"`_r1'"', ",", "", .)) == 13
 assert ustrregexm(`"`_r1'"', "^(?:[^,]*,){5}([^,]*),")
-assert "`=ustrregexs(1)'" == "`stampv'"
-display as result "PASS: the new row records datalib `stampv', the version of the file that wrote it"
+assert "`=ustrregexs(1)'" == "`pkgv'"
+display as result "PASS: the new row records datalib `pkgv', the package version"
 program drop _t15b_read
 
 *===============================================================================

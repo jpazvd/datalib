@@ -36,6 +36,8 @@ if (0`_qa_owned') {
     global DTLB_QA_CCSET
     global DTLB_CC_OLDDIR
     global DTLB_TEST_CFGFILE
+    global dtlb_deadmemo_file
+    global dtlb_deadmemo_loaded
     global DTLB_QA_TMP
     local _qa_owned 0
 }

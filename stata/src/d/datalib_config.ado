@@ -2,7 +2,8 @@
 * datalib_config: read the operator's datalib configuration
 * Author: Joao Pedro Azevedo
 * Co-author: Minh Cong Nguyen (World Bank)
-*! v2.3.0 17Dec2026  list: a library whose file server did not answer reads NO ANSWER; a server that answers clears an offline record (#230)
+*! v2.4.0 28Dec2026  list: nada is a link only when nada.ado is found, not whenever a catalogs.yaml is
+* v2.3.0 17Dec2026  list: a library whose file server did not answer reads NO ANSWER; a server that answers clears an offline record (#230)
 * v2.3.0 15Dec2026  list: the package version is read by __dtlb_pkgversion, shared with the catalogue (#226)
 * v2.3.0 15Dec2026  list: a library on a drive Windows reports disconnected says so, not "not found" (#226)
 * v2.3.0 15Dec2026  list: the package row shows the package version (stata.trk or VERSION); the datalib.ado stamp gets its own row (#219)
@@ -764,25 +765,33 @@ program define _dtlb_config_list, rclass
     di as text "  integrations"
     di as text "  {hline `W'}"
 
-    capture findfile catalogs.yaml
-    if (_rc==0) {
-        local cfile `"`r(fn)'"'
-        local ncat 0
-        tempname ch
-        capture file open `ch' using `"`cfile'"', read text
+    * nada is asked for first (2.4.0). The row keyed on catalogs.yaml alone, so
+    * a registry left in PLUS by an older install made it a link to a command
+    * that was not there -- the rule below, broken. Seen on 28 Dec 2026: a
+    * 10 Aug build's catalogs.yaml in PLUS, and no nada.ado on the adopath.
+    capture findfile nada.ado
+    if (_rc) di as text "  nada" _col(16) as text "not installed"
+    else {
+        capture findfile catalogs.yaml
         if (_rc==0) {
-            file read `ch' cl
-            while (r(eof)==0) {
-                if (regexm(`"`macval(cl)'"', "^[a-z0-9_]+:")) local ++ncat
+            local cfile `"`r(fn)'"'
+            local ncat 0
+            tempname ch
+            capture file open `ch' using `"`cfile'"', read text
+            if (_rc==0) {
                 file read `ch' cl
+                while (r(eof)==0) {
+                    if (regexm(`"`macval(cl)'"', "^[a-z0-9_]+:")) local ++ncat
+                    file read `ch' cl
+                }
+                file close `ch'
             }
-            file close `ch'
+            di as text "  " `"{stata "help nada":nada}"' _col(16) as result "ready" ///
+                as text "        `ncat' catalogue(s) registered   " ///
+                `"{stata "help _dtlb_catalogregistry":which}"'
         }
-        di as text "  " `"{stata "help nada":nada}"' _col(16) as result "ready" ///
-            as text "        `ncat' catalogue(s) registered   " ///
-            `"{stata "help _dtlb_catalogregistry":which}"'
+        else di as text "  " `"{stata "help nada":nada}"' _col(16) as error "no catalogue registry found"
     }
-    else di as text "  " `"{stata "help nada":nada}"' _col(16) as error "no catalogue registry found"
 
     * THE NAME IS THE LINK, and only when the command is actually here. A help
     * link to something not installed opens an error, which is a worse answer

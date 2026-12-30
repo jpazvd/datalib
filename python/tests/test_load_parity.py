@@ -48,6 +48,34 @@ def test_contract_verb_names_its_own_parameter(capsys) -> None:
     assert "master_version=NN" in capsys.readouterr().err
 
 
+# ------------------------------------------------------------- provenance
+
+
+def test_the_data_names_its_library(tmp_path) -> None:
+    """2.4.0: the root, the vintage folder relative to it and the marker's id,
+    as Stata's datalib_root / datalib_relpath / datalib_library_id chars
+    (DET-10j2, DET-10j3)."""
+    df = dl.get("XAA", 2015, "XHS", module="household", vm="v01", root=DEMO)
+    prov = df.attrs["datalib"]
+    assert prov["relpath"] == "XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M"
+    assert Path(prov["source"]) == Path(prov["root"]) / prov["relpath"]
+    assert Path(prov["root"]) == DEMO
+    assert prov["library_id"] == ""  # the committed marker carries none
+
+    lib = tmp_path / "lib"
+    shutil.copytree(DEMO, lib, ignore=shutil.ignore_patterns("catalog.*", "scans.csv"))
+    marker = lib / ".datalib" / "marker"
+    marker.write_text(marker.read_text(encoding="utf-8")
+                      + 'id: "4c1d2e3f-0000-4000-8000-00000000f240"\n', encoding="utf-8")
+    parts = dl.datalib_load("XAA", 2015, "XHS", master_version=1, merge=False,
+                            root=lib, verbose=False)
+    for df in parts.values():
+        prov = df.attrs["datalib"]
+        assert prov["library_id"] == "4c1d2e3f-0000-4000-8000-00000000f240"
+        assert prov["relpath"] == "XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M"
+        assert Path(prov["root"]) == lib
+
+
 # ------------------------------------------------------- self-describing join
 
 
