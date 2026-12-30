@@ -108,7 +108,9 @@ two read the saved catalogue and index, below).
   front door's `library()`.
   `nomerge=True` returns the finest (base) module alone and names the modules
   it did not join; `nowarning=True` drops the join report and nothing else.
-  Provenance is in `df.attrs["datalib"]`. (`metadata=` was removed: Stata has
+  Provenance is in `df.attrs["datalib"]`, among it `root`, `relpath` and
+  `library_id`, which find the same vintage on another machine (Stata's
+  `datalib whence`). (`metadata=` was removed: Stata has
   no such option; labels stay readable with `datalib.io.read_dta`.)
 - `put(data, country, year, survey, module, collection, vm=1, va=1, root,
   original, overwrite=False, ddi=True, strict=True, label, column_labels,
@@ -155,20 +157,29 @@ Errors are typed and exported from `datalib`: `InvalidArgumentError` (a
 `ValueError`), `NotFoundError` (a `FileNotFoundError`; subclasses
 `CountryNotFound`, `SurveyNotFound`, `VintageNotFound`,
 `FileNotFoundInLibrary`), `MergeKeyError`, `ConfigFileNotFound`,
-`UserBlockNotFound`, `DatalibRootNotSet` and `IntegrityError`, all subclasses
-of `DatalibError`.
+`UserBlockNotFound`, `DatalibRootNotSet`, `IntegrityError`, and the three
+`put` raises: `TargetExists` (a `FileExistsError`) for a file already
+archived, `FileUnreadable` (an `OSError`) for a folder it cannot make or a
+read-only file it is told to overwrite, and `ConformanceError` (a
+`RuntimeError`) when `strict` finds the tree non-conformant. All are
+subclasses of `DatalibError`.
 
 ### The saved catalogue and index
 
 A scan of a library and a walk of a tree are saved -- beside the library, and
 a copy for each user -- so they are read back rather than done again. Python
-reads them as the Stata leg does (`datalib catalog`, `datalib, index use`):
+reads them as the Stata leg does (`datalib catalog`, `datalib, index use`),
+and scans a library and walks a tree as it does (`datalib catalog, refresh`,
+`datalib, index`):
 
 ```python
+cat = datalib.catalog(refresh=True)                     # scan, save, return
 cat = datalib.catalog()                                 # one row per vintage
 cat = datalib.catalog("XAA", root="L:/datalib")         # one country
 idx = datalib.index(use=True, root="L:/datalib")        # the saved index
 idx = datalib.index("XAA/XAA_2015_XHS", use=True)       # of a subtree
+idx = datalib.index("XAA", root="L:/datalib")           # walk, save, return
+idx = datalib.index(root="Z:/staging", maxnodes=2000, dirs=True, sizes=True)
 cat = datalib.catalog(using="from-another-pc/catalog.csv", root="D:/lib")
 cat.attrs["datalib"]                                    # where the rows came from
 ```
@@ -180,16 +191,32 @@ never by a guess: a folder whose marker holds another library's id is passed
 over. When nothing places it, `NotFoundError` names the machine and root it
 records. A copy that does not match its sidecar (its bytes, rows or SHA-256)
 raises `IntegrityError`, or is passed over for another saved copy that
-does. With nothing
-saved, `NotFoundError` names the Stata command that makes one: this leg
-reads, and the scan (`refresh=True`) and the walk (`datalib.index()` without
-`use`) are the Stata leg's for now.
+does. With nothing saved, `NotFoundError` names the scan that makes one.
+
+A scan (`refresh=True`) saves the catalogue beside the library and your own
+copy of it. Each file is written to a temporary name, read back, and only
+then put in place. Nothing is written into a folder that is not a library,
+and a scan that finds no vintages is not saved over a catalogue that lists
+some. A copy that cannot be written (a read-only share) is a warning naming
+where it was to go. When neither copy can be written, `FileUnreadable` stops
+the call, with the rows it found on the error as `.rows`.
+
+A walk (`datalib.index()` without `use`) lists the tree breadth first, one
+row per file (`pattern="*.dta"` narrows them; `dirs=True` adds one per
+folder, `sizes=True` the sizes). It stops at `maxnodes` folders (400): on a
+network share a folder takes about 0.35 s to open, so the cap is there, and
+announced. A line is printed every minute with the rate so far, and the walk
+opens with the rate of the last walk of the same folder. The index is saved
+beside the library when the tree is one, and in your own folder always. A walk
+that did not cover the tree (the cap, Ctrl+C, `pattern` or `maxdepth`) is
+saved as partial and never replaces a complete one. `saving="tree.csv"`
+writes one more copy there.
 
 ### Where it differs from Stata
 
 Where this leg differs from the Stata leg, and why, is recorded in
-`internal/divergence_register.md`: rows P1-P12 (P3 closed; P9-P12 for the
-saved catalogue and index), K1-K7 for the collection-registry join, and L1-L4
+`internal/divergence_register.md`: rows P1-P15 (P3 closed; P9-P14 for the
+saved catalogue and index, P15 for the library on loaded data), K1-K7 for the collection-registry join, and L1-L4
 for departures from upstream. The register is in the development repository
 only, not the public mirror.
 

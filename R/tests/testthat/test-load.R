@@ -163,6 +163,25 @@ test_that("provenance is stamped as Stata stamps _dta characteristics", {
                    c("XAA_2015_XHS_v01_M_household.dta", "XAA_2015_XHS_v01_M_roster.dta"))
 })
 
+test_that("the data names its library: root, relpath and the marker's id (2.4.0)", {
+  root <- demo()
+  df <- suppressMessages(datalib("XAA", 2015, "XHS", vm = "v01", root = root))
+  expect_identical(attr(df, "datalib_relpath"), "XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M")
+  expect_identical(attr(df, "datalib_source"),
+                   file.path(attr(df, "datalib_root"), attr(df, "datalib_relpath")))
+  expect_identical(normalizePath(attr(df, "datalib_root"), "/"), normalizePath(root, "/"))
+  # the committed marker carries no id, so none is stamped
+  expect_identical(attr(df, "datalib_library_id"), "")
+  marker <- file.path(root, ".datalib", "marker")
+  cat('id: "4c1d2e3f-0000-4000-8000-00000000f240"\n', file = marker, append = TRUE)
+  parts <- datalib_load("XAA", 2015, "XHS", master_version = 1, merge = FALSE,
+                        root = root, verbose = FALSE)
+  for (df in parts) {
+    expect_identical(attr(df, "datalib_library_id"), "4c1d2e3f-0000-4000-8000-00000000f240")
+    expect_identical(attr(df, "datalib_relpath"), "XAA/XAA_2015_XHS/XAA_2015_XHS_v01_M")
+  }
+})
+
 test_that("a load option without a full specification names what is missing", {
   root <- demo()
   e <- tryCatch(datalib(country = "XAA", vm = 1, root = root), error = function(e) e)

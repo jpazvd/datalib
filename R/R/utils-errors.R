@@ -14,10 +14,20 @@
 #   root_unset           -> datalib_error_root_unset + _input       198
 #   merge_key_invalid    -> datalib_error_mergekey + _input         111 (and 459)
 #   integrity_failed     -> datalib_error_integrity                 459
+#   conformance_failed   -> datalib_error_conformance               459
+#   target_exists        -> datalib_error_exists                    602
+#   file_unreadable      -> datalib_error_unreadable                603 / 693
 #
-# datalib_error_integrity is raised by datalib_clone() alone, after it has
-# reported every file, and carries that report as `result`; it is built there
-# rather than here because no other caller needs the extra field.
+# The last three are raised by dl_put() alone (2.4.0), with dl_stop() at the
+# site. data_would_be_lost (Stata 4) has no R class: it guards data held in
+# Stata's memory, and R returns a data.frame (stata_only in the taxonomy).
+# transport_failed (677) is planned: only Stata has a remote catalogue client.
+#
+# datalib_error_integrity is raised by datalib_clone(), after it has reported
+# every file, carrying that report as `result` (built there, because no other
+# caller needs the extra field), and by datalib_catalog() and datalib_index()
+# when a saved copy does not match its sidecar (2.4.0), with dl_stop() at the
+# site.
 #
 # All classes inherit from "datalib_error". A specific class always keeps the
 # general one after it, so a handler written against datalib_error_input keeps

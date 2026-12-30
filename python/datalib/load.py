@@ -94,6 +94,7 @@ from .errors import (
 )
 from .grammar import format_vintage, parse_vintage, parse_year, survey_folder
 from .io import dta_characteristics, read_dta
+from .saved import _libdir
 
 __all__ = ["load"]
 
@@ -825,6 +826,12 @@ def _load(
         "source": str(rv.vintage_dir),
         "loaded": datetime.now().strftime("%d %b %Y %H:%M:%S"),
         "pkgversion": _pkgversion(),
+        # ... and the library, in terms another machine can use (2.4.0):
+        # datalib_root, datalib_relpath and datalib_library_id. The root
+        # differs between machines; the id and the relative path do not.
+        "root": str(rootp),
+        "relpath": rv.vintage_dir.relative_to(rootp).as_posix(),
+        "library_id": _libdir(rootp)[2],
         # this repository's r() of _dtlb_load
         "vintage": rv.vm,
         "vintage_source": rv.vintage_source,
@@ -1073,7 +1080,10 @@ def load(
     the adaptation fallback and how modules are joined. Returns a DataFrame,
     or ``{module: DataFrame}`` with ``merge=False``. Every frame carries
     ``ctrycode``/``year`` columns (added only when absent) and its provenance
-    in ``df.attrs["datalib"]``.
+    in ``df.attrs["datalib"]``: among it ``source`` (the vintage folder on
+    this machine), and ``root``, ``relpath`` (that folder relative to the
+    root, with forward slashes) and ``library_id`` (the id in the library's
+    marker, or ""), which find the same vintage on another machine.
 
     ``filename="F.dta"`` reads one file of the vintage's ``Data/Stata`` as it
     is, by its name: the way to open a file that no module opens, such as one

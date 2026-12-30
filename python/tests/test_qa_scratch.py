@@ -89,3 +89,20 @@ def test_the_scratch_file_records_who_made_the_folder():
         "qa/_qa_scratch.do no longer sets _qa_owned; qa/_qa_scratch_end.do reads it.")
     end = (QA / "_qa_scratch_end.do").read_text(encoding="utf-8")
     assert "_qa_owned" in end and "DTLB_QA_CCPREV" in end
+
+
+def test_a_run_neither_reads_nor_writes_the_operators_offline_record():
+    """2.4.0: on 28 Dec 2026 CONFIG put F:, the disk holding the checkout, into
+    the operator's ~/.datalib/offline_volumes.txt, and every later suite and
+    session skipped F:. Each run keeps its own record in its scratch folder,
+    marked loaded so the operator's is never read, and both settings go back."""
+    text = (QA / "_qa_scratch.do").read_text(encoding="utf-8")
+    assert re.search(r'^global dtlb_deadmemo_file `"\$\{DTLB_QA_TMP\}/', text, re.M), (
+        "qa/_qa_scratch.do no longer points the offline-drive record at the scratch folder.")
+    assert re.search(r"^global dtlb_deadmemo_loaded 1\b", text, re.M), (
+        "qa/_qa_scratch.do no longer marks the record loaded, so the operator's is read.")
+    for name in ("_qa_scratch_end.do", "run_tests.do"):
+        undo = (QA / name).read_text(encoding="utf-8")
+        for g in ("dtlb_deadmemo_file", "dtlb_deadmemo_loaded"):
+            assert re.search(rf"^\s*global {g}\s*$", undo, re.M), (
+                f"qa/{name} does not put {g} back after the run.")

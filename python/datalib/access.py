@@ -10,6 +10,7 @@ except ImportError:  # pragma: no cover
 
 from . import taxonomy as tx
 from .config import get_root
+from .errors import ConformanceError, FileUnreadable, TargetExists
 
 
 def _need_pyreadstat():
@@ -101,6 +102,11 @@ def put(data, country, year, survey, module=None, collection=None,
 
     Guardrails: refuses to overwrite an already-archived file unless ``overwrite=True``
     (MASTER data is immutable - bump ``vm``/``va`` for a new version instead).
+
+    Raises ``TargetExists`` for that refusal, ``FileUnreadable`` when a folder
+    cannot be made or the file to overwrite is read-only, and
+    ``ConformanceError`` when ``strict`` finds the tree non-conformant after
+    the write (config/error_taxonomy.csv).
     """
     _need_pyreadstat()
     root = get_root(root)
@@ -109,16 +115,23 @@ def put(data, country, year, survey, module=None, collection=None,
 
     # IHSN skeleton
     for sub in tx.SKELETON:
-        os.makedirs(f"{vdir}/{sub}", exist_ok=True)
+        try:
+            os.makedirs(f"{vdir}/{sub}", exist_ok=True)
+        except OSError as e:
+            raise FileUnreadable(f"cannot create the vintage folder {vdir}/{sub}: {e}") from e
 
     name = ver + (f"_{module}" if module else "") + ".dta"
     target = f"{vdir}/Data/Stata/{name}"
 
     if os.path.exists(target) and not overwrite:
         kind = "HARMONIZED" if collection else "MASTER"
-        raise FileExistsError(
+        raise TargetExists(
             f"{kind} file already archived: {target}\n"
             f"  {kind} data is immutable - bump the version (vm=/va=) or pass overwrite=True.")
+    # Before writing, not after: pyreadstat ends the process, uncatchably, when
+    # it writes over a read-only file (1.3.3; Python exits with code 127).
+    if os.path.exists(target) and not os.access(target, os.W_OK):
+        raise FileUnreadable(f"cannot overwrite {target}: the file is read-only")
 
     pyreadstat.write_dta(data, target, file_label=label or ver,
                          column_labels=column_labels,
@@ -136,7 +149,7 @@ def put(data, country, year, survey, module=None, collection=None,
         v = check(root=root, country=country,
                   survey=tx.survey_id(country, year, survey))
         if v:
-            raise RuntimeError("IHSN conformance failed after put:\n  " + "\n  ".join(v))
+            raise ConformanceError("IHSN conformance failed after put:\n  " + "\n  ".join(v))
 
     return target
 

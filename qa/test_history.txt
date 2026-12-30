@@ -7207,3 +7207,129 @@ Install:   digest 5418bd3aed555074abdcd4d3784b97c517a905df957c290d4bf88660f06a35
 Result:    GATE GREEN
 Logs:      qa/logs/<suite>.log
 ==============================================================================
+
+==============================================================================
+Test Run:  28 Dec 2026
+Started:   19:38:03
+Ended:     19:39:05
+Duration:  1m 2s
+Branch:    chore/open-2.4.0
+Version:   2.4.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 12 green, 4 red, 0 skipped, 0 separate
+Checks:    808
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG failed 103 checks
+  - CATALOG incomplete 21 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 19 checks
+  - CONFORM passed 52 checks
+  - INSTALL external 35 checks
+  - DET failed 53 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS failed 287 checks
+  - CLONE passed 63 checks
+Install:   digest d4c306f8fccf1d1b3b770da2fb8dd8caacc4e070e99b273c95d69ce8c5286b43
+Result:    GATE RED
+Failed:    CONFIG CATALOG(incomplete) DET VIEWS
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  28 Dec 2026
+Started:   19:42:11
+Ended:     19:43:11
+Duration:  1m 0s
+Branch:    chore/open-2.4.0
+Version:   2.4.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 12 green, 4 red, 0 skipped, 0 separate
+Checks:    808
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG failed 103 checks
+  - CATALOG incomplete 21 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 19 checks
+  - CONFORM passed 52 checks
+  - INSTALL external 35 checks
+  - DET failed 53 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS failed 287 checks
+  - CLONE passed 63 checks
+Install:   digest d4c306f8fccf1d1b3b770da2fb8dd8caacc4e070e99b273c95d69ce8c5286b43
+Result:    GATE RED
+Failed:    CONFIG CATALOG(incomplete) DET VIEWS
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  28 Dec 2026
+Started:   20:04:36
+Ended:     20:05:33
+Duration:  0m 57s
+Branch:    chore/open-2.4.0
+Version:   2.4.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    954
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 109 checks
+  - CATALOG passed 137 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 19 checks
+  - CONFORM passed 52 checks
+  - INSTALL external 35 checks
+  - DET passed 73 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 291 checks
+  - CLONE passed 63 checks
+Install:   digest 2cd231be2ad362904680d1e826055d6327923e92522ff73e7043f7d1d87547c6
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================
+
+==============================================================================
+Test Run:  29 Dec 2026
+Started:   09:31:33
+Ended:     09:32:31
+Duration:  0m 58s
+Branch:    feat/load-provenance-240
+Version:   2.4.0
+Stata:     17 IC (Windows)
+Suites:    16 run, 16 green, 0 red, 0 skipped, 0 separate
+Checks:    956
+  - SMOKE passed 53 checks
+  - CHECKERS passed 11 checks
+  - CONFIG passed 109 checks
+  - CATALOG passed 137 checks
+  - NADA passed 38 checks
+  - NADAVERB passed 28 checks
+  - DISPATCH passed 12 checks
+  - SEARCH passed 19 checks
+  - LOADDEF passed 19 checks
+  - CONFORM passed 52 checks
+  - INSTALL external 35 checks
+  - DET passed 75 checks
+  - INT passed 11 checks
+  - DOC passed 3 checks
+  - VIEWS passed 291 checks
+  - CLONE passed 63 checks
+Install:   digest 7504d6471fd8b63e857616f183dbbf4a086fc17f6a49872bc005180b48263e41
+Result:    GATE GREEN
+Logs:      qa/logs/<suite>.log
+==============================================================================

@@ -524,6 +524,9 @@ global DTLB_QA_CCPREV
 global DTLB_QA_CCSET
 global DTLB_CC_OLDDIR
 global DTLB_TEST_CFGFILE
+* The operator's record of offline drives is read again on the next lookup.
+global dtlb_deadmemo_file
+global dtlb_deadmemo_loaded
 
 if ("`verdict'"!="GATE GREEN") exit 9
 exit 0

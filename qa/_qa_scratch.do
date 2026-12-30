@@ -72,3 +72,12 @@ global DTLB_CC_OLDDIR `"${DTLB_QA_TMP}/old_cache"'
 * run depends on, or records, what the operator has declared; a test that
 * needs a libraries: block writes its own and points here at it.
 global DTLB_TEST_CFGFILE `"${DTLB_QA_TMP}/datalib_config.yml"'
+* And the record of drives that did not answer (2.4.0). _dl_islib reads it
+* from the operator's ~/.datalib/offline_volumes.txt and adds to it, and every
+* later session skips a drive it lists. Several suites look up folders that
+* are not there, on purpose; on 28 Dec 2026 CONFIG put F:, the disk holding the
+* checkout, into the operator's record, and DET, VIEWS and the operator's own
+* sessions then skipped F:. Marked loaded, so the operator's record is neither
+* read into a run nor written by one.
+global dtlb_deadmemo_file `"${DTLB_QA_TMP}/offline_volumes.txt"'
+global dtlb_deadmemo_loaded 1

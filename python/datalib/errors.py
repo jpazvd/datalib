@@ -12,6 +12,14 @@ mapping is ``config/error_taxonomy.csv``:
     UserBlockNotFound      Stata 459   user_block_missing  datalib_error_user_missing
     DatalibRootNotSet      Stata 198   root_unset          datalib_error_root_unset
     IntegrityError         Stata 459   integrity_failed    datalib_error_integrity
+    ConformanceError       Stata 459   conformance_failed  datalib_error_conformance
+    TargetExists           Stata 602   target_exists       datalib_error_exists
+    FileUnreadable         Stata 603/693 file_unreadable   datalib_error_unreadable
+
+Two rows of the taxonomy have no class here. ``data_would_be_lost`` (Stata 4)
+is ``stata_only``: it guards data held in Stata's memory, and Python returns a
+DataFrame instead. ``transport_failed`` (677) is ``planned``: only Stata has a
+remote catalogue client so far.
 
 Provenance: the contract classes (InvalidArgumentError, NotFoundError and its
 four children) are ported from unicef-drp/datalib-unicef-dev @ v0.9.33
@@ -28,6 +36,10 @@ both deliberate:
   upstream folds into ``InvalidArgumentError``. It subclasses that class, so
   upstream's golden load cases -- which catch ``InvalidArgumentError`` --
   still hold.
+
+The three ``put`` classes (2.4.0) follow the first rule too: each inherits
+what ``put`` raised before it had a class, so a handler written then still
+fires.
 """
 
 
@@ -109,3 +121,38 @@ class IntegrityError(DatalibError):
     """
 
     result = None
+
+
+class ConformanceError(DatalibError, RuntimeError):
+    """A deposit or tree breaks the IHSN grammar.
+
+    Contract error "conformance failed" (Stata exit 459). Raised by ``put``
+    under ``strict=True`` when ``check`` finds violations after the write; the
+    message lists them. Inherits ``RuntimeError``, which ``put`` raised before.
+    """
+
+
+class TargetExists(DatalibError, FileExistsError):
+    """Refusing to overwrite a published vintage.
+
+    Contract error "target exists" (Stata exit 602). Raised by ``put`` when
+    the file is already archived and ``overwrite`` is not given: master data is
+    immutable, so a new version takes a new ``vm``/``va``. Also raised by
+    ``index(saving=...)`` when the file or its sidecar exists and ``replace``
+    is not given (the rows walked are on the error as ``.rows``). Inherits
+    ``FileExistsError``, which ``put`` raised before.
+    """
+
+
+class FileUnreadable(DatalibError, OSError):
+    """A file or folder is there and cannot be opened or written.
+
+    Contract error "file unreadable" (Stata exit 603; 693 for a folder that
+    could not be created). Raised by ``put`` when a vintage folder cannot be
+    made, or when the archived file it is told to overwrite is read-only, and
+    by ``catalog(refresh=True)`` when no copy of the scanned catalogue could
+    be saved, and by ``index(saving=...)`` when that file could not be
+    written (603; the rows are on the error as ``.rows``). Inherits ``OSError``, which ``put`` let through before. The read-only case
+    is checked before writing because pyreadstat ends the Python process,
+    uncatchably, when it writes over a read-only file (pyreadstat 1.3.3).
+    """

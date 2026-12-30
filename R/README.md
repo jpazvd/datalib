@@ -115,7 +115,9 @@ report <- datalib_clone("WLD_2023_TIMSS_v01_M/Data/Original",
     the joining table. `root` is Stata's `library()`.
   - The result is a data.frame. Provenance is in its attributes:
     `datalib_idno`, `datalib_source`, `datalib_loaded`, `datalib_pkgversion`,
-    `datalib_files` and `datalib` (Stata's `r()`).
+    `datalib_root`, `datalib_relpath` and `datalib_library_id` (which find
+    the same vintage on another machine), `datalib_files` and
+    `datalib` (Stata's `r()`).
 - `datalib_put(data, country, year, survey, module, collection, vm = 1, va = 1,
   root, overwrite = FALSE, strict = TRUE)` writes `Data/Stata/<vintage>[_<module>].dta`
   and returns its path. With no `collection` it writes a master. An existing
@@ -167,6 +169,34 @@ datalib_load("ZWE", 2019, "MICS", collection = "HLT",
 - Silence any receipt with `suppressMessages()`, the R spelling of Stata's
   `quietly`; `datalib_load(verbose = FALSE)` does the same.
 
+**The saved catalogue and index** (2.4.0). These read what Stata's `datalib
+catalog` and `datalib, index` saved. Nothing is scanned or walked here.
+
+```r
+df <- datalib_catalog(root = "L:/datalib")             # one row per vintage
+df <- datalib_catalog("XAA", root = "L:/datalib")      # one country of it
+df <- datalib_catalog(using = "host-a/catalog.csv", root = "D:/lib")
+ix <- datalib_index(use = TRUE, root = "L:/datalib")   # one row per file
+ix <- datalib_index("XAA", use = TRUE, root = "L:/datalib")   # a subtree
+attr(df, "datalib")                                    # where the rows came from
+```
+
+- `datalib_catalog(country, root, refresh, using)` reads the copy saved
+  beside the library (`.datalib/catalog.csv`). If that copy is missing or
+  older, it reads your own copy under `catalog_cache`, but only when that copy
+  can show it describes this library. `abspath` is each vintage's folder on
+  this machine.
+- `datalib_index(path, root, use, using)` reads the newest complete saved
+  walk. It reads a partial walk only when no complete one can be read, and
+  then says it is partial.
+- `using` reads a file saved on another machine. The file is checked against
+  its `.yml` sidecar and placed under a folder here that holds the same
+  library: `root`, the configured root, or your `libraries:` block. When no
+  folder qualifies, it stops and names the host and root the file records.
+- With no saved copy, it stops and names the Stata command that makes one.
+  `refresh = TRUE`, or an index without `use`, does the same, because R does
+  not scan or walk yet.
+
 **Older names.** `dl_put()` and `dl_check()` are the same functions as
 `datalib_put()` and `datalib_check()`; `dl_clone()` takes the same arguments
 as `datalib_clone()` and calls it. `dl_root()` calls `datalib_root()` and
@@ -180,8 +210,13 @@ loads the latest. The path helpers
 `datalib_error_input`, `datalib_error_not_found`,
 `datalib_error_config_missing`, `datalib_error_user_missing`,
 `datalib_error_root_unset`, `datalib_error_mergekey`,
-`datalib_error_integrity`. The two `datalib_put()` refusals (existing file,
-failed check) are plain errors with no class.
+`datalib_error_integrity` (also from `datalib_catalog()` and
+`datalib_index()`, when a saved copy does not match its sidecar), and from
+`datalib_put()` (2.4.0)
+`datalib_error_exists` (the file is already archived),
+`datalib_error_unreadable` (a folder it cannot make, or a file it cannot
+write) and `datalib_error_conformance` (`strict` found the tree
+non-conformant). Each condition carries the Stata return code as `stata_rc`.
 
 ## Help
 
@@ -190,7 +225,8 @@ documentation is in the roxygen comments above each function in [`R/`](R/):
 [`datalib.R`](R/datalib.R) (the front door and the three verbs),
 [`config.R`](R/config.R), [`datalib_load.R`](R/datalib_load.R),
 [`datalib_resolve.R`](R/datalib_resolve.R), [`datalib_files.R`](R/datalib_files.R),
-[`datalib_clone.R`](R/datalib_clone.R) and the enumerators. Every argument of
+[`datalib_clone.R`](R/datalib_clone.R), [`datalib_saved.R`](R/datalib_saved.R)
+and the enumerators. Every argument of
 every public function, in all three languages, is listed in
 [`../config/surface.yml`](../config/surface.yml).
 
@@ -221,7 +257,7 @@ than installed, that reads `"unknown"`.
 ## Divergences
 
 Where this leg differs from the Stata leg, and why, is recorded in
-`internal/divergence_register.md`: rows R1-R7 for R alone; P1, P2, P3, P5 and
+`internal/divergence_register.md`: rows R1-R8 for R alone; P1, P2, P3, P5 and
 P7, which apply to R as well as Python; K1-K7 for the collection-registry join;
 L1-L4 for departures from upstream. Some rows are marked closed. The register
 is in the development repository only, not the public mirror.

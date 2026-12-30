@@ -1,7 +1,8 @@
 *******************************************************
 ** _dl_islib
 * Joao Pedro Azevedo
-*! v2.3.0 17Dec2026  ask the file server behind the root first, and let its answer decide (#230)
+*! v2.4.0 28Dec2026  a local disk is never recorded as offline, and a record that says it is gets dropped
+* v2.3.0 17Dec2026  ask the file server behind the root first, and let its answer decide (#230)
 * v2.3.0 15Dec2026  a skip rests on a reading taken now: a drive read as disconnected or reconnecting is asked again on every call, and is no longer marked dead (#226)
 * v2.1.0 12Dec2026  naming: help and messages say datalib <verb>
 *! v1.15.1  2026-09-07
@@ -237,12 +238,35 @@ program define _dl_islib, rclass
             else        global dtlb_volstate_`vol' "unknown"
         }
 
+        * (1c) A LOCAL DISK IS NEVER A DEAD VOLUME (2.4.0). The memo exists
+        * because a drive that does not answer costs the operating system's
+        * timeout on every lookup. A fixed, removable, optical or RAM disk
+        * answers at once, so a folder missing there is only a missing folder.
+        * But -net use- knows mapped letters only and calls every other letter
+        * "unknown", so one lookup of an absent folder on a local disk recorded
+        * the whole drive, and only "connected" ever cleared the record. Found
+        * on a live machine on 28 Dec 2026: F:, a local disk holding the
+        * checkout, had been recorded since 10 Aug, every session skipped it,
+        * and the gate's own CFG-94 recorded it again.
+        * GetDriveTypeW reads the local volume table and touches no share:
+        * 2 removable, 3 fixed, 5 optical and 6 RAM disk are local; 4 (remote),
+        * 1 (no such root) and 0 (unknown) keep the rules below. Without Python
+        * (Stata 15, or $DTLB_NOPYTHON) nothing changes. $DTLB_DRIVETYPE is the
+        * test seam, like $DTLB_NETUSE: a canned answer. Never set outside the
+        * tests.
+        local _dtype `"$DTLB_DRIVETYPE"'
+        if (`"`_dtype'"'=="" & `isletter' & "`vol'"!="C" & c(os)=="Windows" & c(stata_version)>=16 & `"$DTLB_NOPYTHON"'=="") {
+            capture version 16: python: import ctypes as _dtc, sfi as _dtf; _dtf.Macro.setLocal("_dtype", str(_dtc.windll.kernel32.GetDriveTypeW(_dtf.Macro.getLocal("vol") + ":" + chr(92))))
+        }
+        local _local = (`isletter' & "`vol'"!="C" & inlist(`"`_dtype'"', "2", "3", "5", "6"))
+
         * Checked on every call rather than only when the state was just
         * fetched: the invalidation should react to what the state SAYS, not to
         * where it came from, and a string comparison costs nothing.
         * #230: a server that answered at (1a) clears the record too, for a
-        * //server/share root as well as a drive letter.
-        local _back = (`isletter' & "`vol'"!="C" & "${dtlb_volstate_`vol'}"=="connected") | (`_reached' & "`vol'"!="")
+        * //server/share root as well as a drive letter. So does a local disk
+        * (1c): a record that says it did not answer is wrong by construction.
+        local _back = (`isletter' & "`vol'"!="C" & "${dtlb_volstate_`vol'}"=="connected") | (`_reached' & "`vol'"!="") | `_local'
         if (`_back') {
             * A volume the OS reports CONNECTED is not dead, whatever an
             * earlier session recorded. Without this the memo is a one-way
@@ -290,7 +314,8 @@ program define _dl_islib, rclass
                     }
                 }
 
-                if (`isletter') noi di as text `"{p}note: drive {bf:`vol':} is connected again; the offline record for it has been cleared.{p_end}"'
+                if (`_local')        noi di as text `"{p}note: drive {bf:`vol':} is a local disk, which is never offline; the record that said it was has been cleared.{p_end}"'
+                else if (`isletter') noi di as text `"{p}note: drive {bf:`vol':} is connected again; the offline record for it has been cleared.{p_end}"'
                 else            noi di as text `"{p}note: the server behind {bf:`p'} answers again; the offline record for it has been cleared.{p_end}"'
             }
         }
@@ -351,8 +376,9 @@ program define _dl_islib, rclass
             * So: if the OS says the drive is CONNECTED, a missing directory is
             * an ordinary missing directory. Nothing timed out, there is
             * nothing to remember, and the caller gets exists=0 as it should.
-            * A server that answered at (1a) counts as connected (#230).
-            local vconn = ("${dtlb_volstate_`vol'}"=="connected") | `_reached'
+            * A server that answered at (1a) counts as connected (#230), and so
+            * does a local disk (1c).
+            local vconn = ("${dtlb_volstate_`vol'}"=="connected") | `_reached' | `_local'
             if ("`vol'"!="" & "`vol'"!="C" & !`vconn') {
                 global dtlb_dead_`vol' = 1
 

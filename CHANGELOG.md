@@ -6,6 +6,175 @@ Commit hashes in the 2026-07-04 entry reference the mirror repo (jpazvd/datalib,
 
 Entries are version-headed from v1.1.0 onwards; the date-headed entries below it are kept as they were written.
 
+## v2.4.0 — 2026-12-30
+
+### Added
+
+- **R reads the saved catalogue and index: `datalib_catalog()` and
+  `datalib_index(use = TRUE)`** (plan phase E3). They are a port of Python's
+  `datalib.catalog()` / `datalib.index()` (`saved.py`), routine by routine,
+  with the same rules:
+  - which copy is served, the library's or this user's own;
+  - when this user's copy proves it describes the library: by root,
+    network address or id, and never when the recorded root is a copy of the
+    library;
+  - the pairing rule: rows, bytes, SHA-256 and `walk_id` against the sidecar;
+  - the partial-walk rule;
+  - the re-root rules for a file named by `using`.
+
+  The rows come back with `abspath` for this machine. `attr(df, "datalib")`
+  says where they came from. The per-user copies have the names the Stata leg
+  gives them, so R finds a copy that Stata or Python saved. R only reads:
+  `refresh = TRUE`, or an index without `use`, is an input error that names
+  the Stata command to run. Errors carry the taxonomy's classes
+  and Stata's codes: not found (601), refused by the sidecar
+  (`datalib_error_integrity`, 459), input (198). `R/tests/testthat/test-saved.R`
+  runs Python's cases from `test_saved.py` on the same cross-language fixture
+  (`qa/fixtures/portable`). Differences from Python are in divergence row R8.
+
+- **Python scans a library: `datalib.catalog(refresh=True)`** (plan phase
+  E2b). `python/datalib/scan.py` ports Stata's scan writer routine by routine
+  (`_dtlb_catalog_scan`, `_save`, `_pairwrite`, `_logrow`, `_keptrows`,
+  `_savenote`). A scan:
+  - walks `<root>/<CCC>/<CCC>_YYYY_SSSS/<vintage>`, one row per vintage
+    folder, with producer, license and modules from a master's
+    `datalib.yaml`;
+  - saves the catalogue beside the library and this user's copy of it. Each
+    CSV and its sidecar is written to a temporary file, read back, and only
+    then put in place; then a row is added to `scans.csv` (newest first, 200
+    kept, older rows moved to their columns by name);
+  - writes nothing into a folder that is not a library, or beside a marker
+    kept as a file;
+  - does not save an empty walk over a catalogue that lists vintages (#231);
+  - says which copy failed and where it was to go. When no copy is saved it
+    raises `FileUnreadable` (Stata's r(603)), with the scanned rows on the
+    error as `.rows` (#235).
+
+  On the fixture library the rows equal the ones Stata 17 saved, apart from
+  `walk_id`. Stata reads the pair Python writes, and so does R's reader
+  (#254). With no saved catalogue, the message now names
+  `datalib.catalog(refresh=True)` rather than the Stata command.
+  `python/tests/test_scan.py` runs the scan cases of `qa/test_catalog.do`
+  (TESTS 11-15b, 12, 12c, 12e, 16c, 16d and 19-21). Differences from Stata
+  are in divergence row P13.
+
+- **Python walks a tree: `datalib.index()` without `use`** (plan phase E2b,
+  the rest of it). `python/datalib/walk.py` ports Stata's `datalib, index`
+  and its save routines (`_indexlast`, `_indexsave`, `_indexput`,
+  `_indexnote`). It takes the walk's options: `maxdepth`, `maxnodes` (400),
+  `sizes`, `dirs`, `pattern`, `saving` and `replace`. A walk:
+  - lists the tree breadth first, one row per file and, with `dirs`, per
+    folder, and stops at the `maxnodes` cap, which is announced with what it
+    would take to raise it;
+  - prints a line every 60 seconds with the rate so far, and opens with the
+    rate of the last walk of the same folder of 25 folders or more;
+  - saves the index beside the library when the tree is one, and per user
+    always, each pair read back before it is put in place, then a history
+    row. A walk that did not cover the tree (the cap, Ctrl+C, `pattern` or
+    `maxdepth`) is saved as `.partial` and never replaces a complete one; a
+    complete walk removes the partial. Ctrl+C saves what was walked, then
+    stops the call;
+  - writes one more pair with `saving="<file>.csv"`, and refuses to overwrite
+    it or its sidecar without `replace` (`TargetExists`, rows on `.rows`).
+
+  On the fixture library the rows equal the ones Stata 17's walk saved, in
+  the same order, apart from `walk_id`; Stata and R read the index Python
+  writes. With no saved index, the message now names `datalib.index(...)`
+  rather than the Stata command. `python/tests/test_walk.py` runs the checks
+  of `qa/test_catalog.do` TEST 17. Differences from Stata are in divergence
+  row P14.
+
+- **Loaded data says which library it came from, in terms that hold on
+  another machine** (plan phase F). Until now the data carried only the
+  vintage folder's path on the machine that loaded it. Stata, R and Python
+  now also record:
+  - the library root it was loaded through;
+  - the vintage folder relative to that root (`relpath`, forward slashes);
+  - the library's id, read from `.datalib/marker`, or nothing when the
+    marker has none (`datalib config, libraryid` adds one).
+
+  Stata stamps the `_dta` characteristics `datalib_root`, `datalib_relpath`
+  and `datalib_library_id` on every load that stamps `datalib_source`.
+  `datalib whence` prints them and returns `r(root)`, `r(relpath)` and
+  `r(library_id)`. R adds the same names as attributes, and Python adds
+  `root`, `relpath` and `library_id` to `df.attrs["datalib"]`. On one library
+  copy with an id, the three give the same `relpath` and `library_id`. The
+  plan also listed the walk of the saved catalogue the vintage was found
+  through, but no loader finds a vintage through the saved catalogue (each
+  lists the library's folders), so there is none to record. Differences
+  between the languages are in divergence row P15.
+
+### Changed
+
+- **`dev` moves to 2.4.0**, the first PR of the cycle (#219). `VERSION` and
+  the six surfaces that repeat it (`R/DESCRIPTION`, `pyproject.toml`,
+  `__init__.py`, `datalib.pkg`, `stata.toc`, `CITATION.cff`) and the README
+  table now say 2.4.0. The bump moves no file stamp: a file is restamped only
+  when a PR changes it.
+- **R and Python: `put` raises the taxonomy's classes.** Three of the five
+  rows of `config/error_taxonomy.csv` marked `planned` are built and raised,
+  by `datalib.put()` and `dl_put()`:
+  - `target_exists` (Stata 602): the file is already archived and
+    `overwrite` was not given. Python `TargetExists`, R
+    `datalib_error_exists`.
+  - `file_unreadable` (603, and 693 for a folder): a vintage folder cannot
+    be made, or the file to overwrite cannot be written. Python
+    `FileUnreadable`, R `datalib_error_unreadable`. Python checks a read-only
+    target before writing, because pyreadstat 1.3.3 ends the Python process,
+    uncatchably, when it writes over one (exit 127); R wraps haven's error.
+  - `conformance_failed` (459): `strict` found the tree non-conformant after
+    the write. Python `ConformanceError`, R `datalib_error_conformance`.
+
+  Each Python class also inherits what `put` raised before
+  (`FileExistsError`, `OSError`, `RuntimeError`), and each R condition keeps
+  `error` in its class vector, so existing handlers still fire. R conditions
+  carry the Stata code as `stata_rc`. The other two rows are settled rather
+  than built: `data_would_be_lost` (4) is now `stata_only`, with no R or
+  Python class, because it guards data held in Stata's memory and R and
+  Python return data frames; `transport_failed` (677) stays `planned` until R
+  or Python has a remote catalogue client. `test_error_taxonomy.py` now
+  requires a `raised` row's Python exception to be raised somewhere (it
+  used to be enough to define it), and accepts `stata_only` only for a row
+  that names no class.
+
+### Fixed
+
+- **A local disk is no longer recorded as offline.** On any drive but C:, one
+  lookup of a folder that was not there recorded the whole drive in
+  `~/.datalib/offline_volumes.txt`, and every later session skipped it. The
+  guard meant for mapped network drives could not tell a local disk from one:
+  `net use` lists mapped letters only and calls the rest "unknown", and only
+  "connected" ever cleared the record. On one machine F:, a local disk
+  holding a library and this checkout, had been recorded since 10 Aug 2026.
+  `_dl_islib` now asks Windows for the drive type (`GetDriveTypeW`, which
+  touches no share): a fixed, removable, optical or RAM disk is never
+  recorded, and a record an earlier version left for one is dropped on the
+  next lookup, with a note. Network drives and letters Windows cannot classify
+  keep the old rule. Needs Stata 16 or later with Python; without it nothing
+  changes. `datalib config, retryvolumes` still forgets every record.
+- **`datalib config, list` makes nada a link only when `nada.ado` is there.**
+  The row keyed on `catalogs.yaml` alone, so a registry left in PLUS by an
+  older install linked a command that was not installed, breaking the rule
+  the other rows follow. It now says `not installed`, as the ibge row does.
+
+### Tests
+
+- **The QA gate no longer reads or writes the operator's offline-drive
+  record.** Each run keeps its own in its scratch folder, as #229 did for the
+  catalogue cache, and puts the setting back at the end. CONFIG's CFG-94 looks
+  up a library that is not there inside the checkout; with the checkout on F:,
+  it wrote F: into the operator's record, and DET and VIEWS then skipped the
+  committed fixture. New CONFIG checks V18–V21 cover the local-disk rule (V21
+  on the disk this checkout is on), CFG-91d the nada row, and
+  `test_qa_scratch.py` the redirect.
+- **Two checks no longer pass by accident of the machine.** CATALOG's T15b(3)
+  compared the scan log's `datalib` column with `_dtlb_catalog.ado`'s stamp;
+  since #226 that column is the package version, so it passed only while the
+  stamp and `VERSION` agreed, and failed on this bump. It now reads `VERSION`.
+  CONFIG's D5a ("nothing configured, no demo: resolution fails") ran
+  discovery from the checkout, whose parent folders can hold a real library
+  (F:/datalib); it runs from the scratch folder now.
+
 ## v2.3.0 — 2026-12-21
 
 ### Changed
